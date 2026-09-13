@@ -1,0 +1,13 @@
+{
+  "name": "craft-launcher",
+  "private": true,
+  "version": "0.8.0",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

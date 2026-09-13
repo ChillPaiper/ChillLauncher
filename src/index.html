@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>ChillLauncher</title>
+  <meta name="description" content="Современный лаунчер Minecraft с поддержкой Microsoft, Ely.by и Offline аккаунтов" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/components.css" />
+</head>
+<body>
+  <!-- Custom Title Bar -->
+  <div id="titlebar" data-tauri-drag-region>
+    <div class="titlebar-logo" data-tauri-drag-region>
+      <img src="assets/logo.png" width="18" height="18" alt="Logo" style="border-radius: 2px;" data-tauri-drag-region />
+      <span data-tauri-drag-region>ChillLauncher</span>
+    </div>
+    <div class="titlebar-controls">
+      <button id="btn-minimize" class="titlebar-btn" title="Свернуть">
+        <svg width="10" height="2" viewBox="0 0 10 2" fill="none"><rect width="10" height="2" rx="1" fill="currentColor"/></svg>
+      </button>
+      <button id="btn-maximize" class="titlebar-btn" title="Развернуть">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="0.6" y="0.6" width="8.8" height="8.8" rx="1.5"/></svg>
+      </button>
+      <button id="btn-close" class="titlebar-btn btn-close" title="Закрыть">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main App Layout -->
+  <div id="app">
+
+    <!-- Sidebar -->
+    <aside id="sidebar">
+      <div id="account-section">
+        <div class="sidebar-label">АККАУНТ</div>
+        <div id="active-account" class="account-card-mini">
+          <div class="account-avatar" id="active-avatar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+          </div>
+          <div class="account-info">
+            <div class="account-name" id="active-name">Нет аккаунта</div>
+            <div class="account-type" id="active-type">—</div>
+          </div>
+          <button class="btn-icon" id="btn-switch-account" title="Сменить аккаунт">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </button>
+        </div>
+        <button id="btn-skin-manager" class="btn-skin-sidebar" title="Настроить скин персонажа">
+          <div class="btn-skin-sidebar-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+            <span>СКИН</span>
+          </div>
+          <span id="sidebar-skin-badge" class="skin-badge default">Steve</span>
+        </button>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Version selector -->
+      <div class="sidebar-label">ВЕРСИЯ</div>
+      <div class="version-select-wrap">
+        <select id="version-select" class="select-styled">
+          <option value="">Загрузка версий...</option>
+        </select>
+        <div class="select-arrow">▾</div>
+      </div>
+
+      <div class="sidebar-label">ТИП</div>
+      <div class="version-select-wrap">
+        <select id="loader-select" class="select-styled">
+          <option value="vanilla">Vanilla</option>
+          <option value="fabric">Fabric</option>
+          <option value="forge">Forge</option>
+          <option value="neoforge">NeoForge</option>
+        </select>
+        <div class="select-arrow">▾</div>
+      </div>
+
+      <!-- fabric-loader-select is hidden; latest version is picked automatically -->
+      <select id="fabric-loader-select" style="display:none;"></select>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Settings -->
+      <div class="sidebar-label">ОЗУ (МБ)</div>
+      <div class="ram-wrap">
+        <input type="range" id="ram-slider" min="512" max="16384" step="256" value="2048" class="slider" />
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2px;">
+          <div class="ram-presets">
+            <button class="ram-preset" data-val="2048">2G</button>
+            <button class="ram-preset" data-val="4096">4G</button>
+            <button class="ram-preset" data-val="8192">8G</button>
+            <button class="ram-preset" data-val="12288">12G</button>
+            <button class="ram-preset" data-val="16384">16G</button>
+          </div>
+          <div class="ram-display"><span id="ram-value">2048</span> МБ</div>
+        </div>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Game dir -->
+      <div class="sidebar-label">ПАПКА ИГРЫ</div>
+      <div class="gamedir-wrap">
+        <input type="text" id="game-dir-input" class="input-styled" placeholder=".minecraft" />
+        <button class="btn-icon" id="btn-open-dir" title="Открыть папку игры в Проводнике">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-browse-dir" title="Выбрать другую папку">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        </button>
+      </div>
+        <button id="btn-mods-manager" class="btn-mods-sidebar" title="Открыть каталог модов, шейдеров и текстур">
+          <div class="btn-mods-sidebar-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13.5A2.5 2.5 0 0 0 18 11V7a2 2 0 0 0-2-2h-4a2.5 2.5 0 0 0-5 0H3a2 2 0 0 0-2 2v4a2.5 2.5 0 0 0 0 5v4a2 2 0 0 0 2 2h4a2.5 2.5 0 0 0 5 0h4a2 2 0 0 0 2-2v-4a2.5 2.5 0 0 0 2.5-2.5z"/></svg>
+            <span>МОДЫ &amp; РЕСУРСЫ</span>
+          </div>
+          <span id="sidebar-mods-count" class="mods-badge">0</span>
+        </button>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="sidebar-bottom-actions">
+        <button class="btn-settings" id="btn-open-logs" title="Открыть консоль игры">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Консоль
+        </button>
+        <button class="btn-settings" id="btn-settings" title="Настройки">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Настройки
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main id="main-content">
+      <!-- Background particles canvas -->
+      <canvas id="bg-canvas"></canvas>
+
+      <!-- Top area: news / background art -->
+      <div id="main-banner">
+        <div class="banner-title">
+          <h1 class="hero-title">ChillLauncher</h1>
+          <p>Твой Minecraft, мои правила</p>
+        </div>
+      </div>
+
+      <!-- Download progress area (hidden by default) -->
+      <div id="progress-area" class="hidden">
+        <div class="progress-header">
+          <span id="progress-status">Подготовка...</span>
+          <span id="progress-count">0 / 0</span>
+        </div>
+        <div class="progress-track">
+          <div id="progress-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="progress-file" class="progress-file-name"></div>
+      </div>
+
+      <!-- Launch button area -->
+      <div id="launch-area">
+        <button id="btn-play" class="btn-play" disabled>
+          <span id="play-label">ИГРАТЬ</span>
+          <div class="btn-play-shine"></div>
+        </button>
+        <div id="version-badge" class="version-badge">—</div>
+        <div id="install-status" class="install-status not-installed">○ Не установлено</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ── MODALS ── -->
+
+  <!-- Account Manager Modal -->
+  <div id="modal-accounts" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Аккаунты</h2>
+        <button class="modal-close" id="modal-accounts-close" title="Закрыть">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+        </button>
+      </div>
+
+      <!-- Saved accounts list -->
+      <div id="accounts-list" class="accounts-list">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="modal-divider"></div>
+
+      <!-- Add account tabs -->
+      <div class="add-account-section">
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-tab="microsoft" id="tab-microsoft">
+            <svg width="14" height="14" viewBox="0 0 23 23"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>
+            Microsoft
+          </button>
+          <button class="auth-tab" data-tab="elyby" id="tab-elyby">
+            <span style="font-size:14px">🎮</span>
+            Ely.by
+          </button>
+          <button class="auth-tab" data-tab="offline" id="tab-offline">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            Offline
+          </button>
+        </div>
+
+        <!-- Microsoft Tab -->
+        <div class="auth-panel active" id="panel-microsoft">
+          <div id="ms-step-init">
+            <p class="auth-hint">Войдите через официальный аккаунт Microsoft / Mojang с лицензией Minecraft.</p>
+            <button class="btn-primary" id="btn-ms-login">Начать вход</button>
+          </div>
+          <div id="ms-step-code" class="hidden">
+            <p class="auth-hint">Перейди по ссылке и введи код:</p>
+            <a id="ms-auth-url" href="#" target="_blank" class="auth-link">microsoft.com/devicelogin</a>
+            <div class="device-code-box">
+              <span id="ms-user-code" class="device-code">——————</span>
+              <button class="btn-copy" id="btn-copy-ms-code" title="Скопировать">📋</button>
+            </div>
+            <div class="auth-spinner">
+              <div class="spinner"></div>
+              <span>Ожидание подтверждения...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ely.by Tab -->
+        <div class="auth-panel" id="panel-elyby">
+          <p class="auth-hint">Авторизация Ely.by (скины и плащи). Данные отправляются напрямую на сервер Ely.by.</p>
+          <div class="offline-form">
+            <input type="text" id="ely-email" class="input-styled" placeholder="Email или логин" />
+            <input type="password" id="ely-password" class="input-styled" placeholder="Пароль" />
+            <button class="btn-primary btn-elyby" id="btn-ely-login">Войти в аккаунт</button>
+          </div>
+          <div id="ely-error" class="auth-error hidden"></div>
+        </div>
+
+        <!-- Offline Tab -->
+        <div class="auth-panel" id="panel-offline">
+          <p class="auth-hint">Введи никнейм (от 3 до 16 символов). Аккаунт без авторизации — только для серверов без онлайн-режима.</p>
+          <div class="offline-form">
+            <input type="text" id="offline-nick" class="input-styled" placeholder="Никнейм" maxlength="16" />
+            <button class="btn-primary" id="btn-offline-add">Добавить</button>
+          </div>
+          <div id="offline-error" class="auth-error hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal-overlay hidden">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="modal-title-icon"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06-.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <h2>Настройки</h2>
+        </div>
+        <button class="modal-close" id="modal-settings-close" title="Закрыть">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+        </button>
+      </div>
+
+      <div class="settings-content-scroll">
+        <!-- Mod Isolation toggle card -->
+        <div class="setting-card">
+          <div class="settings-row-toggle">
+            <div class="toggle-info">
+              <span class="setting-title">Изоляция модов по версиям</span>
+              <span class="setting-desc">Хранить моды для каждой версии Minecraft в отдельной папке (.minecraft/version_mods/версия), предотвращая сбои лоадеров</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-mod-isolation" checked />
+              <span class="slider-round"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Snapshots toggle card -->
+        <div class="setting-card">
+          <div class="settings-row-toggle">
+            <div class="toggle-info">
+              <span class="setting-title">Отображать снапшоты</span>
+              <span class="setting-desc">Показывать предварительные и экспериментальные версии в списке выбора</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-snapshots" />
+              <span class="slider-round"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Direct Server Connect card -->
+        <div class="setting-card">
+          <div class="setting-field-header">
+            <span class="setting-title">Сервер для прямого входа</span>
+            <span class="setting-badge-subtle">Опционально</span>
+          </div>
+          <input type="text" id="quick-server-input" class="input-styled input-cyber" placeholder="например, mc.hypixel.net или 127.0.0.1:25565" />
+          <span class="setting-desc">При запуске Minecraft сразу откроется подключение к этому серверу.</span>
+        </div>
+
+        <!-- JVM Extra Args card -->
+        <div class="setting-card">
+          <div class="setting-field-header">
+            <span class="setting-title">Дополнительные аргументы JVM</span>
+            <span class="setting-badge-subtle">Java флаги</span>
+          </div>
+          <input type="text" id="extra-jvm-args" class="input-styled input-cyber" placeholder="-XX:+UseG1GC" />
+          <span class="setting-desc">Флаги сборщика мусора и параметры производительности Java-процесса.</span>
+        </div>
+
+        <!-- Installed Versions Manager card -->
+        <div class="setting-card">
+          <div class="setting-field-header">
+            <span class="setting-title">Установленные версии на диске</span>
+            <span id="installed-total-size" class="installed-size-badge">0 МБ</span>
+          </div>
+          <div id="installed-versions-list" class="installed-versions-list">
+            <div class="installed-empty-msg">Загрузка версий...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-primary btn-save-settings" id="btn-settings-save">
+          <span>Сохранить настройки</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mods, Shaders & Resourcepacks Manager Modal -->
+  <div id="modal-mods" class="modal-overlay hidden">
+    <div class="modal-box modal-mods-box">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="modal-title-icon"><path d="M20.5 13.5A2.5 2.5 0 0 0 18 11V7a2 2 0 0 0-2-2h-4a2.5 2.5 0 0 0-5 0H3a2 2 0 0 0-2 2v4a2.5 2.5 0 0 0 0 5v4a2 2 0 0 0 2 2h4a2.5 2.5 0 0 0 5 0h4a2 2 0 0 0 2-2v-4a2.5 2.5 0 0 0 2.5-2.5z"/></svg>
+          <h2>Моды, Шейдеры и Текстуры</h2>
+        </div>
+        <div class="mods-header-controls">
+          <button class="btn-secondary btn-sm" id="btn-mods-open-folder" title="Открыть папку в Проводнике">📁 Папка Mods</button>
+          <button class="modal-close" id="modal-mods-close" title="Закрыть">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="mods-nav-bar">
+        <div class="content-category-chips">
+          <button class="category-chip active" data-type="mods" id="chip-type-mods">
+            <span>🧩 Моды</span>
+            <span class="chip-count-badge" id="chip-count-mods">0</span>
+          </button>
+          <button class="category-chip" data-type="shaders" id="chip-type-shaders">
+            <span>✨ Шейдеры</span>
+            <span class="chip-count-badge" id="chip-count-shaders">0</span>
+          </button>
+          <button class="category-chip" data-type="resourcepacks" id="chip-type-resourcepacks">
+            <span>🎨 Текстур-паки</span>
+            <span class="chip-count-badge" id="chip-count-resourcepacks">0</span>
+          </button>
+        </div>
+
+        <div class="mods-tabs">
+          <button class="mods-tab active" id="tab-mods-catalog">
+            🔍 Каталог Modrinth
+          </button>
+          <button class="mods-tab" id="tab-mods-installed">
+            📦 Установленные (<span id="installed-mods-count">0</span>)
+          </button>
+        </div>
+        <div id="mods-catalog-info" class="mods-catalog-info-badge">
+          Все версии
+        </div>
+      </div>
+
+      <!-- Catalog Tab Panel -->
+      <div class="mods-panel" id="panel-mods-catalog">
+        <div class="mods-search-bar">
+          <div class="search-input-wrap">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="mods-search-input" class="input-styled input-cyber" placeholder="Поиск модов на Modrinth (Sodium, Iris, JEI, JourneyMap)..." />
+          </div>
+        </div>
+        <div class="mods-content-scroll">
+          <div id="mods-catalog-loading" class="mods-state-msg hidden">
+            <div class="spinner"></div>
+            <span>Поиск на Modrinth...</span>
+          </div>
+          <div id="mods-catalog-empty" class="mods-state-msg hidden">
+            Ничего не найдено
+          </div>
+          <div id="mods-catalog-grid" class="mods-catalog-grid"></div>
+        </div>
+      </div>
+
+      <!-- Installed Tab Panel -->
+      <div class="mods-panel hidden" id="panel-mods-installed">
+        <div class="mods-content-scroll">
+          <div id="installed-mods-empty" class="mods-state-msg hidden">
+            Папка пуста. Перейдите во вкладку «Каталог Modrinth» для установки или скопируйте файлы вручную!
+          </div>
+          <div id="installed-mods-list" class="installed-mods-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Console / Logs Modal -->
+  <div id="modal-logs" class="modal-overlay hidden">
+    <div class="modal-box modal-logs-box">
+      <div class="modal-header">
+        <div class="logs-header-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="modal-title-icon"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <h2>Консоль Minecraft</h2>
+          <span id="logs-game-status" class="logs-status idle">● Ожидание</span>
+        </div>
+        <div class="logs-header-actions">
+          <label class="logs-autoscroll-label">
+            <input type="checkbox" id="logs-autoscroll" checked />
+            Автопрокрутка
+          </label>
+          <button class="btn-secondary btn-sm" id="btn-copy-logs" title="Скопировать весь лог">📋 Копировать</button>
+          <button class="btn-secondary btn-sm" id="btn-clear-logs" title="Очистить консоль">
+            <img src="assets/trash.png" width="13" height="13" alt="Очистить" style="image-rendering: pixelated; vertical-align: middle;" />
+            <span>Очистить</span>
+          </button>
+          <button class="modal-close" id="modal-logs-close" title="Закрыть">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="logs-terminal-wrap">
+        <div id="logs-output" class="logs-terminal">
+          <div class="log-line log-system">[ChillLauncher] Консоль запущена. Логи игры появятся здесь при старте...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Skin Manager Modal -->
+  <div id="modal-skin" class="modal-overlay hidden">
+    <div class="modal-box modal-skin-box">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="modal-title-icon">
+            <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>
+          </svg>
+          <h2>Скин персонажа</h2>
+        </div>
+        <button class="modal-close" id="modal-skin-close" title="Закрыть">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+        </button>
+      </div>
+
+      <div class="skin-modal-body">
+        <div class="skin-preview-col">
+          <div class="skin-canvas-container">
+            <canvas id="skin-preview-canvas" width="128" height="256"></canvas>
+            <div id="skin-preview-loading" class="skin-preview-loading hidden">
+              <div class="spinner"></div>
+            </div>
+          </div>
+          <div class="skin-status-row">
+            <span id="skin-status-text" class="skin-status-badge default">Оригинальный скин (Steve)</span>
+          </div>
+        </div>
+
+        <div class="skin-controls-col">
+          <div class="skin-account-info-card">
+            <div class="skin-acc-name-row">
+              <span class="skin-acc-label">Аккаунт:</span>
+              <span id="skin-acc-name" class="skin-acc-val">Player</span>
+              <span id="skin-acc-badge" class="account-type type-offline">Offline</span>
+            </div>
+            <div class="skin-acc-note">
+              Настройте скин для офлайн-игры и серверов
+            </div>
+          </div>
+
+          <div class="skin-model-select-wrap">
+            <label class="sidebar-label">ТИП МОДЕЛИ</label>
+            <div class="skin-model-tabs">
+              <button type="button" class="skin-model-btn active" data-model="classic" id="skin-model-classic">
+                <span>Классическая</span>
+                <small>Steve (4px)</small>
+              </button>
+              <button type="button" class="skin-model-btn" data-model="slim" id="skin-model-slim">
+                <span>Тонкая</span>
+                <small>Alex (3px)</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="skin-actions-group">
+            <button class="btn-primary" id="btn-skin-upload">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Выбрать скин (.png)</span>
+            </button>
+            <div class="skin-btn-row">
+              <button class="btn-secondary" id="btn-skin-export" title="Сохранить скин на диск">
+                💾 Экспорт
+              </button>
+              <button class="btn-secondary btn-danger-subtle" id="btn-skin-reset" title="Сбросить на стандартный скин">
+                <img src="assets/trash.png" width="13" height="13" alt="Сбросить" style="image-rendering: pixelated; vertical-align: middle;" />
+                <span>Сбросить</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="skin-server-hint-card">
+            <div class="skin-hint-title">
+              <span>💡 Внимание со скином</span>
+            </div>
+            <p class="skin-hint-text">
+              Если ваш скин не установился, самостоятельно выбирете его в наборах ресурсах, такое бывает если майнкрафт считает текстурпак неисправным или несовместимым
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-App Custom Confirm Modal (Replaces browser alert/confirm) -->
+  <div id="modal-confirm" class="modal-overlay hidden">
+    <div class="modal-box modal-confirm-box">
+      <div class="confirm-body">
+        <div class="confirm-icon is-danger" id="confirm-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+        </div>
+        <div class="confirm-texts">
+          <h3 id="confirm-title">Удаление версии</h3>
+          <p id="confirm-message">Вы уверены, что хотите удалить эту версию?</p>
+        </div>
+      </div>
+      <div class="confirm-actions">
+        <button class="btn-modal-cancel" id="btn-confirm-cancel">Отмена</button>
+        <button class="btn-modal-danger" id="btn-confirm-ok">Удалить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container"></div>
+
+  <script src="js/app.js" type="module"></script>
+</body>
+</html>

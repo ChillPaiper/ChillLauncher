@@ -1,0 +1,499 @@
+/**
+ * CraftLauncher — Skins Module
+ * Handles skin preview, model selection (classic/slim), upload, export, and reset.
+ */
+
+const { invoke } = window.__TAURI__.core;
+import { toast } from './toast.js';
+import { getActiveAccount, loadAccounts, refreshActiveAccountAvatar } from './accounts.js';
+
+// Elements
+const modalSkin = document.getElementById('modal-skin');
+const btnCloseSkin = document.getElementById('modal-skin-close');
+const btnSkinSidebar = document.getElementById('btn-skin-manager');
+const sidebarSkinBadge = document.getElementById('sidebar-skin-badge');
+
+const skinCanvas = document.getElementById('skin-preview-canvas');
+const skinPreviewLoading = document.getElementById('skin-preview-loading');
+const skinStatusText = document.getElementById('skin-status-text');
+
+const skinAccName = document.getElementById('skin-acc-name');
+const skinAccBadge = document.getElementById('skin-acc-badge');
+
+const btnModelClassic = document.getElementById('skin-model-classic');
+const btnModelSlim = document.getElementById('skin-model-slim');
+
+const btnSkinUpload = document.getElementById('btn-skin-upload');
+const btnSkinExport = document.getElementById('btn-skin-export');
+const btnSkinReset = document.getElementById('btn-skin-reset');
+
+let currentSkinData = null; // { data_url, model, width, height, has_custom_skin }
+let currentModel = 'classic';
+let cachedImageObj = null;
+
+// ── Default Steve Fallback Drawing ───────────────────────────
+function drawDefaultSteve(ctx, model = 'classic', targetWidth = 128, targetHeight = 256) {
+  ctx.clearRect(0, 0, targetWidth, targetHeight);
+  ctx.imageSmoothingEnabled = false;
+
+  const scale = targetWidth / 16;
+  const isSlim = model === 'slim';
+  const armW = isSlim ? 3 : 4;
+  const armPxW = armW * scale;
+
+  // Head (8x8)
+  const headX = 4 * scale;
+  const headY = 0;
+  const headSize = 8 * scale;
+  // Hair & face base
+  ctx.fillStyle = '#b87b5c';
+  ctx.fillRect(headX, headY, headSize, headSize);
+  // Hair top and bangs
+  ctx.fillStyle = '#271b11';
+  ctx.fillRect(headX, headY, headSize, 2 * scale);
+  ctx.fillRect(headX, headY, 1 * scale, 4 * scale);
+  ctx.fillRect(headX + 7 * scale, headY, 1 * scale, 4 * scale);
+  // Eyes
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(headX + 1 * scale, headY + 4 * scale, 2 * scale, 1 * scale);
+  ctx.fillRect(headX + 5 * scale, headY + 4 * scale, 2 * scale, 1 * scale);
+  ctx.fillStyle = '#2c3770';
+  ctx.fillRect(headX + 2 * scale, headY + 4 * scale, 1 * scale, 1 * scale);
+  ctx.fillRect(headX + 5 * scale, headY + 4 * scale, 1 * scale, 1 * scale);
+  // Nose
+  ctx.fillStyle = '#9b6348';
+  ctx.fillRect(headX + 3 * scale, headY + 5 * scale, 2 * scale, 1 * scale);
+  // Mouth / Beard
+  ctx.fillStyle = '#59301f';
+  ctx.fillRect(headX + 2 * scale, headY + 6 * scale, 4 * scale, 1 * scale);
+  ctx.fillRect(headX + 3 * scale, headY + 7 * scale, 2 * scale, 1 * scale);
+
+  // Torso (8x12) - Cyan shirt
+  const torsoX = 4 * scale;
+  const torsoY = 8 * scale;
+  ctx.fillStyle = '#00a8a8';
+  ctx.fillRect(torsoX, torsoY, 8 * scale, 12 * scale);
+  // Neck cut
+  ctx.fillStyle = '#b87b5c';
+  ctx.fillRect(torsoX + 3 * scale, torsoY, 2 * scale, 2 * scale);
+
+  // Arms (Cyan sleeves + skin)
+  // Right Arm (screen left)
+  const rArmX = (4 - armW) * scale;
+  const rArmY = 8 * scale;
+  ctx.fillStyle = '#00a8a8';
+  ctx.fillRect(rArmX, rArmY, armPxW, 3 * scale);
+  ctx.fillStyle = '#b87b5c';
+  ctx.fillRect(rArmX, rArmY + 3 * scale, armPxW, 9 * scale);
+
+  // Left Arm (screen right)
+  const lArmX = 12 * scale;
+  const lArmY = 8 * scale;
+  ctx.fillStyle = '#00a8a8';
+  ctx.fillRect(lArmX, lArmY, armPxW, 3 * scale);
+  ctx.fillStyle = '#b87b5c';
+  ctx.fillRect(lArmX, lArmY + 3 * scale, armPxW, 9 * scale);
+
+  // Legs (Jeans + Shoes)
+  // Right Leg
+  const rLegX = 4 * scale;
+  const rLegY = 20 * scale;
+  ctx.fillStyle = '#2c3577';
+  ctx.fillRect(rLegX, rLegY, 4 * scale, 10 * scale);
+  ctx.fillStyle = '#4c4c4c';
+  ctx.fillRect(rLegX, rLegY + 10 * scale, 4 * scale, 2 * scale);
+
+  // Left Leg
+  const lLegX = 8 * scale;
+  const lLegY = 20 * scale;
+  ctx.fillStyle = '#27306e';
+  ctx.fillRect(lLegX, lLegY, 4 * scale, 10 * scale);
+  ctx.fillStyle = '#444444';
+  ctx.fillRect(lLegX, lLegY + 10 * scale, 4 * scale, 2 * scale);
+}
+
+// ── Draw Skin Front from Image Object ────────────────────────
+export function drawSkinFront(ctx, img, model = 'classic', targetWidth = 128, targetHeight = 256) {
+  ctx.clearRect(0, 0, targetWidth, targetHeight);
+  ctx.imageSmoothingEnabled = false;
+
+  const scale = targetWidth / 16;
+  const isSlim = model === 'slim';
+  const armW = isSlim ? 3 : 4;
+  const armPxW = armW * scale;
+  const is64x32 = (img.naturalHeight === 32 || img.height === 32);
+  const uv = (img.naturalWidth || 64) / 64;
+
+  // 1. Head (8x8)
+  const headX = 4 * scale;
+  const headY = 0;
+  const headSize = 8 * scale;
+  ctx.drawImage(img, 8 * uv, 8 * uv, 8 * uv, 8 * uv, headX, headY, headSize, headSize);
+  ctx.drawImage(img, 40 * uv, 8 * uv, 8 * uv, 8 * uv, headX, headY, headSize, headSize);
+
+  // 2. Torso (8x12)
+  const torsoX = 4 * scale;
+  const torsoY = 8 * scale;
+  const torsoW = 8 * scale;
+  const torsoH = 12 * scale;
+  ctx.drawImage(img, 20 * uv, 20 * uv, 8 * uv, 12 * uv, torsoX, torsoY, torsoW, torsoH);
+  if (!is64x32) {
+    ctx.drawImage(img, 20 * uv, 36 * uv, 8 * uv, 12 * uv, torsoX, torsoY, torsoW, torsoH);
+  }
+
+  // 3. Right Arm (player's right -> screen's left)
+  const rArmX = (4 - armW) * scale;
+  const rArmY = 8 * scale;
+  const rArmH = 12 * scale;
+  ctx.drawImage(img, 44 * uv, 20 * uv, armW * uv, 12 * uv, rArmX, rArmY, armPxW, rArmH);
+  if (!is64x32) {
+    ctx.drawImage(img, 44 * uv, 36 * uv, armW * uv, 12 * uv, rArmX, rArmY, armPxW, rArmH);
+  }
+
+  // 4. Left Arm (player's left -> screen's right)
+  const lArmX = 12 * scale;
+  const lArmY = 8 * scale;
+  const lArmH = 12 * scale;
+  if (!is64x32) {
+    ctx.drawImage(img, 36 * uv, 52 * uv, armW * uv, 12 * uv, lArmX, lArmY, armPxW, lArmH);
+    ctx.drawImage(img, 52 * uv, 52 * uv, armW * uv, 12 * uv, lArmX, lArmY, armPxW, lArmH);
+  } else {
+    // 64x32: mirror right arm
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 44 * uv, 20 * uv, armW * uv, 12 * uv, -(lArmX + armPxW), lArmY, armPxW, lArmH);
+    ctx.restore();
+  }
+
+  // 5. Right Leg (player's right -> screen's left)
+  const rLegX = 4 * scale;
+  const rLegY = 20 * scale;
+  const rLegW = 4 * scale;
+  const rLegH = 12 * scale;
+  ctx.drawImage(img, 4 * uv, 20 * uv, 4 * uv, 12 * uv, rLegX, rLegY, rLegW, rLegH);
+  if (!is64x32) {
+    ctx.drawImage(img, 4 * uv, 36 * uv, 4 * uv, 12 * uv, rLegX, rLegY, rLegW, rLegH);
+  }
+
+  // 6. Left Leg (player's left -> screen's right)
+  const lLegX = 8 * scale;
+  const lLegY = 20 * scale;
+  const lLegW = 4 * scale;
+  const lLegH = 12 * scale;
+  if (!is64x32) {
+    ctx.drawImage(img, 20 * uv, 52 * uv, 4 * uv, 12 * uv, lLegX, lLegY, lLegW, lLegH);
+    ctx.drawImage(img, 4 * uv, 52 * uv, 4 * uv, 12 * uv, lLegX, lLegY, lLegW, lLegH);
+  } else {
+    // 64x32: mirror right leg
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 4 * uv, 20 * uv, 4 * uv, 12 * uv, -(lLegX + lLegW), lLegY, lLegW, lLegH);
+    ctx.restore();
+  }
+}
+
+// ── Extract 2D Head Data URL from Image ───────────────────────
+export function extractHeadDataUrl(img, size = 32) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  const uv = (img.naturalWidth || 64) / 64;
+  // Base head (8x8 at 8,8)
+  ctx.drawImage(img, 8 * uv, 8 * uv, 8 * uv, 8 * uv, 0, 0, size, size);
+  // Outer head (8x8 at 40,8)
+  ctx.drawImage(img, 40 * uv, 8 * uv, 8 * uv, 8 * uv, 0, 0, size, size);
+
+  return canvas.toDataURL();
+}
+
+// ── Render preview canvas in modal ────────────────────────────
+function renderPreview() {
+  if (!skinCanvas) return;
+  const ctx = skinCanvas.getContext('2d');
+
+  if (cachedImageObj) {
+    drawSkinFront(ctx, cachedImageObj, currentModel, skinCanvas.width, skinCanvas.height);
+  } else {
+    drawDefaultSteve(ctx, currentModel, skinCanvas.width, skinCanvas.height);
+  }
+}
+
+// ── Load skin for active account ──────────────────────────────
+export async function loadActiveAccountSkin() {
+  const acc = getActiveAccount();
+  if (!acc) {
+    if (sidebarSkinBadge) {
+      sidebarSkinBadge.textContent = 'Steve';
+      sidebarSkinBadge.className = 'skin-badge default';
+    }
+    return;
+  }
+
+  try {
+    const skinInfo = await invoke('get_account_skin', { uuid: acc.uuid });
+    if (skinInfo && skinInfo.data_url) {
+      currentSkinData = skinInfo;
+      currentModel = skinInfo.skin_model || 'classic';
+
+      const img = new Image();
+      img.onload = () => {
+        cachedImageObj = img;
+        renderPreview();
+        updateUI(true);
+      };
+      img.src = skinInfo.data_url;
+
+      if (sidebarSkinBadge) {
+        sidebarSkinBadge.textContent = 'Свой';
+        sidebarSkinBadge.className = 'skin-badge active';
+      }
+    } else {
+      currentSkinData = null;
+      cachedImageObj = null;
+      currentModel = acc.skin_model || 'classic';
+      renderPreview();
+      updateUI(false);
+
+      if (sidebarSkinBadge) {
+        if (acc.type === 'microsoft') {
+          sidebarSkinBadge.textContent = 'Mojang';
+          sidebarSkinBadge.className = 'skin-badge active';
+        } else if (acc.type === 'elyby') {
+          sidebarSkinBadge.textContent = 'Ely.by';
+          sidebarSkinBadge.className = 'skin-badge active';
+        } else {
+          sidebarSkinBadge.textContent = 'Steve';
+          sidebarSkinBadge.className = 'skin-badge default';
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to load skin for account:', e);
+    currentSkinData = null;
+    cachedImageObj = null;
+    renderPreview();
+    updateUI(false);
+  }
+}
+
+function updateUI(hasCustom) {
+  const acc = getActiveAccount();
+  if (skinAccName && acc) skinAccName.textContent = acc.username;
+  if (skinAccBadge && acc) {
+    const typeLabel = { microsoft: 'Microsoft', offline: 'Offline', elyby: 'Ely.by' }[acc.type] || acc.type;
+    skinAccBadge.textContent = typeLabel;
+    skinAccBadge.className = `account-type type-${acc.type}`;
+  }
+
+  // Model buttons
+  if (btnModelClassic && btnModelSlim) {
+    if (currentModel === 'slim') {
+      btnModelSlim.classList.add('active');
+      btnModelClassic.classList.remove('active');
+    } else {
+      btnModelClassic.classList.add('active');
+      btnModelSlim.classList.remove('active');
+    }
+  }
+
+  // Status text
+  if (skinStatusText) {
+    if (hasCustom) {
+      const res = currentSkinData ? `${currentSkinData.width}x${currentSkinData.height}` : '64x64';
+      skinStatusText.textContent = `✓ Установлен собственный скин (${res})`;
+      skinStatusText.className = 'skin-status-badge active';
+    } else if (acc && acc.type === 'microsoft') {
+      skinStatusText.textContent = 'Официальный скин Microsoft / Mojang';
+      skinStatusText.className = 'skin-status-badge active';
+    } else if (acc && acc.type === 'elyby') {
+      skinStatusText.textContent = 'Официальный скин Ely.by';
+      skinStatusText.className = 'skin-status-badge active';
+    } else {
+      skinStatusText.textContent = 'Оригинальный скин (Steve)';
+      skinStatusText.className = 'skin-status-badge default';
+    }
+  }
+
+  // Reset button state
+  if (btnSkinReset) {
+    btnSkinReset.disabled = !hasCustom;
+  }
+  if (btnSkinExport) {
+    btnSkinExport.disabled = !hasCustom;
+  }
+}
+
+// ── Open / Close Skin Modal ───────────────────────────────────
+export async function openSkinModal() {
+  const acc = getActiveAccount();
+  if (!acc) {
+    toast('Сначала выберите или создайте аккаунт', 'error');
+    return;
+  }
+
+  modalSkin.classList.remove('hidden');
+  await loadActiveAccountSkin();
+}
+
+export function closeSkinModal() {
+  modalSkin.classList.add('hidden');
+}
+
+// ── Event Handlers ────────────────────────────────────────────
+export function initSkinManager() {
+  if (btnSkinSidebar) {
+    btnSkinSidebar.addEventListener('click', openSkinModal);
+  }
+  if (btnCloseSkin) {
+    btnCloseSkin.addEventListener('click', closeSkinModal);
+  }
+  if (modalSkin) {
+    modalSkin.addEventListener('click', (e) => {
+      if (e.target === modalSkin) closeSkinModal();
+    });
+  }
+
+  // Active avatar click opens skin modal directly
+  const activeAvatar = document.getElementById('active-avatar');
+  if (activeAvatar) {
+    activeAvatar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openSkinModal();
+    });
+    activeAvatar.style.cursor = 'pointer';
+    activeAvatar.title = 'Настроить скин';
+  }
+
+  // Automatically sync when active account changes
+  window.addEventListener('account-changed', () => {
+    loadActiveAccountSkin();
+  });
+
+  // Model switch: Classic
+  if (btnModelClassic) {
+    btnModelClassic.addEventListener('click', async () => {
+      currentModel = 'classic';
+      btnModelClassic.classList.add('active');
+      btnModelSlim.classList.remove('active');
+      renderPreview();
+
+      const acc = getActiveAccount();
+      if (acc) {
+        try {
+          await invoke('set_account_skin_model', { uuid: acc.uuid, model: 'classic' });
+          if (currentSkinData) currentSkinData.skin_model = 'classic';
+          acc.skin_model = 'classic';
+          await loadAccounts();
+        } catch (e) {
+          console.warn('Failed to persist skin model:', e);
+        }
+      }
+    });
+  }
+
+  // Model switch: Slim
+  if (btnModelSlim) {
+    btnModelSlim.addEventListener('click', async () => {
+      currentModel = 'slim';
+      btnModelSlim.classList.add('active');
+      btnModelClassic.classList.remove('active');
+      renderPreview();
+
+      const acc = getActiveAccount();
+      if (acc) {
+        try {
+          await invoke('set_account_skin_model', { uuid: acc.uuid, model: 'slim' });
+          if (currentSkinData) currentSkinData.skin_model = 'slim';
+          acc.skin_model = 'slim';
+          await loadAccounts();
+        } catch (e) {
+          console.warn('Failed to persist skin model:', e);
+        }
+      }
+    });
+  }
+
+  // Upload Skin Button
+  if (btnSkinUpload) {
+    btnSkinUpload.addEventListener('click', async () => {
+      const acc = getActiveAccount();
+      if (!acc) {
+        toast('Аккаунт не выбран', 'error');
+        return;
+      }
+
+      try {
+        const filePath = await invoke('select_skin_file');
+        if (!filePath) return; // User cancelled
+
+        if (skinPreviewLoading) skinPreviewLoading.classList.remove('hidden');
+
+        const saved = await invoke('save_account_skin', {
+          uuid: acc.uuid,
+          skinPath: filePath,
+          model: currentModel,
+        });
+
+        if (skinPreviewLoading) skinPreviewLoading.classList.add('hidden');
+
+        currentSkinData = saved;
+        currentModel = saved.skin_model || currentModel;
+
+        const img = new Image();
+        img.onload = async () => {
+          cachedImageObj = img;
+          renderPreview();
+          updateUI(true);
+          await loadAccounts();
+          refreshActiveAccountAvatar();
+          toast('Скин успешно установлен!', 'success');
+        };
+        img.src = saved.data_url;
+      } catch (err) {
+        if (skinPreviewLoading) skinPreviewLoading.classList.add('hidden');
+        toast('Ошибка загрузки скина: ' + err, 'error');
+      }
+    });
+  }
+
+  // Export Skin Button
+  if (btnSkinExport) {
+    btnSkinExport.addEventListener('click', async () => {
+      const acc = getActiveAccount();
+      if (!acc) return;
+
+      try {
+        const savedPath = await invoke('export_account_skin', { uuid: acc.uuid });
+        if (savedPath) {
+          toast(`Скин экспортирован в: ${savedPath}`, 'success');
+        }
+      } catch (err) {
+        toast('Ошибка экспорта: ' + err, 'error');
+      }
+    });
+  }
+
+  // Reset Skin Button
+  if (btnSkinReset) {
+    btnSkinReset.addEventListener('click', async () => {
+      const acc = getActiveAccount();
+      if (!acc) return;
+
+      try {
+        await invoke('delete_account_skin', { uuid: acc.uuid });
+        currentSkinData = null;
+        cachedImageObj = null;
+        renderPreview();
+        updateUI(false);
+        await loadAccounts();
+        refreshActiveAccountAvatar();
+        toast('Скин сброшен на стандартный', 'info');
+      } catch (err) {
+        toast('Ошибка сброса скина: ' + err, 'error');
+      }
+    });
+  }
+}
