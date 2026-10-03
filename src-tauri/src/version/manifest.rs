@@ -1,10 +1,13 @@
 /// Fetches and parses the Mojang version manifest.
 /// URL: https://launchermeta.mojang.com/mc/game/version_manifest_v2.json
-
-use serde::{Deserialize, Serialize};
 use crate::error::LauncherError;
+use serde::{Deserialize, Serialize};
+
+use super::fetch_json_limited;
 
 const MANIFEST_URL: &str = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
+const MANIFEST_HOSTS: &[&str] = &["launchermeta.mojang.com", "piston-meta.mojang.com"];
+const MAX_MANIFEST_SIZE: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct VersionEntry {
@@ -34,13 +37,8 @@ pub struct VersionManifest;
 
 impl VersionManifest {
     pub async fn fetch() -> Result<serde_json::Value, LauncherError> {
-        let client = reqwest::Client::new();
-        let manifest: VersionManifestData = client
-            .get(MANIFEST_URL)
-            .send()
-            .await?
-            .json()
-            .await?;
+        let value = fetch_json_limited(MANIFEST_URL, MANIFEST_HOSTS, MAX_MANIFEST_SIZE).await?;
+        let manifest: VersionManifestData = serde_json::from_value(value)?;
 
         Ok(serde_json::to_value(manifest)?)
     }

@@ -1,0 +1,352 @@
+//! Launcher's control channel for the embedded Go room helper. Elevation is
+//! confined to adapter setup; the launcher keeps running as the current user.
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{io::Write, path::PathBuf, sync::OnceLock};
+use tauri::{AppHandle, Emitter};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::{TcpListener, TcpStream},
+    sync::{mpsc, Mutex},
+    time::{timeout, Duration, Instant},
+};
+
+const HELPER: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/embedded/chill-vpn-helper.exe"
+));
+const ALPHABET: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const MAX_LINE: u64 = 8192;
+struct Runtime {
+    generation: u64,
+    helper_id: u64,
+    status: Value,
+    control: Option<mpsc::Sender<Value>>,
+}
+impl Default for Runtime {
+    fn default() -> Self {
+        Self {
+            generation: 0,
+            helper_id: 0,
+            status: json!({"state":"idle"}),
+            control: None,
+        }
+    }
+}
+static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
+static STARTUP: OnceLock<Mutex<()>> = OnceLock::new();
+fn runtime() -> &'static Mutex<Runtime> {
+    RUNTIME.get_or_init(Default::default)
+}
+fn normalize_code(raw: &str) -> Result<String, String> {
+    let code: String = raw
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_uppercase)
+        .collect();
+    if code.len() != 6 || !code.chars().all(|c| ALPHABET.contains(c)) {
+        return Err("Код комнаты должен содержать 6 символов без I, O, 0 и 1".into());
+    }
+    Ok(code)
+}
+async fn status_if_current(app: &AppHandle, generation: u64, status: Value) {
+    let mut state = runtime().lock().await;
+    if state.generation != generation {
+        return;
+    }
+    state.status = status.clone();
+    let _ = app.emit("vpn-room-status", status);
+}
+fn private_folder() -> Result<PathBuf, String> {
+    let local = directories::BaseDirs::new()
+        .ok_or("Не найдена папка данных Windows")?
+        .data_local_dir()
+        .to_path_buf();
+    crate::path_safety::child_directory(&local, &["ChillLauncher", "Network", "1.7.3"], true)
+        .map_err(|e| e.to_string())
+}
+fn prepare_helper() -> Result<PathBuf, String> {
+    let folder = private_folder()?;
+    let path = folder.join("chill-vpn-helper.exe");
+    let expected = Sha256::digest(HELPER);
+    match std::fs::symlink_metadata(&path) {
+        Ok(metadata) => {
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err("Сетевой помощник должен быть обычным файлом".into());
+            }
+            if metadata.len() == HELPER.len() as u64 {
+                let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+                if Sha256::digest(&bytes) == expected {
+                    return Ok(path);
+                }
+            }
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.to_string()),
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| e.to_string())?;
+    file.write_all(HELPER)
+        .and_then(|_| file.sync_all())
+        .map_err(|e| e.to_string())?;
+    Ok(path)
+}
+#[cfg(windows)]
+fn elevate(helper: &std::path::Path, config: &std::path::Path) -> Result<(), String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: usize,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> isize;
+    }
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+    // Keep a read-only, non-deletable handle through the UAC launch, so the
+    // verified helper cannot be swapped between checksum verification and load.
+    let mut lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(helper)
+        .map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    std::io::copy(&mut lock, &mut hash).map_err(|e| e.to_string())?;
+    if hash.finalize() != Sha256::digest(HELPER) {
+        return Err("Проверка сетевого помощника не пройдена".into());
+    }
+    let operation = wide("runas");
+    let file = wide(&helper.to_string_lossy());
+    let params = wide(&format!("--control-file \"{}\"", config.display()));
+    let result = unsafe {
+        ShellExecuteW(
+            0,
+            operation.as_ptr(),
+            file.as_ptr(),
+            params.as_ptr(),
+            std::ptr::null(),
+            0,
+        )
+    };
+    if result <= 32 {
+        return Err("Windows не разрешила запуск сетевого помощника. Разреши создание виртуального адаптера в окне Windows.".into());
+    }
+    Ok(())
+}
+#[cfg(not(windows))]
+fn elevate(_: &std::path::Path, _: &std::path::Path) -> Result<(), String> {
+    Err("Виртуальные комнаты поддерживают Windows x64".into())
+}
+
+async fn line(reader: &mut BufReader<tokio::net::tcp::OwnedReadHalf>) -> Result<Value, String> {
+    let mut bytes = Vec::new();
+    let read = reader
+        .take(MAX_LINE + 1)
+        .read_until(b'\n', &mut bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    if read == 0 || bytes.len() as u64 > MAX_LINE || bytes.last() != Some(&b'\n') {
+        return Err("Сетевой помощник закрыл канал управления".into());
+    }
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
+async fn authenticated(listener: &TcpListener, token: &str) -> Result<TcpStream, String> {
+    for _ in 0..32 {
+        let (stream, address) = listener.accept().await.map_err(|e| e.to_string())?;
+        if !address.ip().is_loopback() {
+            continue;
+        }
+        let (read, write) = stream.into_split();
+        let mut reader = BufReader::new(read);
+        let auth = timeout(Duration::from_secs(2), line(&mut reader)).await;
+        if matches!(auth,Ok(Ok(ref value)) if value["type"]=="authenticate" && value["token"].as_str()==Some(token))
+        {
+            if !reader.buffer().is_empty() {
+                continue;
+            }
+            return reader
+                .into_inner()
+                .reunite(write)
+                .map_err(|e| e.to_string());
+        }
+    }
+    Err("Не удалось подтвердить сетевого помощника".into())
+}
+async fn helper(app: &AppHandle) -> Result<mpsc::Sender<Value>, String> {
+    let _guard = STARTUP.get_or_init(Default::default).lock().await;
+    if let Some(control) = runtime()
+        .lock()
+        .await
+        .control
+        .as_ref()
+        .filter(|tx| !tx.is_closed())
+    {
+        return Ok(control.clone());
+    }
+    let executable = prepare_helper()?;
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|e| e.to_string())?;
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    let bootstrap = private_folder()?.join(format!("session-{}.json", uuid::Uuid::new_v4()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&bootstrap)
+        .map_err(|e| e.to_string())?;
+    file.write_all(
+        serde_json::to_vec(
+            &json!({"port":listener.local_addr().map_err(|e|e.to_string())?.port(),"token":token}),
+        )
+        .map_err(|e| e.to_string())?
+        .as_slice(),
+    )
+    .map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())?;
+    drop(file);
+    let config = bootstrap.clone();
+    let launched = tokio::task::spawn_blocking(move || elevate(&executable, &config))
+        .await
+        .map_err(|e| e.to_string());
+    match launched {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) | Err(error) => {
+            let _ = std::fs::remove_file(&bootstrap);
+            return Err(error);
+        }
+    }
+    let stream = timeout(Duration::from_secs(25), authenticated(&listener, &token)).await;
+    let _ = std::fs::remove_file(&bootstrap);
+    let stream =
+        stream.map_err(|_| "Сетевой помощник не ответил после запроса Windows".to_string())??;
+    let (control, mut commands) = mpsc::channel::<Value>(16);
+    let helper_id = {
+        let mut state = runtime().lock().await;
+        state.helper_id += 1;
+        state.control = Some(control.clone());
+        state.helper_id
+    };
+    let app = app.clone();
+    tokio::spawn(async move {
+        let (read, mut writer) = stream.into_split();
+        let mut reader = BufReader::new(read);
+        let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
+        let mut last_seen = Instant::now();
+        loop {
+            tokio::select! {
+                value=line(&mut reader)=>match value {
+                    Ok(mut value) if value["type"]=="status" => {
+                        last_seen = Instant::now();
+                        if let Some(generation)=value["generation"].as_u64() {
+                            if value["state"]=="connected" && (value["code"].as_str().is_none_or(|c|normalize_code(c).is_err()) || value["participants"].as_u64().is_none_or(|n|n<1||n>14)){break;}
+                            if let Some(object)=value.as_object_mut(){object.remove("type");object.remove("generation");}
+                            status_if_current(&app,generation,value).await;
+                        }
+                    }
+                    Ok(value) if value["type"]=="pong" => {last_seen = Instant::now();},
+                    _=>break,
+                },
+                command=commands.recv()=> {
+                    let Some(command)=command else{break;};let mut bytes=serde_json::to_vec(&command).unwrap_or_default();bytes.push(b'\n');
+                    if !matches!(timeout(Duration::from_secs(5),writer.write_all(&bytes)).await,Ok(Ok(()))){break;}
+                },
+                _=heartbeat.tick()=>{if last_seen.elapsed()>Duration::from_secs(75) || !matches!(timeout(Duration::from_secs(5),writer.write_all(b"{\"type\":\"ping\"}\n")).await,Ok(Ok(()))){break;}}
+            }
+        }
+        let mut state = runtime().lock().await;
+        if state.helper_id == helper_id {
+            state.control = None;
+            if state.status["state"] != "idle" {
+                state.status = json!({"state":"error","error":"Сетевой помощник завершился. Создай комнату снова."});
+                let _ = app.emit("vpn-room-status", state.status.clone());
+            }
+        }
+    });
+    Ok(control)
+}
+async fn start(app: AppHandle, mode: &str, port: u16, code: String) -> Result<Value, String> {
+    let (generation, status) = {
+        let mut state = runtime().lock().await;
+        state.generation += 1;
+        state.status = json!({"state":"connecting","mode":mode,"transport":"vpn","hostPort":port});
+        (state.generation, state.status.clone())
+    };
+    let _ = app.emit("vpn-room-status", status.clone());
+    let mode = mode.to_owned();
+    tokio::spawn(async move {
+        match helper(&app).await {
+            Ok(control) => {
+                if runtime().lock().await.generation != generation {
+                    return;
+                }
+                if control.send(json!({"type":"start","mode":mode,"port":port,"code":code,"generation":generation})).await.is_err(){status_if_current(&app,generation,json!({"state":"error","error":"Канал сетевого помощника недоступен"})).await;}
+            }
+            Err(error) => {
+                status_if_current(
+                    &app,
+                    generation,
+                    json!({"state":"error","mode":mode,"error":error}),
+                )
+                .await
+            }
+        }
+    });
+    Ok(status)
+}
+#[tauri::command]
+pub async fn vpn_room_create(app: AppHandle, port: u16) -> Result<Value, String> {
+    if port == 0 {
+        return Err("Укажи порт от 1 до 65535".into());
+    }
+    start(app, "host", port, String::new()).await
+}
+#[tauri::command]
+pub async fn vpn_room_join(app: AppHandle, code: String) -> Result<Value, String> {
+    start(app, "guest", 0, normalize_code(&code)?).await
+}
+#[tauri::command]
+pub async fn vpn_room_leave(app: AppHandle) -> Result<Value, String> {
+    let (generation, control) = {
+        let mut state = runtime().lock().await;
+        state.generation += 1;
+        state.status = json!({"state":"idle"});
+        (state.generation, state.control.clone())
+    };
+    if let Some(control) = control {
+        let _ = control
+            .send(json!({"type":"leave","generation":generation}))
+            .await;
+    }
+    let status = json!({"state":"idle"});
+    let _ = app.emit("vpn-room-status", status.clone());
+    Ok(status)
+}
+#[tauri::command]
+pub async fn vpn_room_status() -> Result<Value, String> {
+    Ok(runtime().lock().await.status.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn short_code_validation_is_canonical() {
+        assert_eq!(normalize_code(" ab cdef ").unwrap(), "ABCDEF");
+        for bad in ["ABC", "ABCDEFGHIJKLMNOP", "ABC0EF", "ABIOEF", "ABC/EF"] {
+            assert!(normalize_code(bad).is_err());
+        }
+    }
+}

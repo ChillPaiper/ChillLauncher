@@ -1,0 +1,25 @@
+{
+  "id": "winter",
+  "name": "Зима",
+  "description": "Ледяное сияние и глубокий синий вечер.",
+  "version": 1,
+  "palette": {
+    "bg": "#0E1824",
+    "frame": "#142337",
+    "sidebar": "#15283C",
+    "panel": "#1B3245",
+    "panelAlt": "#243C50",
+    "border": "#58798F",
+    "text": "#F2FBFF",
+    "muted": "#B7D0DE",
+    "accent": "#89D9F5",
+    "accentLight": "#C9F3FF",
+    "accentInk": "#09232C",
+    "accentShadow": "#2C7D98",
+    "highlight": "#C7B7FF",
+    "glow": "#4C99C3",
+    "hero1": "#1D4A68",
+    "hero2": "#406D86",
+    "hero3": "#A7DCEB"
+  }
+}

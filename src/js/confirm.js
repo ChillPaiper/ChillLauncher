@@ -23,7 +23,33 @@ export function showConfirm({
     }
 
     if (titleEl) titleEl.textContent = title;
-    if (messageEl) messageEl.innerHTML = message;
+    if (messageEl) {
+      messageEl.replaceChildren();
+      const template = document.createElement('template');
+      template.innerHTML = String(message);
+      const appendSafe = (source, target) => {
+        source.childNodes.forEach(node => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            target.appendChild(document.createTextNode(node.textContent || ''));
+            return;
+          }
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
+          const tag = node.tagName.toLowerCase();
+          if (tag === 'br') {
+            target.appendChild(document.createElement('br'));
+            return;
+          }
+          if (tag === 'b' || tag === 'strong') {
+            const bold = document.createElement('strong');
+            appendSafe(node, bold);
+            target.appendChild(bold);
+            return;
+          }
+          appendSafe(node, target);
+        });
+      };
+      appendSafe(template.content, messageEl);
+    }
     btnConfirm.textContent = confirmText;
     btnCancel.textContent = cancelText;
 

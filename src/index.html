@@ -6,11 +6,12 @@
   <meta name="color-scheme" content="dark" />
   <title>ChillLauncher</title>
   <meta name="description" content="Современный лаунчер Minecraft с поддержкой Microsoft, Ely.by и Offline аккаунтов" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles/main.css" />
   <link rel="stylesheet" href="styles/components.css" />
+  <link rel="stylesheet" href="styles/v130.css" />
+  <link rel="stylesheet" href="styles/v140.css" />
+  <link rel="stylesheet" href="styles/rooms.css" />
+  <link rel="stylesheet" href="styles/themes.css" />
 </head>
 <body>
   <!-- Custom Title Bar -->
@@ -39,21 +40,20 @@
     <aside id="sidebar">
       <div id="account-section">
         <div class="sidebar-label">АККАУНТ</div>
-        <div id="active-account" class="account-card-mini">
-          <div class="account-avatar" id="active-avatar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        <div id="active-account" class="account-card-mini" role="button" tabindex="0" aria-label="Открыть настройки аккаунта" title="Настройки аккаунта">
+          <div class="account-avatar" id="active-avatar" role="button" tabindex="0" aria-label="Настроить скин" title="Настроить скин">
+            <span class="neo-icon neo-icon-account" aria-hidden="true"></span>
           </div>
           <div class="account-info">
             <div class="account-name" id="active-name">Нет аккаунта</div>
             <div class="account-type" id="active-type">—</div>
           </div>
           <button class="btn-icon" id="btn-switch-account" title="Сменить аккаунт">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span class="neo-icon neo-icon-account" aria-hidden="true"></span>
           </button>
         </div>
         <button id="btn-skin-manager" class="btn-skin-sidebar" title="Настроить скин персонажа">
           <div class="btn-skin-sidebar-left">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
             <span>СКИН</span>
           </div>
           <span id="sidebar-skin-badge" class="skin-badge default">Steve</span>
@@ -78,6 +78,7 @@
           <option value="fabric">Fabric</option>
           <option value="forge">Forge</option>
           <option value="neoforge">NeoForge</option>
+          <option value="optifine">OptiFine</option>
         </select>
         <div class="select-arrow">▾</div>
       </div>
@@ -87,52 +88,31 @@
 
       <div class="sidebar-divider"></div>
 
-      <!-- Settings -->
-      <div class="sidebar-label">ОЗУ (МБ)</div>
-      <div class="ram-wrap">
-        <input type="range" id="ram-slider" min="512" max="16384" step="256" value="2048" class="slider" />
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2px;">
-          <div class="ram-presets">
-            <button class="ram-preset" data-val="2048">2G</button>
-            <button class="ram-preset" data-val="4096">4G</button>
-            <button class="ram-preset" data-val="8192">8G</button>
-            <button class="ram-preset" data-val="12288">12G</button>
-            <button class="ram-preset" data-val="16384">16G</button>
-          </div>
-          <div class="ram-display"><span id="ram-value">2048</span> МБ</div>
-        </div>
-      </div>
-
-      <div class="sidebar-divider"></div>
-
-      <!-- Game dir -->
-      <div class="sidebar-label">ПАПКА ИГРЫ</div>
-      <div class="gamedir-wrap">
-        <input type="text" id="game-dir-input" class="input-styled" placeholder=".minecraft" />
-        <button class="btn-icon" id="btn-open-dir" title="Открыть папку игры в Проводнике">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        </button>
-        <button class="btn-icon" id="btn-browse-dir" title="Выбрать другую папку">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-        </button>
-      </div>
-        <button id="btn-mods-manager" class="btn-mods-sidebar" title="Открыть каталог модов, шейдеров и текстур">
+      <button id="btn-mods-manager" class="btn-mods-sidebar" title="Открыть каталог модов, шейдеров и текстур">
           <div class="btn-mods-sidebar-left">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13.5A2.5 2.5 0 0 0 18 11V7a2 2 0 0 0-2-2h-4a2.5 2.5 0 0 0-5 0H3a2 2 0 0 0-2 2v4a2.5 2.5 0 0 0 0 5v4a2 2 0 0 0 2 2h4a2.5 2.5 0 0 0 5 0h4a2 2 0 0 0 2-2v-4a2.5 2.5 0 0 0 2.5-2.5z"/></svg>
+            <span class="neo-icon neo-icon-mods" aria-hidden="true"></span>
             <span>МОДЫ &amp; РЕСУРСЫ</span>
           </div>
           <span id="sidebar-mods-count" class="mods-badge">0</span>
         </button>
 
+      <button id="btn-rooms" class="btn-rooms-sidebar" type="button" aria-haspopup="dialog" aria-controls="modal-rooms">
+        <span class="btn-rooms-sidebar-main">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/></svg>
+          <span>КОМНАТЫ</span>
+        </span>
+        <span id="rooms-sidebar-state" class="rooms-sidebar-state hidden" aria-hidden="true"></span>
+      </button>
+
       <div class="sidebar-spacer"></div>
 
       <div class="sidebar-bottom-actions">
         <button class="btn-settings" id="btn-open-logs" title="Открыть консоль игры">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span class="neo-icon neo-icon-console" aria-hidden="true"></span>
           Консоль
         </button>
         <button class="btn-settings" id="btn-settings" title="Настройки">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06-.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           Настройки
         </button>
       </div>
@@ -140,14 +120,18 @@
 
     <!-- Main Content -->
     <main id="main-content">
-      <!-- Background particles canvas -->
-      <canvas id="bg-canvas"></canvas>
-
-      <!-- Top area: news / background art -->
+      <!-- Main stage -->
       <div id="main-banner">
-        <div class="banner-title">
-          <h1 class="hero-title">ChillLauncher</h1>
-          <p>Твой Minecraft, мои правила</p>
+        <div class="hero-copy">
+          <span class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> CHILLLAUNCHER 1.7.3</span>
+          <div class="banner-title">
+            <h1 class="hero-title">Мир начинается<br><span class="hero-title-accent">здесь.</span></h1>
+            <p>Выбери версию, собери свой стиль и отправляйся играть. Всё нужное уже под рукой.</p>
+          </div>
+        </div>
+        <div class="hero-art-wrap" id="hero-art-wrap" aria-hidden="true">
+          <div class="hero-art-halo"></div>
+          <img class="hero-art" id="hero-art" src="assets/hero-island-v130.png" alt="" />
         </div>
       </div>
 
@@ -161,16 +145,15 @@
           <div id="progress-bar" class="progress-fill" style="width: 0%"></div>
         </div>
         <div id="progress-file" class="progress-file-name"></div>
+        <div class="progress-file-name">Источники: ChillLauncher · Google Drive · Mojang · BMCLAPI</div>
       </div>
 
       <!-- Launch button area -->
       <div id="launch-area">
         <button id="btn-play" class="btn-play" disabled>
           <span id="play-label">ИГРАТЬ</span>
-          <div class="btn-play-shine"></div>
         </button>
-        <div id="version-badge" class="version-badge">—</div>
-        <div id="install-status" class="install-status not-installed">○ Не установлено</div>
+        <div class="launch-meta"><span class="launch-meta-label">ВЫБРАНО ДЛЯ ЗАПУСКА</span><div class="launch-meta-row"><div id="version-badge" class="version-badge">—</div><div id="install-status" class="install-status not-installed">Не установлено</div></div></div>
       </div>
     </main>
   </div>
@@ -202,7 +185,7 @@
             Microsoft
           </button>
           <button class="auth-tab" data-tab="elyby" id="tab-elyby">
-            <span style="font-size:14px">🎮</span>
+            <img class="elyby-logo" src="assets/icons/elyby.svg" width="17" height="17" alt="" aria-hidden="true" />
             Ely.by
           </button>
           <button class="auth-tab" data-tab="offline" id="tab-offline">
@@ -222,7 +205,7 @@
             <a id="ms-auth-url" href="#" target="_blank" class="auth-link">microsoft.com/devicelogin</a>
             <div class="device-code-box">
               <span id="ms-user-code" class="device-code">——————</span>
-              <button class="btn-copy" id="btn-copy-ms-code" title="Скопировать">📋</button>
+              <button class="btn-copy" id="btn-copy-ms-code" title="Скопировать"><span class="action-sticker action-sticker-export" aria-hidden="true"></span></button>
             </div>
             <div class="auth-spinner">
               <div class="spinner"></div>
@@ -233,12 +216,17 @@
 
         <!-- Ely.by Tab -->
         <div class="auth-panel" id="panel-elyby">
-          <p class="auth-hint">Авторизация Ely.by (скины и плащи). Данные отправляются напрямую на сервер Ely.by.</p>
-          <div class="offline-form">
-            <input type="text" id="ely-email" class="input-styled" placeholder="Email или логин" />
-            <input type="password" id="ely-password" class="input-styled" placeholder="Пароль" />
-            <button class="btn-primary btn-elyby" id="btn-ely-login">Войти в аккаунт</button>
-          </div>
+            <p class="auth-hint">Откройте Ely.by в браузере и подтвердите вход. Пароль останется на сайте Ely.by.</p>
+            <button class="btn-primary btn-elyby" id="btn-ely-browser-login">Войти через браузер</button>
+            <p id="ely-browser-status" class="auth-hint hidden">Ожидаем подтверждения в браузере…</p>
+              <details class="ely-legacy-login">
+                <summary>Не получается? Войти по логину и паролю</summary>
+                <div class="offline-form">
+                  <input type="text" id="ely-email" class="input-styled" placeholder="Email или логин" />
+                  <input type="password" id="ely-password" class="input-styled" placeholder="Пароль" />
+                  <button class="btn-primary btn-elyby" id="btn-ely-login">Войти в аккаунт</button>
+                </div>
+              </details>
           <div id="ely-error" class="auth-error hidden"></div>
         </div>
 
@@ -269,6 +257,55 @@
       </div>
 
       <div class="settings-content-scroll">
+        <section class="setting-card settings-theme-section" aria-labelledby="settings-theme-heading">
+          <div class="setting-field-header">
+            <span class="setting-title" id="settings-theme-heading">Тема лаунчера</span>
+            <span class="setting-badge-subtle">7 вариантов</span>
+          </div>
+          <p class="setting-desc">Классика уже в лаунчере. Сезонные темы скачиваются по выбору; их можно удалить с компьютера в любой момент.</p>
+          <div id="theme-gallery" class="theme-gallery" aria-label="Доступные темы"></div>
+        </section>
+
+        <div class="settings-system-grid">
+          <div class="setting-card setting-card-memory">
+            <div class="setting-field-header">
+              <span class="setting-title">Оперативная память</span>
+              <span class="setting-badge-subtle">Minecraft</span>
+            </div>
+            <div class="ram-wrap settings-ram-wrap">
+              <input type="range" id="ram-slider" min="512" max="16384" step="256" value="2048" class="slider" />
+              <div class="settings-ram-meta">
+                <div class="ram-presets">
+                  <button class="ram-preset" data-val="2048">2G</button>
+                  <button class="ram-preset" data-val="4096">4G</button>
+                  <button class="ram-preset" data-val="8192">8G</button>
+                  <button class="ram-preset" data-val="12288">12G</button>
+                  <button class="ram-preset" data-val="16384">16G</button>
+                </div>
+                <div class="ram-display"><span id="ram-value">2048</span> МБ</div>
+              </div>
+            </div>
+            <span class="setting-desc">Максимальный объём памяти для запущенной игры.</span>
+          </div>
+
+          <div class="setting-card setting-card-directory">
+            <div class="setting-field-header">
+              <span class="setting-title">Папка игры</span>
+              <span class="setting-badge-subtle">Файлы и версии</span>
+            </div>
+            <div class="gamedir-wrap settings-gamedir-wrap">
+              <input type="text" id="game-dir-input" class="input-styled input-cyber" placeholder=".minecraft" />
+              <button class="btn-icon" id="btn-browse-dir" title="Выбрать папку игры">
+                <span class="neo-icon neo-icon-folder" aria-hidden="true"></span>
+              </button>
+              <button class="btn-icon" id="btn-open-dir" title="Открыть папку в Проводнике">
+                <span class="neo-icon neo-icon-external" aria-hidden="true"></span>
+              </button>
+            </div>
+            <span class="setting-desc">Здесь хранятся миры, версии, моды и ресурсы Minecraft.</span>
+          </div>
+        </div>
+
         <!-- Mod Isolation toggle card -->
         <div class="setting-card">
           <div class="settings-row-toggle">
@@ -331,6 +368,7 @@
 
       <div class="modal-footer">
         <button class="btn-primary btn-save-settings" id="btn-settings-save">
+          <span class="neo-icon neo-icon-save" aria-hidden="true"></span>
           <span>Сохранить настройки</span>
         </button>
       </div>
@@ -342,11 +380,14 @@
     <div class="modal-box modal-mods-box">
       <div class="modal-header">
         <div class="modal-header-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="modal-title-icon"><path d="M20.5 13.5A2.5 2.5 0 0 0 18 11V7a2 2 0 0 0-2-2h-4a2.5 2.5 0 0 0-5 0H3a2 2 0 0 0-2 2v4a2.5 2.5 0 0 0 0 5v4a2 2 0 0 0 2 2h4a2.5 2.5 0 0 0 5 0h4a2 2 0 0 0 2-2v-4a2.5 2.5 0 0 0 2.5-2.5z"/></svg>
-          <h2>Моды, Шейдеры и Текстуры</h2>
+          <img class="mods-header-art" src="assets/mods-cubes-v130.png" alt="" aria-hidden="true" />
+          <h2>Моды, шейдеры, карты, модпаки и плагины</h2>
         </div>
         <div class="mods-header-controls">
-          <button class="btn-secondary btn-sm" id="btn-mods-open-folder" title="Открыть папку в Проводнике">📁 Папка Mods</button>
+          <button class="btn-secondary btn-sm" id="btn-mods-open-folder" title="Открыть папку в Проводнике">
+            <span class="mini-sticker mini-sticker-folder" aria-hidden="true"></span>
+            <span id="mods-open-folder-label">Папка Mods</span>
+          </button>
           <button class="modal-close" id="modal-mods-close" title="Закрыть">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
           </button>
@@ -356,25 +397,39 @@
       <div class="mods-nav-bar">
         <div class="content-category-chips">
           <button class="category-chip active" data-type="mods" id="chip-type-mods">
-            <span>🧩 Моды</span>
+            <span class="category-label">Моды</span>
             <span class="chip-count-badge" id="chip-count-mods">0</span>
           </button>
           <button class="category-chip" data-type="shaders" id="chip-type-shaders">
-            <span>✨ Шейдеры</span>
+            <span class="category-label">Шейдеры</span>
             <span class="chip-count-badge" id="chip-count-shaders">0</span>
           </button>
           <button class="category-chip" data-type="resourcepacks" id="chip-type-resourcepacks">
-            <span>🎨 Текстур-паки</span>
+            <span class="category-label">Текстуры</span>
             <span class="chip-count-badge" id="chip-count-resourcepacks">0</span>
+          </button>
+          <button class="category-chip" data-type="maps" id="chip-type-maps">
+            <span class="category-label">Карты</span>
+            <span class="chip-count-badge" id="chip-count-maps">0</span>
+          </button>
+          <button class="category-chip" data-type="modpacks" id="chip-type-modpacks">
+            <span class="category-label">Модпаки</span>
+            <span class="chip-count-badge" id="chip-count-modpacks">0</span>
+          </button>
+          <button class="category-chip" data-type="plugins" id="chip-type-plugins">
+            <span class="category-label">Плагины</span>
+            <span class="chip-count-badge" id="chip-count-plugins">0</span>
           </button>
         </div>
 
         <div class="mods-tabs">
           <button class="mods-tab active" id="tab-mods-catalog">
-            🔍 Каталог Modrinth
+            <span class="mini-sticker mini-sticker-catalog" aria-hidden="true"></span>
+            <span id="catalog-provider-label">Каталог Modrinth</span>
           </button>
           <button class="mods-tab" id="tab-mods-installed">
-            📦 Установленные (<span id="installed-mods-count">0</span>)
+            <span class="mini-sticker mini-sticker-installed" aria-hidden="true"></span>
+            <span>Установленные (<span id="installed-mods-count">0</span>)</span>
           </button>
         </div>
         <div id="mods-catalog-info" class="mods-catalog-info-badge">
@@ -382,11 +437,55 @@
         </div>
       </div>
 
+      <section class="server-panel hidden" id="server-panel" aria-label="Свой сервер Minecraft">
+        <div class="server-panel-heading">
+          <div><strong>Свой сервер</strong><span>Выбери ядро и версию Minecraft. Плагины устанавливаются только в этот сервер.</span></div>
+          <span id="server-state" class="server-state">Не установлен</span>
+        </div>
+        <div class="server-panel-fields">
+          <div class="server-field"><label for="server-platform">Ядро</label>
+            <div class="server-select-wrap">
+            <select id="server-platform" class="select-styled">
+              <option value="paper">Paper</option>
+              <option value="purpur">Purpur</option>
+              <option value="spigot">Spigot</option>
+              <option value="craftbukkit">CraftBukkit</option>
+            </select>
+            </div>
+          </div>
+          <div class="server-field"><label for="server-version">Версия Minecraft</label>
+            <div class="server-select-wrap"><select id="server-version" class="select-styled"></select></div>
+          </div>
+          <div class="server-field"><label for="server-ram">Память сервера</label>
+            <div class="server-select-wrap">
+            <select id="server-ram" class="select-styled">
+              <option value="2048">2 ГБ</option>
+              <option value="4096">4 ГБ</option>
+              <option value="8192">8 ГБ</option>
+            </select>
+            </div>
+          </div>
+        </div>
+        <p id="server-platform-note" class="server-platform-note"></p>
+        <div class="server-panel-actions">
+          <button type="button" class="btn-secondary btn-sm" id="server-install">Установить сервер</button>
+          <button type="button" class="btn-secondary btn-sm" id="server-open-folder">Папка сервера</button>
+          <button type="button" class="btn-secondary btn-sm" id="server-start">Запустить</button>
+        </div>
+        <label id="server-eula-wrap" class="server-eula hidden"><input type="checkbox" id="server-eula" /> Я принимаю <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> для своего сервера</label>
+        <p class="server-terminal-note">Сервер откроется в отдельном терминале. Там можно вводить команды; для остановки напиши <code>stop</code>. При первом запуске Paper может скачать серверные файлы Minecraft — установленная игра не затрагивается.</p>
+      </section>
+
       <!-- Catalog Tab Panel -->
       <div class="mods-panel" id="panel-mods-catalog">
         <div class="mods-search-bar">
+          <label class="content-provider-label" for="content-provider">Каталог
+            <select id="content-provider" class="select-styled" aria-label="Источник контента">
+              <option value="modrinth">Modrinth</option><option value="curseforge">CurseForge</option>
+            </select>
+          </label>
           <div class="search-input-wrap">
-            <span class="search-icon">🔍</span>
+            <span class="search-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg></span>
             <input type="text" id="mods-search-input" class="input-styled input-cyber" placeholder="Поиск модов на Modrinth (Sodium, Iris, JEI, JourneyMap)..." />
           </div>
         </div>
@@ -404,6 +503,21 @@
 
       <!-- Installed Tab Panel -->
       <div class="mods-panel hidden" id="panel-mods-installed">
+        <div class="installed-toolbar" id="installed-toolbar">
+          <div class="installed-toolbar-left">
+            <span class="installed-toolbar-count" id="installed-toolbar-count">Установлено: 0</span>
+          </div>
+          <div class="installed-toolbar-actions">
+            <button type="button" class="btn-secondary btn-sm" id="btn-toggle-all-category" title="Включить или отключить все элементы в текущей вкладке">
+              <span id="btn-toggle-all-category-icon" class="toggle-all-icon" aria-hidden="true"></span>
+              <span id="btn-toggle-all-category-text">Отключить все</span>
+            </button>
+            <button type="button" class="btn-secondary btn-sm btn-danger-hover" id="btn-disable-all-global" title="Отключить вообще все моды, шейдеры и текстуры сразу">
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M5 5l10 10"/></svg>
+              <span>Отключить всё везде</span>
+            </button>
+          </div>
+        </div>
         <div class="mods-content-scroll">
           <div id="installed-mods-empty" class="mods-state-msg hidden">
             Папка пуста. Перейдите во вкладку «Каталог Modrinth» для установки или скопируйте файлы вручную!
@@ -419,18 +533,18 @@
     <div class="modal-box modal-logs-box">
       <div class="modal-header">
         <div class="logs-header-title">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="modal-title-icon"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span class="neo-icon neo-icon-console modal-title-icon" aria-hidden="true"></span>
           <h2>Консоль Minecraft</h2>
-          <span id="logs-game-status" class="logs-status idle">● Ожидание</span>
+          <span id="logs-game-status" class="logs-status idle">Ожидание</span>
         </div>
         <div class="logs-header-actions">
           <label class="logs-autoscroll-label">
             <input type="checkbox" id="logs-autoscroll" checked />
             Автопрокрутка
           </label>
-          <button class="btn-secondary btn-sm" id="btn-copy-logs" title="Скопировать весь лог">📋 Копировать</button>
+          <button class="btn-secondary btn-sm" id="btn-copy-logs" title="Скопировать весь лог"><span class="action-sticker action-sticker-export" aria-hidden="true"></span><span>Копировать</span></button>
           <button class="btn-secondary btn-sm" id="btn-clear-logs" title="Очистить консоль">
-            <img src="assets/trash.png" width="13" height="13" alt="Очистить" style="image-rendering: pixelated; vertical-align: middle;" />
+            <span class="action-sticker action-sticker-delete" aria-hidden="true"></span>
             <span>Очистить</span>
           </button>
           <button class="modal-close" id="modal-logs-close" title="Закрыть">
@@ -451,9 +565,7 @@
     <div class="modal-box modal-skin-box">
       <div class="modal-header">
         <div class="modal-header-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="modal-title-icon">
-            <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>
-          </svg>
+          <span class="neo-icon neo-icon-skin modal-title-icon" aria-hidden="true"></span>
           <h2>Скин персонажа</h2>
         </div>
         <button class="modal-close" id="modal-skin-close" title="Закрыть">
@@ -502,15 +614,16 @@
 
           <div class="skin-actions-group">
             <button class="btn-primary" id="btn-skin-upload">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span class="action-sticker action-sticker-upload" aria-hidden="true"></span>
               <span>Выбрать скин (.png)</span>
             </button>
             <div class="skin-btn-row">
               <button class="btn-secondary" id="btn-skin-export" title="Сохранить скин на диск">
-                💾 Экспорт
+                <span class="action-sticker action-sticker-export" aria-hidden="true"></span>
+                <span>Экспорт</span>
               </button>
               <button class="btn-secondary btn-danger-subtle" id="btn-skin-reset" title="Сбросить на стандартный скин">
-                <img src="assets/trash.png" width="13" height="13" alt="Сбросить" style="image-rendering: pixelated; vertical-align: middle;" />
+                <span class="action-sticker action-sticker-delete" aria-hidden="true"></span>
                 <span>Сбросить</span>
               </button>
             </div>
@@ -518,7 +631,7 @@
 
           <div class="skin-server-hint-card">
             <div class="skin-hint-title">
-              <span>💡 Внимание со скином</span>
+              <span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6.5 13.5h7M7.5 16h5"/><path d="M6.2 11.5A6 6 0 1 1 13.8 11.5c-.8.6-1.1 1.1-1.2 2h-5.2c-.1-.9-.4-1.4-1.2-2z"/></svg> Внимание со скином</span>
             </div>
             <p class="skin-hint-text">
               Если ваш скин не установился, самостоятельно выбирете его в наборах ресурсах, такое бывает если майнкрафт считает текстурпак неисправным или несовместимым
@@ -534,7 +647,7 @@
     <div class="modal-box modal-confirm-box">
       <div class="confirm-body">
         <div class="confirm-icon is-danger" id="confirm-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+          <span class="action-sticker action-sticker-delete" aria-hidden="true"></span>
         </div>
         <div class="confirm-texts">
           <h3 id="confirm-title">Удаление версии</h3>
@@ -544,6 +657,75 @@
       <div class="confirm-actions">
         <button class="btn-modal-cancel" id="btn-confirm-cancel">Отмена</button>
         <button class="btn-modal-danger" id="btn-confirm-ok">Удалить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rooms connect friends directly when possible and use the room relay as fallback. -->
+  <div id="modal-rooms" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rooms-title">
+    <div class="modal-box rooms-modal-box">
+      <div class="modal-header rooms-modal-header">
+        <div class="rooms-heading">
+          <span class="rooms-heading-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/></svg></span>
+          <span><span class="rooms-eyebrow">ИГРАЙТЕ ВМЕСТЕ</span><h2 id="rooms-title">Комнаты</h2></span>
+        </div>
+        <button id="rooms-close" class="modal-close" type="button" aria-label="Закрыть комнаты"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
+      </div>
+      <div class="rooms-content">
+        <div class="rooms-lede">
+          <span class="rooms-lede-icon" aria-hidden="true">✦</span>
+          <p>Создай виртуальную сеть и отправь друзьям код из 6 символов. До 14 участников могут играть вместе. Если прямое соединение недоступно, лаунчер подключится через сервер.</p>
+        </div>
+
+        <div id="rooms-idle" class="rooms-idle">
+          <section class="rooms-choice rooms-choice-host" aria-labelledby="rooms-host-title">
+            <div class="rooms-choice-number">01 <span>СОЗДАТЬ</span></div>
+            <h3 id="rooms-host-title">Позвать друзей</h3>
+            <p>Открой мир для сети в Minecraft или запусти свой локальный сервер. Укажи его порт, затем поделись кодом комнаты.</p>
+            <div class="rooms-field"><label for="room-port">Порт мира или сервера</label><input id="room-port" class="input-styled" type="number" min="1" max="65535" value="25565" inputmode="numeric" /></div>
+            <p class="rooms-field-hint">После входа в мир: Пауза → Открыть для сети. Порт мира должен совпадать с портом комнаты.</p>
+            <button id="room-create" class="rooms-action rooms-action-primary" type="button">Создать комнату <span aria-hidden="true">↗</span></button>
+          </section>
+          <section class="rooms-choice rooms-choice-guest" aria-labelledby="rooms-guest-title">
+            <div class="rooms-choice-number">02 <span>ПРИСОЕДИНИТЬСЯ</span></div>
+            <h3 id="rooms-guest-title">Играть с другом</h3>
+            <p>Попроси у друга код комнаты. После подключения выбери ту же версию Minecraft и нажми «Играть».</p>
+            <div class="rooms-field"><label for="room-code-input">Код приглашения</label><input id="room-code-input" class="input-styled" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Код из 6 символов" /></div>
+            <p class="rooms-field-hint">Версия игры и набор модов должны совпадать с версией друга.</p>
+            <button id="room-join" class="rooms-action rooms-action-secondary" type="button">Войти в комнату <span aria-hidden="true">→</span></button>
+          </section>
+        </div>
+
+        <section id="rooms-active" class="rooms-active hidden" aria-live="polite">
+          <div class="rooms-active-heading"><span class="rooms-live-dot" aria-hidden="true"></span><span id="rooms-role">Комната создана</span><span id="rooms-participants" class="rooms-participants"></span></div>
+          <div id="rooms-transport" class="rooms-transport" aria-live="polite">Ищем прямое соединение · сервер на подхвате</div>
+          <p id="rooms-host-settings" class="rooms-host-settings hidden"></p>
+          <div id="rooms-host-guide" class="rooms-host-guide hidden">
+            <strong>Как открыть одиночный мир</strong>
+            <ol>
+              <li>Запусти Minecraft через лаунчер и войди в свой мир.</li>
+              <li>Нажми Esc → «Открыть для сети». В новых версиях этот пункт может называться «Настройки сетевой игры».</li>
+              <li>Укажи свой желаемый порт и подтверди открытие мира.</li>
+              <li>Убедись, что порт в сообщении Minecraft совпал, и отправь друзьям код комнаты ниже.</li>
+            </ol>
+            <p id="rooms-guide-legacy" class="hidden">В старых версиях Minecraft порт выбирается автоматически. Если он отличается, выйди из комнаты и создай её снова с портом из чата игры.</p>
+            <p>Для локального сервера укажи его порт.</p>
+          </div>
+          <div class="rooms-code-card"><span class="rooms-code-label">КОД КОМНАТЫ</span><div class="rooms-code-row"><strong id="rooms-code" class="rooms-code">—</strong><button id="room-copy" class="rooms-copy" type="button" title="Скопировать код комнаты" aria-label="Скопировать код комнаты">Копировать</button></div><span id="rooms-active-hint" class="rooms-active-hint"></span></div>
+          <div id="rooms-local-connect" class="rooms-local-connect hidden">
+            <span class="rooms-code-label">АДРЕС ХОЗЯИНА В КОМНАТЕ</span>
+            <div class="rooms-code-row"><code id="rooms-local-address" class="rooms-local-address"></code><button id="room-copy-address" class="rooms-copy" type="button">Копировать адрес</button></div>
+            <span id="rooms-local-hint" class="rooms-active-hint">Если Minecraft уже открыт: Сетевая игра → Прямое подключение. Адрес доступен участникам этой комнаты.</span>
+          </div>
+          <div id="rooms-radmin" class="rooms-radmin hidden">
+            <strong>Прямое соединение не получилось</strong>
+            <p>Пока попробуйте Radmin VPN: хозяин и друзья входят в одну сеть Radmin, затем подключаются в Minecraft по адресу хозяина и порту открытого мира. Мы работаем над более удобным подключением.</p>
+            <a href="https://www.radmin-vpn.com/" target="_blank" rel="noopener noreferrer">Открыть Radmin VPN ↗</a>
+          </div>
+          <div class="rooms-active-actions"><button id="room-play" class="rooms-action rooms-action-primary hidden" type="button">Играть с другом <span aria-hidden="true">↗</span></button><button id="room-leave" class="rooms-action rooms-action-exit" type="button">Выйти из комнаты</button></div>
+        </section>
+        <p id="rooms-error" class="rooms-error hidden" role="alert"></p>
+        <div class="rooms-footnote"><span aria-hidden="true">ⓘ</span><span>Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети с тем же портом.</span></div>
       </div>
     </div>
   </div>

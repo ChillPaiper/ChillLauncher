@@ -1,0 +1,25 @@
+{
+  "id": "spring",
+  "name": "Весна",
+  "description": "Молодая зелень и первые цветы.",
+  "version": 1,
+  "palette": {
+    "bg": "#12211A",
+    "frame": "#182C20",
+    "sidebar": "#1D3526",
+    "panel": "#264132",
+    "panelAlt": "#2B4838",
+    "border": "#63836E",
+    "text": "#F3FFF2",
+    "muted": "#C9DECB",
+    "accent": "#BFE39F",
+    "accentLight": "#E5F9C8",
+    "accentInk": "#183018",
+    "accentShadow": "#638F56",
+    "highlight": "#F4BAD8",
+    "glow": "#85C994",
+    "hero1": "#3A7553",
+    "hero2": "#B4799D",
+    "hero3": "#B4D77F"
+  }
+}

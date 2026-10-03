@@ -94,6 +94,12 @@ async function loadInstalledVersionsManager() {
         tag.textContent = 'NeoForge';
         left.appendChild(tag);
       }
+      if (info.optifine) {
+        const tag = document.createElement('span');
+        tag.className = 'installed-loader-tag tag-optifine';
+        tag.textContent = 'OptiFine';
+        left.appendChild(tag);
+      }
 
       const right = document.createElement('div');
       right.className = 'installed-version-right';
@@ -105,7 +111,7 @@ async function loadInstalledVersionsManager() {
 
       const delBtn = document.createElement('button');
       delBtn.className = 'btn-delete-version';
-      delBtn.innerHTML = `<img src="assets/trash.png" width="13" height="13" alt="Удалить" style="image-rendering: pixelated; vertical-align: middle;" /><span>Удалить</span>`;
+      delBtn.innerHTML = `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`;
       delBtn.title = `Удалить версию ${verId}`;
       delBtn.addEventListener('click', async () => {
         const ok = await showConfirm({
@@ -126,7 +132,7 @@ async function loadInstalledVersionsManager() {
         } catch (err) {
           toast(`Ошибка при удалении версии: ${err}`, 'error');
           delBtn.disabled = false;
-          delBtn.innerHTML = `<img src="assets/trash.png" width="13" height="13" alt="Удалить" style="image-rendering: pixelated; vertical-align: middle;" /><span>Удалить</span>`;
+          delBtn.innerHTML = `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`;
         }
       });
       right.appendChild(delBtn);
@@ -137,7 +143,11 @@ async function loadInstalledVersionsManager() {
     });
   } catch (err) {
     console.error('Failed to load installed versions manager:', err);
-    container.innerHTML = `<div class="installed-empty-msg">Ошибка загрузки: ${err}</div>`;
+    container.replaceChildren();
+    const message = document.createElement('div');
+    message.className = 'installed-empty-msg';
+    message.textContent = `Ошибка загрузки: ${String(err)}`;
+    container.appendChild(message);
   }
 }
 
@@ -180,9 +190,10 @@ export function initSettings() {
   }
 
   // Open modal
-  btnSettings.addEventListener('click', () => {
+  btnSettings.addEventListener('click', async () => {
     modalSettings.classList.remove('hidden');
-    loadInstalledVersionsManager();
+    await refreshInstalledVersions();
+    await loadInstalledVersionsManager();
   });
 
   // Close modal

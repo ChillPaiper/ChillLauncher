@@ -49,7 +49,7 @@ if ($Check) {
     # Test candidates
     foreach ($bin in $candidates) {
         try {
-            $raw = cmd.exe /c " `"$bin`" -version 2>&1 "
+            $raw = & $bin -version 2>&1
             if ($raw) {
                 $text = [string]$raw
                 if ($text -match 'version\s+"(\d+)') {

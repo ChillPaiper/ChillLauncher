@@ -1,0 +1,178 @@
+/* ChillLauncher Setup 1.3 — matches the launcher without its old neon effects. */
+:root {
+  --bg-base: #101513;
+  --bg-surface: #1d2620;
+  --bg-card: #28342b;
+  --border-card: #536355;
+  --border-glow: #a78bfa;
+  --accent-purple: #c4b5fd;
+  --accent-violet: #a78bfa;
+  --accent-indigo: #8b71df;
+  --text-primary: #f3f5ee;
+  --text-secondary: #c0cdc1;
+  --text-muted: #94a598;
+  --status-success: #9cdaad;
+  --status-warning: #f2cb88;
+  --status-error: #ffa8a1;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', Arial, sans-serif;
+}
+body, button, input { font-family: var(--font-ui); }
+.window-frame {
+  background: radial-gradient(circle at 78% 44%, #2e4033 0, #1b271f 41%, #151d18 100%);
+  border: 1px solid #5c715f;
+  border-radius: 17px;
+  box-shadow: 0 20px 55px rgba(0,0,0,.42);
+}
+.window-frame::before { display: none; }
+.installer-ambient { display: none; }
+.titlebar {
+  height: 44px;
+  padding-inline: 16px 10px;
+  background: #151d18;
+  border-bottom: 1px solid #415047;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.titlebar-title { color: #f3f5ee; text-shadow: none; font: 700 13px/1 var(--font-display); }
+.titlebar-icon { width: 22px; height: 22px; border-radius: 5px; }
+.setup-version {
+  color: #d6caff;
+  background: #3f394e;
+  border: 1px solid #6a5e83;
+  border-radius: 8px;
+  padding: 5px 7px;
+  font: 700 10px/1 var(--font-ui);
+  letter-spacing: .08em;
+}
+.titlebar-btn { width: 34px; height: 30px; border-radius: 8px; color: #d6ded4; }
+.titlebar-btn:hover { background: #334137; }
+.content-container { padding: 29px 29px 42px; }
+.setup-kicker {
+  top: 15px;
+  left: 28px;
+  color: #b0c6ae;
+  font: 800 10px/1 var(--font-ui);
+  letter-spacing: .14em;
+}
+.installer-screen { inset: 32px 29px 42px; }
+#screen-welcome {
+  max-width: none;
+  margin: 0;
+  justify-content: flex-end;
+  text-align: left;
+  align-items: stretch;
+}
+.welcome-art {
+  position: absolute;
+  top: -19px;
+  right: -12px;
+  width: 200px;
+  height: 200px;
+  object-fit: contain;
+  filter: drop-shadow(0 9px 15px rgba(0,0,0,.35));
+  animation: art-arrive .55s cubic-bezier(.2,.8,.2,1) both;
+  pointer-events: none;
+}
+@keyframes art-arrive { from { opacity: 0; transform: translateY(12px) scale(.95); } to { opacity: 1; transform: none; } }
+#screen-welcome .screen-title {
+  position: relative;
+  z-index: 1;
+  max-width: 365px;
+  margin: 0 0 7px;
+  font: 750 27px/1.12 var(--font-ui);
+  letter-spacing: -.045em;
+  text-shadow: none;
+}
+#screen-welcome .screen-subtitle {
+  position: relative;
+  z-index: 1;
+  max-width: 355px;
+  margin-bottom: 18px;
+  font: 400 13px/1.45 var(--font-ui);
+}
+.screen-title {
+  color: #f7faf3;
+  font: 750 25px/1.2 var(--font-ui);
+  letter-spacing: -.04em;
+  text-shadow: none;
+}
+.screen-subtitle { color: #c4d1c4; font: 400 13px/1.5 var(--font-ui); }
+.folder-select-card, .info-card, .feature-card, .checkbox-card {
+  max-width: none;
+  background: #28352c;
+  border: 1px solid #536757;
+  border-radius: 13px;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.folder-label { color: #d9e7d7; font-size: 12px; font-weight: 650; }
+.btn-text { color: #d7c8ff; font-size: 12px; border-radius: 7px; }
+.btn-text:hover { background: #4a4358; color: #fff; }
+.folder-input-wrapper {
+  background: #1b261e;
+  border: 1px solid #5a6b5e;
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.folder-input-wrapper input { color: #e8eee6; font: 600 12px/1.3 var(--font-ui); }
+.folder-icon { color: #d5c5ff; }
+.actions-row { width: 100%; }
+.btn-primary {
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  background: #c4b5fd;
+  color: #21182c;
+  border: 1px solid #e1d9ff;
+  border-radius: 10px;
+  box-shadow: 0 5px 0 #625680;
+  font: 750 13px/1.25 var(--font-ui);
+  text-shadow: none;
+}
+.btn-primary:hover {
+  background: #d6cbff;
+  border-color: #f1ecff;
+  box-shadow: 0 7px 0 #625680;
+  transform: translateY(-2px);
+}
+.btn-primary:active { transform: translateY(3px); box-shadow: 0 2px 0 #625680; }
+.btn-secondary {
+  background: #334238;
+  border-color: #5d735f;
+  color: #ecf1e8;
+  border-radius: 10px;
+}
+.btn-secondary:hover { background: #415343; }
+.glow-button { animation: none; }
+.glow-button::before, .glow-button::after { display: none; }
+.ui-sticker, .sticker { filter: none; }
+.status-icon-wrapper, .status-spinner-wrapper {
+  border: 1px solid #647568;
+  border-radius: 18px;
+  background: #304035;
+  color: #d4c5ff;
+}
+.status-icon-wrapper.success { background: #2d4935; border-color: #5e9366; }
+.status-icon-wrapper.warning { background: #4b402f; border-color: #a78453; }
+.status-icon-wrapper.error { background: #4b3330; border-color: #a66460; }
+.spinner-ring { border-color: #536658; border-top-color: #c4b5fd; border-right-color: #c4b5fd; box-shadow: none; }
+.status-dot.pulsing { box-shadow: none; }
+.progress-bar-track { height: 9px; background: #3b4a3e; border-color: #5c705e; box-shadow: none; }
+.progress-bar-fill { background: #c4b5fd; box-shadow: none; }
+.progress-speed { color: #d4c5ff; }
+.custom-checkbox-row { color: #e7eee4; }
+.checkbox-box { background: #1d291f; border-color: #728273; }
+.custom-checkbox-row input:checked ~ .checkbox-box { background: #7b68a9; border-color: #baace0; box-shadow: none; }
+.setup-footer {
+  color: #aab9ab;
+  background: #18221b;
+  border-color: #415147;
+  font-family: var(--font-ui);
+  letter-spacing: .14em;
+}
+.setup-footer i { background: #5f7864; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

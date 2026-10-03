@@ -1,7 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
-// ChillLauncher — Custom Liquid Glass Select Dropdown Component
-// Replaces native select dropdown with purple highlight & white text
-// ═══════════════════════════════════════════════════════════════
+import { setVersionSearchQuery } from './versions.js';
 
 export function setupCustomSelect(selectEl) {
   if (!selectEl || selectEl.dataset.customized === 'true') return;
@@ -38,6 +35,69 @@ export function setupCustomSelect(selectEl) {
   const menu = document.createElement('div');
   menu.className = 'custom-select-menu hidden';
   wrap.appendChild(menu);
+
+  let searchInput = null;
+  let clearBtn = null;
+
+  const isMainVersionSearch = selectEl.id === 'version-select';
+  const isServerVersionSearch = selectEl.id === 'server-version';
+  if (isMainVersionSearch || isServerVersionSearch) {
+    menu.classList.add('has-search');
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'custom-select-search-wrap';
+    searchWrap.innerHTML = `
+      <span class="custom-select-search-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg></span>
+      <input type="text" class="custom-select-search-input" placeholder="Поиск версии (1.20, 1.16, 24w...)" spellcheck="false" autocomplete="off" />
+      <button type="button" class="custom-select-search-clear" title="Очистить" style="display: none;">✕</button>
+    `;
+    menu.appendChild(searchWrap);
+
+    searchInput = searchWrap.querySelector('.custom-select-search-input');
+    clearBtn = searchWrap.querySelector('.custom-select-search-clear');
+    if (isServerVersionSearch) searchInput.placeholder = 'Поиск версии...';
+
+    searchWrap.addEventListener('click', (e) => e.stopPropagation());
+
+    searchInput.addEventListener('input', (e) => {
+      const q = e.target.value;
+      if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+      if (isMainVersionSearch) setVersionSearchQuery(q);
+      else filterLocalItems(q);
+    });
+
+    clearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      searchInput.value = '';
+      clearBtn.style.display = 'none';
+      if (isMainVersionSearch) setVersionSearchQuery('');
+      else filterLocalItems('');
+      searchInput.focus();
+    });
+
+    searchInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        closeMenu();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const firstItem = itemsScroll.querySelector('.custom-select-item:not([hidden])');
+        if (firstItem) {
+          firstItem.click();
+        }
+      }
+    });
+  }
+
+  const itemsScroll = document.createElement('div');
+  itemsScroll.className = 'custom-select-items-scroll';
+  menu.appendChild(itemsScroll);
+
+  const filterLocalItems = (query) => {
+    const needle = query.trim().toLocaleLowerCase();
+    itemsScroll.querySelectorAll('.custom-select-item').forEach(item => {
+      item.hidden = !!needle && !item.textContent.toLocaleLowerCase().includes(needle);
+    });
+  };
 
   const updateTriggerText = () => {
     let selectedOpt = null;
@@ -95,15 +155,15 @@ export function setupCustomSelect(selectEl) {
       e.stopPropagation();
       selectEl.value = opt.value;
       updateTriggerText();
-      closeMenu();
       selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      closeMenu();
     });
 
-    menu.appendChild(item);
+    itemsScroll.appendChild(item);
   };
 
   const renderMenu = () => {
-    menu.innerHTML = '';
+    itemsScroll.innerHTML = '';
     const currentValue = selectEl.value;
 
     Array.from(selectEl.children).forEach(child => {
@@ -112,7 +172,7 @@ export function setupCustomSelect(selectEl) {
         const grpTitle = document.createElement('div');
         grpTitle.className = 'custom-select-group';
         grpTitle.textContent = child.label;
-        menu.appendChild(grpTitle);
+        itemsScroll.appendChild(grpTitle);
 
         Array.from(child.children).forEach(opt => appendOptionItem(opt, currentValue));
       } else if (tag === 'option') {
@@ -121,12 +181,13 @@ export function setupCustomSelect(selectEl) {
           grpTitle.className = 'custom-select-group';
           const cleanGroup = child.textContent.replace(/^[─\s-]+|[─\s-]+$/g, '').trim();
           grpTitle.textContent = cleanGroup;
-          menu.appendChild(grpTitle);
+          itemsScroll.appendChild(grpTitle);
         } else {
           appendOptionItem(child, currentValue);
         }
       }
     });
+    if (isServerVersionSearch && searchInput?.value) filterLocalItems(searchInput.value);
   };
 
   const openMenu = () => {
@@ -140,14 +201,31 @@ export function setupCustomSelect(selectEl) {
     });
 
     renderMenu();
+    const bounds = wrap.closest('.modal-box')?.getBoundingClientRect();
+    const triggerBounds = trigger.getBoundingClientRect();
+    const top = bounds?.top ?? 0;
+    const bottom = bounds?.bottom ?? window.innerHeight;
+    const below = bottom - triggerBounds.bottom - 8;
+    const above = triggerBounds.top - top - 8;
+    const wanted = menu.classList.contains('has-search') ? 330 : 290;
+    const openUp = below < wanted && above > below;
+    menu.classList.toggle('open-up', openUp);
+    menu.style.maxHeight = `${Math.max(110, Math.min(wanted, openUp ? above : below))}px`;
     menu.classList.remove('hidden');
     trigger.classList.add('open');
     wrap.style.zIndex = '9999';
 
-    const selectedItem = menu.querySelector('.custom-select-item.selected');
+    if (searchInput) {
+      setTimeout(() => {
+        searchInput.focus();
+        searchInput.select();
+      }, 50);
+    }
+
+    const selectedItem = itemsScroll.querySelector('.custom-select-item.selected');
     if (selectedItem) {
       // Safely scroll only the dropdown menu container itself, avoiding document/sidebar scroll
-      menu.scrollTop = Math.max(0, selectedItem.offsetTop - 36);
+      itemsScroll.scrollTop = Math.max(0, selectedItem.offsetTop - 36);
     }
   };
 
@@ -155,6 +233,12 @@ export function setupCustomSelect(selectEl) {
     menu.classList.add('hidden');
     trigger.classList.remove('open');
     wrap.style.zIndex = '';
+    if (searchInput && searchInput.value) {
+      searchInput.value = '';
+      if (clearBtn) clearBtn.style.display = 'none';
+      if (isMainVersionSearch) setVersionSearchQuery('');
+      else filterLocalItems('');
+    }
   };
 
   trigger.addEventListener('click', (e) => {
@@ -204,6 +288,9 @@ export function setupCustomSelect(selectEl) {
   // Observe select element for DOM option changes from JS
   const observer = new MutationObserver(() => {
     updateTriggerText();
+    if (!menu.classList.contains('hidden')) {
+      renderMenu();
+    }
   });
   observer.observe(selectEl, { childList: true, subtree: true, attributes: true });
 
@@ -219,4 +306,7 @@ export function initCustomSelects() {
   const loaderSelect = document.getElementById('loader-select');
   if (versionSelect) setupCustomSelect(versionSelect);
   if (loaderSelect) setupCustomSelect(loaderSelect);
+  ['server-platform', 'server-version', 'server-ram'].forEach(id => {
+    setupCustomSelect(document.getElementById(id));
+  });
 }

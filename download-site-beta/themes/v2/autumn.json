@@ -1,0 +1,26 @@
+{
+  "id": "autumn",
+  "name": "Осень",
+  "description": "Тёплый вечер, медь и опавшие листья.",
+  "version": 1,
+  "palette": {
+    "bg": "#17120F",
+    "frame": "#211915",
+    "sidebar": "#261C17",
+    "panel": "#30231B",
+    "panelAlt": "#38291F",
+    "border": "#75543A",
+    "text": "#FFF5E8",
+    "muted": "#D8BDA7",
+    "accent": "#F3A45B",
+    "accentLight": "#FFD29A",
+    "accentInk": "#2A150A",
+    "accentShadow": "#9A4D26",
+    "highlight": "#A9C67C",
+    "glow": "#A95E38",
+    "hero1": "#4A2818",
+    "hero2": "#694429",
+    "hero3": "#BE7B39"
+  },
+  "revision": 2
+}

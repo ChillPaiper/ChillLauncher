@@ -1,6 +1,6 @@
 [package]
 name = "craft-launcher"
-version = "0.8.0"
+version = "1.7.3"
 description = "ChillLauncher — твой Minecraft, мои правила"
 authors = ["CraftLauncher"]
 edition = "2021"
@@ -14,8 +14,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri              = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-tauri-plugin-shell = "2"
 serde              = { version = "1", features = ["derive"] }
 serde_json         = "1"
 tokio              = { version = "1", features = ["full"] }
@@ -26,6 +24,8 @@ sha2               = "0.10"
 md-5               = "0.10"
 hex                = "0.4"
 futures            = "0.3"
+tokio-tungstenite  = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+rustls             = { version = "0.23", features = ["ring"] }
 directories        = "5"
 keyring            = { version = "3", features = ["windows-native"] }
 open               = "5"
@@ -35,4 +35,9 @@ rfd                = "0.14"
 chrono             = { version = "0.4", features = ["serde"] }
 tokio-util         = { version = "0.7", features = ["io"] }
 bytes              = "1"
+base64             = "0.22"
 zip                = "2"
+png                = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+winreg             = "0.52"

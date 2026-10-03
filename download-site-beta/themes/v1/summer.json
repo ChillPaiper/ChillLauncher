@@ -1,0 +1,25 @@
+{
+  "id": "summer",
+  "name": "Лето",
+  "description": "Бирюзовая вода и тёплый закат.",
+  "version": 1,
+  "palette": {
+    "bg": "#102127",
+    "frame": "#15323B",
+    "sidebar": "#183740",
+    "panel": "#224A51",
+    "panelAlt": "#2B5559",
+    "border": "#5A8990",
+    "text": "#F7FBF3",
+    "muted": "#C1DCDA",
+    "accent": "#FFD06F",
+    "accentLight": "#FFE6A0",
+    "accentInk": "#38240B",
+    "accentShadow": "#AE782D",
+    "highlight": "#77E8D7",
+    "glow": "#3BABB2",
+    "hero1": "#1C7380",
+    "hero2": "#D77E4E",
+    "hero3": "#F7C977"
+  }
+}

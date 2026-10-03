@@ -1,0 +1,30 @@
+[package]
+name = "installer"
+version = "1.7.3"
+description = "ChillLauncher Setup"
+authors = ["chill"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+flate2 = "1"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", features = ["stream"] }
+futures-util = "0.3"
+mslnk = "0.1"
+winreg = "0.52"
+rfd = "0.14"
+directories = "5"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

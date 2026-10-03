@@ -1,6 +1,5 @@
 /// Download progress event emitter.
 /// Sends events to the Tauri frontend via app.emit().
-
 use tauri::{AppHandle, Emitter};
 
 #[derive(Clone, serde::Serialize)]
@@ -19,5 +18,6 @@ pub fn emit_progress(app: &AppHandle, progress: DownloadProgress) {
 }
 
 pub fn emit_status(app: &AppHandle, status: &str) {
-    app.emit("download-status", serde_json::json!({ "status": status })).ok();
+    app.emit("download-status", serde_json::json!({ "status": status }))
+        .ok();
 }

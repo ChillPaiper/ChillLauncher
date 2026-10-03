@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+auth-service/.env
 
 # Editor directories and files
 .vscode/*
@@ -33,3 +34,21 @@ src-tauri/target/
 
 # Cloned repos
 tauri-repo-clone/
+design/_work168/
+mirror-service/cache/
+
+# Local automation, credentials, generated schemas and release artifacts
+.agents/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*rclone.conf
+**/gen/schemas/
+__pycache__/
+release-*/
+download-site-beta/release-*/
+design/_work*/
+**/design/_work*/
+design/*inventory*.json

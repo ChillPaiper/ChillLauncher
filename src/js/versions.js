@@ -2,6 +2,7 @@
  * versions.js — Version list fetching and UI
  */
 import { toast } from './toast.js';
+import { loaderChoices, validateLoaderCatalog } from './loader-catalog.js';
 const { invoke } = window.__TAURI__.core;
 
 let versions = [];
@@ -10,11 +11,15 @@ let installedMap          = {}; // { [mcVersion]: { installed: bool, vanilla: bo
 let latestFabricLoader    = null; // auto-selected, not shown to user
 let latestForgeVersion    = null; // auto-selected, not shown to user
 let latestNeoForgeVersion = null; // auto-selected, not shown to user
+let loaderRequestGeneration = 0;
+let availableLoaders = {};
+let requestedLoader = 'vanilla';
 
 export function getSelectedVersion()         { return selectedVersion; }
 export function getSelectedFabricLoader()    { return latestFabricLoader; }
 export function getSelectedForgeVersion()    { return latestForgeVersion; }
 export function getSelectedNeoForgeVersion() { return latestNeoForgeVersion; }
+export function getSelectedForgeOptiFine()   { return availableLoaders[selectedVersion?.id]?.forgeoptifine || null; }
 export function getInstalledMap()            { return installedMap; }
 
 export function isCurrentCombinationInstalled() {
@@ -25,6 +30,8 @@ export function isCurrentCombinationInstalled() {
   if (loader === 'fabric') return !!inst.fabric;
   if (loader === 'forge') return !!inst.forge;
   if (loader === 'neoforge') return !!inst.neoforge;
+  if (loader === 'optifine') return !!inst.optifine;
+  if (loader === 'forgeoptifine') return !!inst.forgeoptifine;
   return !!inst.vanilla;
 }
 
@@ -51,10 +58,26 @@ export async function refreshInstalledVersions() {
   }
 }
 
-export function renderVersionOptions() {
+let currentVersionSearchQuery = '';
+
+export function getVersionSearchQuery() {
+  return currentVersionSearchQuery;
+}
+
+export function setVersionSearchQuery(q) {
+  currentVersionSearchQuery = (q || '').trim();
+  renderVersionOptions();
+}
+
+export function renderVersionOptions(filterQuery = null) {
   if (!versions || versions.length === 0) return;
 
+  if (filterQuery !== null) {
+    currentVersionSearchQuery = filterQuery.trim();
+  }
+
   const showSnapshots = localStorage.getItem('show_snapshots') === 'true';
+  const query = currentVersionSearchQuery.toLowerCase();
   const currentSelectedId = selectedVersion?.id || versionSelect.value || localStorage.getItem('selected_version');
   versionSelect.innerHTML = '';
 
@@ -66,9 +89,89 @@ export function renderVersionOptions() {
     return b.id.localeCompare(a.id, undefined, { numeric: true, sensitivity: 'base' });
   };
 
-  // 1. Installed versions group (if any)
   const installedIds = Object.keys(installedMap).filter(id => installedMap[id]?.installed);
   const installedSet = new Set(installedIds);
+
+  const appendGroupHeader = (title) => {
+    const header = document.createElement('option');
+    header.disabled = true;
+    header.className = 'select-group-header';
+    header.textContent = `── ${title} ──`;
+    versionSelect.appendChild(header);
+  };
+
+  const appendVersionOption = (v, isInstalled = false) => {
+    const opt = document.createElement('option');
+    opt.value = v.id;
+    opt.textContent = isInstalled ? `✓ ${v.id}` : v.id;
+    opt.dataset.url = v.url || '';
+    versionSelect.appendChild(opt);
+  };
+
+  // If search query is active
+  if (query) {
+    // 1. Matching downloaded versions
+    const matchingInstalled = installedIds
+      .filter(id => id.toLowerCase().includes(query))
+      .map(id => {
+        const found = versions.find(v => v.id === id);
+        return found ? { ...found } : { id, type: 'release', url: '' };
+      });
+    matchingInstalled.sort(compareVersionsDesc);
+
+    // 2. Matching releases (not installed)
+    const matchingReleases = versions.filter(v => {
+      if (installedSet.has(v.id)) return false;
+      return v.type === 'release' && v.id.toLowerCase().includes(query);
+    });
+    matchingReleases.sort(compareVersionsDesc);
+
+    // 3. Matching snapshots (not installed, only if showSnapshots is true)
+    let matchingSnapshots = [];
+    if (showSnapshots) {
+      matchingSnapshots = versions.filter(v => {
+        if (installedSet.has(v.id)) return false;
+        return v.type !== 'release' && v.id.toLowerCase().includes(query);
+      });
+      matchingSnapshots.sort(compareVersionsDesc);
+    }
+
+    const totalMatches = matchingInstalled.length + matchingReleases.length + matchingSnapshots.length;
+
+    if (totalMatches > 0) {
+      if (matchingInstalled.length > 0) {
+        appendGroupHeader(`Скачанные версии (${matchingInstalled.length})`);
+        matchingInstalled.forEach(v => appendVersionOption(v, true));
+      }
+
+      if (matchingReleases.length > 0) {
+        appendGroupHeader(`Релизы (${matchingReleases.length})`);
+        matchingReleases.forEach(v => appendVersionOption(v, false));
+      }
+
+      if (matchingSnapshots.length > 0) {
+        appendGroupHeader(`Снапшоты (${matchingSnapshots.length})`);
+        matchingSnapshots.forEach(v => appendVersionOption(v, false));
+      }
+
+      const allMatches = [...matchingInstalled, ...matchingReleases, ...matchingSnapshots];
+      if (currentSelectedId && allMatches.some(v => v.id === currentSelectedId)) {
+        versionSelect.value = currentSelectedId;
+      } else {
+        versionSelect.value = allMatches[0].id;
+      }
+    } else {
+      const emptyOpt = document.createElement('option');
+      emptyOpt.disabled = true;
+      emptyOpt.textContent = 'Версии не найдены';
+      versionSelect.appendChild(emptyOpt);
+    }
+
+    return;
+  }
+
+  // Normal view:
+  // 1. Скачанные версии
   const installedList = installedIds.map(id => {
     const found = versions.find(v => v.id === id);
     return found ? { ...found } : { id, type: 'release', url: '' };
@@ -76,58 +179,34 @@ export function renderVersionOptions() {
   installedList.sort(compareVersionsDesc);
 
   if (installedList.length > 0) {
-    const header = document.createElement('option');
-    header.disabled = true;
-    header.className = 'select-group-header';
-    header.textContent = '── Скачанные версии ──';
-    versionSelect.appendChild(header);
-
-    installedList.forEach(v => {
-      const opt = document.createElement('option');
-      opt.value = v.id;
-      opt.textContent = `✓ ${v.id}`;
-      opt.dataset.url = v.url || '';
-      versionSelect.appendChild(opt);
-    });
+    appendGroupHeader('Скачанные версии');
+    installedList.forEach(v => appendVersionOption(v, true));
   }
 
-  // 2. Releases group (only versions not already listed in installed group)
-  const releases = versions.filter(v => v.type === 'release' && !installedSet.has(v.id));
-  releases.sort(compareVersionsDesc);
-  if (releases.length > 0) {
-    const header = document.createElement('option');
-    header.disabled = true;
-    header.className = 'select-group-header';
-    header.textContent = '── Релизы ──';
-    versionSelect.appendChild(header);
+  // 2. Релизы (strictly release type, uninstalled)
+  const releaseList = versions.filter(v => {
+    if (installedSet.has(v.id)) return false;
+    return v.type === 'release';
+  });
+  releaseList.sort(compareVersionsDesc);
 
-    releases.forEach(v => {
-      const opt = document.createElement('option');
-      opt.value = v.id;
-      opt.textContent = v.id;
-      opt.dataset.url = v.url || '';
-      versionSelect.appendChild(opt);
-    });
+  if (releaseList.length > 0) {
+    appendGroupHeader('Релизы');
+    releaseList.forEach(v => appendVersionOption(v, false));
   }
 
-  // 3. Snapshots group (only if showSnapshots is enabled and not in installed group)
+  // 3. Снапшоты (strictly non-release, uninstalled, only when showSnapshots is true)
+  let snapshotList = [];
   if (showSnapshots) {
-    const snapshots = versions.filter(v => v.type === 'snapshot' && !installedSet.has(v.id));
-    snapshots.sort(compareVersionsDesc);
-    if (snapshots.length > 0) {
-      const header = document.createElement('option');
-      header.disabled = true;
-      header.className = 'select-group-header';
-      header.textContent = '── Снапшоты ──';
-      versionSelect.appendChild(header);
+    snapshotList = versions.filter(v => {
+      if (installedSet.has(v.id)) return false;
+      return v.type !== 'release';
+    });
+    snapshotList.sort(compareVersionsDesc);
 
-      snapshots.forEach(v => {
-        const opt = document.createElement('option');
-        opt.value = v.id;
-        opt.textContent = v.id;
-        opt.dataset.url = v.url || '';
-        versionSelect.appendChild(opt);
-      });
+    if (snapshotList.length > 0) {
+      appendGroupHeader('Снапшоты');
+      snapshotList.forEach(v => appendVersionOption(v, false));
     }
   }
 
@@ -136,32 +215,29 @@ export function renderVersionOptions() {
     versionSelect.value = currentSelectedId;
   } else if (installedList.length > 0) {
     versionSelect.value = installedList[0].id;
-  } else if (releases.length > 0) {
-    versionSelect.value = releases[0].id;
+  } else if (releaseList.length > 0) {
+    versionSelect.value = releaseList[0].id;
+  } else if (snapshotList.length > 0) {
+    versionSelect.value = snapshotList[0].id;
   }
 }
 
 export function updateLoaderOptions() {
   const mc = selectedVersion?.id || versionSelect.value;
   const inst = mc ? (installedMap[mc] || {}) : {};
-
-  const optVanilla  = loaderSelect.querySelector('option[value="vanilla"]');
-  const optFabric   = loaderSelect.querySelector('option[value="fabric"]');
-  const optForge    = loaderSelect.querySelector('option[value="forge"]');
-  const optNeoForge = loaderSelect.querySelector('option[value="neoforge"]');
-
-  if (optVanilla) {
-    optVanilla.textContent = inst.vanilla ? 'Vanilla  ✓' : 'Vanilla';
+  const catalog = availableLoaders[mc];
+  const choices = loaderChoices(catalog, inst);
+  loaderSelect.replaceChildren();
+  for (const choice of choices) {
+    const option = document.createElement('option');
+    option.value = choice.id;
+    option.textContent = choice.label;
+    loaderSelect.appendChild(option);
   }
-  if (optFabric) {
-    optFabric.textContent = inst.fabric ? 'Fabric  ✓' : 'Fabric';
-  }
-  if (optForge) {
-    optForge.textContent = inst.forge ? 'Forge  ✓' : 'Forge';
-  }
-  if (optNeoForge) {
-    optNeoForge.textContent = inst.neoforge ? 'NeoForge  ✓' : 'NeoForge';
-  }
+  loaderSelect.value = choices.some(x => x.id === requestedLoader) ? requestedLoader : 'vanilla';
+  latestFabricLoader = catalog?.fabric?.version || null;
+  latestForgeVersion = catalog?.forge?.version || null;
+  latestNeoForgeVersion = catalog?.neoforge?.version || null;
 }
 
 export async function initVersions() {
@@ -235,6 +311,12 @@ export function updateVersionBadge() {
   } else if (loader === 'neoforge') {
     versionBadge.textContent = `${id} · NeoForge`;
     versionBadge.classList.add('is-neoforge');
+  } else if (loader === 'optifine') {
+    versionBadge.textContent = `${id} · OptiFine`;
+    versionBadge.classList.add('is-optifine');
+  } else if (loader === 'forgeoptifine') {
+    versionBadge.textContent = `${id} · ForgeOptiFine`;
+    versionBadge.classList.add('is-forge');
   } else {
     versionBadge.textContent = id;
     versionBadge.classList.add('is-vanilla');
@@ -246,10 +328,10 @@ export function updateVersionBadge() {
     installStatus.classList.remove('hidden');
     if (isInstalled) {
       installStatus.className = 'install-status is-installed';
-      installStatus.textContent = '● Установлено';
+      installStatus.textContent = 'Установлено';
     } else {
       installStatus.className = 'install-status not-installed';
-      installStatus.textContent = '○ Не установлено';
+      installStatus.textContent = 'Не установлено';
     }
   }
 
@@ -272,116 +354,29 @@ function onVersionChange() {
 
   updateLoaderOptions();
 
-  // Load loader-specific versions if needed
-  if (loaderSelect.value === 'fabric')        loadFabricVersions(id);
-  else if (loaderSelect.value === 'forge')    loadForgeVersions(id);
-  else if (loaderSelect.value === 'neoforge') loadNeoForgeVersions(id);
-  else updateVersionBadge(); // vanilla — обновляем сразу
+  const requestId = ++loaderRequestGeneration;
+  updateVersionBadge();
+  loadAvailableLoaders(id, requestId);
 }
 
 // ── Loader type ───────────────────────────────────────────────
 loaderSelect.addEventListener('change', () => {
-  const val = loaderSelect.value;
-
-  // Сбрасываем лоадеры при каждой смене
-  latestFabricLoader    = null;
-  latestForgeVersion    = null;
-  latestNeoForgeVersion = null;
-
+  requestedLoader = loaderSelect.value;
   updateLoaderOptions();
   updateVersionBadge();
-
-  if (val === 'fabric' && versionSelect.value) {
-    loadFabricVersions(versionSelect.value);   // обновит плашку после загрузки
-  } else if (val === 'forge' && versionSelect.value) {
-    loadForgeVersions(versionSelect.value);    // обновит плашку после загрузки
-  } else if (val === 'neoforge' && versionSelect.value) {
-    loadNeoForgeVersions(versionSelect.value);
-  }
 });
 
-async function loadFabricVersions(mcVersion) {
-  latestFabricLoader = null;
+async function loadAvailableLoaders(mcVersion, requestId) {
   try {
-    const loaders = await invoke('fetch_fabric_versions', { mcVersion });
-    if (!Array.isArray(loaders) || loaders.length === 0) {
-      toast(`⚠️ Fabric недоступен для MC ${mcVersion}. Сброшено на Vanilla.`, 'warning');
-      loaderSelect.value = 'vanilla';
-      updateLoaderOptions();
-      updateVersionBadge();
-      return;
-    }
-    const ver = loaders[0]?.loader?.version || loaders[0]?.version || null;
-    latestFabricLoader = ver;
-    if (fabricLoaderSelect) fabricLoaderSelect.innerHTML = ver
-      ? `<option value="${ver}">${ver}</option>`
-      : '';
-  } catch (_) {
-    latestFabricLoader = null;
-    const isInstalled = installedMap[mcVersion]?.fabric;
-    if (isInstalled) {
-      toast(`Оффлайн: используется установленный Fabric`, 'info');
-    } else {
-      toast(`⚠️ Не удалось загрузить версии Fabric`, 'error');
-      loaderSelect.value = 'vanilla';
-      updateLoaderOptions();
-    }
-  } finally {
+    const value = await invoke('fetch_loader_availability', { mcVersion });
+    if (requestId !== loaderRequestGeneration || versionSelect.value !== mcVersion) return;
+    availableLoaders[mcVersion] = validateLoaderCatalog(value, mcVersion);
+    updateLoaderOptions();
     updateVersionBadge();
-  }
-}
-
-async function loadForgeVersions(mcVersion) {
-  latestForgeVersion = null;
-  try {
-    const versions = await invoke('fetch_forge_versions', { mcVersion });
-    if (!Array.isArray(versions) || versions.length === 0) {
-      toast(`⚠️ Forge недоступен для MC ${mcVersion}. Сброшено на Vanilla.`, 'warning');
-      loaderSelect.value = 'vanilla';
-      updateLoaderOptions();
-      updateVersionBadge();
-      return;
-    }
-    latestForgeVersion = versions[0]; // First = latest
-  } catch (_) {
-    latestForgeVersion = null;
-    const isInstalled = installedMap[mcVersion]?.forge;
-    if (isInstalled) {
-      toast(`Оффлайн: используется установленный Forge`, 'info');
-    } else {
-      toast(`⚠️ Не удалось загрузить версии Forge`, 'error');
-      loaderSelect.value = 'vanilla';
-      updateLoaderOptions();
-    }
-  } finally {
-    updateVersionBadge();
-  }
-}
-
-async function loadNeoForgeVersions(mcVersion) {
-  latestNeoForgeVersion = null;
-  try {
-    const versions = await invoke('fetch_neoforge_versions', { mcVersion });
-    if (Array.isArray(versions) && versions.length > 0) {
-      latestNeoForgeVersion = versions[0];
-    } else {
-      toast(`⚠️ NeoForge недоступен для MC ${mcVersion}. Сброшено на Vanilla.`, 'warning');
-      loaderSelect.value = 'vanilla';
-      updateLoaderOptions();
-      updateVersionBadge();
-      return;
-    }
-  } catch (_) {
-    latestNeoForgeVersion = null;
-    const isInstalled = installedMap[mcVersion]?.neoforge;
-    if (isInstalled) {
-      toast(`Оффлайн: используется установленный NeoForge`, 'info');
-    } else {
-      toast(`⚠️ Не удалось загрузить версии NeoForge`, 'error');
-      loaderSelect.value = 'vanilla';
-      updateLoaderOptions();
-    }
-  } finally {
+  } catch (err) {
+    if (requestId !== loaderRequestGeneration || versionSelect.value !== mcVersion) return;
+    console.warn('Loader availability is unavailable; installed variants remain usable:', err);
+    updateLoaderOptions();
     updateVersionBadge();
   }
 }

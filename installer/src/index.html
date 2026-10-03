@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>ChillLauncher Setup</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="v130.css">
+</head>
+<body>
+  <div class="window-frame">
+    <div class="installer-ambient" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <!-- Custom Draggable Titlebar -->
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="titlebar-title" data-tauri-drag-region>
+        <img src="icon.png" alt="ChillLauncher" class="titlebar-icon" data-tauri-drag-region>
+        <span data-tauri-drag-region>ChillLauncher</span>
+        <span class="setup-version" data-tauri-drag-region>SETUP 1.7.3</span>
+      </div>
+      <div class="titlebar-controls">
+        <button id="btn-minimize" class="titlebar-btn" title="Свернуть">
+          <svg width="10" height="2" viewBox="0 0 10 2"><rect width="10" height="2" fill="currentColor"/></svg>
+        </button>
+        <button id="btn-close" class="titlebar-btn btn-close" title="Закрыть">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="content-container">
+      <div class="setup-kicker" aria-hidden="true">УСТАНОВКА · CHILLLAUNCHER 1.6</div>
+      
+      <!-- 1. Welcome Screen -->
+      <section id="screen-welcome" class="installer-screen active">
+        <img class="welcome-art" src="hero-island-v130.png" alt="" aria-hidden="true">
+        <h1 class="screen-title">Добро пожаловать в ChillLauncher</h1>
+        <p class="screen-subtitle">Подготовим всё необходимое для запуска и комфортной игры в Minecraft</p>
+
+        <div class="folder-select-card">
+          <div class="folder-select-header">
+            <span class="folder-label">Папка для установки:</span>
+            <button id="btn-browse" class="btn-text">Обзор...</button>
+          </div>
+          <div class="folder-input-wrapper">
+            <span class="ui-sticker ui-sticker-folder folder-icon" aria-hidden="true"></span>
+            <input type="text" id="install-dir-input" readonly value="" />
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button id="btn-start-install" class="btn-primary glow-button">
+            <span class="ui-sticker ui-sticker-package" aria-hidden="true"></span>
+            <span>Начать установку</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 2. Checking Java Screen -->
+      <section id="screen-checking-java" class="installer-screen">
+        <div class="status-spinner-wrapper">
+          <div class="spinner-ring"></div>
+          <div class="spinner-inner-icon"><span class="sticker sticker-java"></span></div>
+        </div>
+        <h2 class="screen-title">Проверяем Java...</h2>
+        <p id="check-status-text" class="screen-subtitle">Сканирование установленных сред исполнения на компьютере</p>
+
+        <div id="check-details-card" class="info-card">
+          <div class="info-card-item" id="check-item-path">
+            <span class="status-dot pulsing"></span>
+            <span>Поиск установленной Java в системе...</span>
+          </div>
+          <div class="info-card-item hidden" id="check-item-compat">
+            <span class="status-dot success"></span>
+            <span id="check-compat-text">✓ Подходящая версия Java обнаружена</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Java Missing Screen -->
+      <section id="screen-missing-java" class="installer-screen">
+        <div class="status-icon-wrapper warning"><span class="sticker sticker-warning"></span></div>
+        <h2 class="screen-title">Java не найдена или устарела</h2>
+        <p class="screen-subtitle">Для работы Minecraft требуется совместимая версия Java (LTS 17 или 21)</p>
+
+        <div class="feature-card">
+          <div class="feature-icon"><span class="sticker sticker-java"></span></div>
+          <div class="feature-text">
+            <strong>Eclipse Adoptium Temurin 21 LTS</strong>
+            <span>Официальный, надёжный и высокопроизводительный дистрибутив OpenJDK. Мы загрузим и установим его прямо сейчас.</span>
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button id="btn-download-java" class="btn-primary glow-button">
+            <span class="ui-sticker ui-sticker-upload" aria-hidden="true"></span>
+            <span>Скачать и установить Java 21</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. Downloading Java Screen -->
+      <section id="screen-downloading-java" class="installer-screen">
+        <div class="status-icon-wrapper active"><span class="sticker sticker-download pulse-icon"></span></div>
+        <h2 class="screen-title">Скачиваем Java...</h2>
+        <p class="screen-subtitle">Загрузка официального установщика Eclipse Adoptium 21 LTS</p>
+
+        <div class="progress-box">
+          <div class="progress-bar-track">
+            <div id="java-progress-bar" class="progress-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="progress-meta">
+            <div class="progress-meta-left">
+              <span id="dl-percent" class="progress-percent">0%</span>
+              <span id="dl-size" class="progress-size">0.0 / 0.0 МБ</span>
+            </div>
+            <div class="progress-meta-right">
+              <span id="dl-speed" class="progress-speed">0.0 МБ/с</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Installing Java Screen -->
+      <section id="screen-installing-java" class="installer-screen">
+        <div class="status-spinner-wrapper">
+          <div class="spinner-ring"></div>
+          <div class="spinner-inner-icon"><span class="sticker sticker-java"></span></div>
+        </div>
+        <h2 class="screen-title">Устанавливаем Java...</h2>
+        <p class="screen-subtitle">Пожалуйста, подождите. Идёт автоматическая фоновая настройка среды исполнения...</p>
+        
+        <div class="info-card">
+          <div class="info-card-item">
+            <span class="status-dot pulsing"></span>
+            <span id="java-install-status-text">Выполняется настройка компонентов Eclipse Adoptium...</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Downloading ChillLauncher Screen -->
+      <section id="screen-downloading-launcher" class="installer-screen">
+        <div class="status-icon-wrapper active"><span class="sticker sticker-download pulse-icon"></span></div>
+        <h2 class="screen-title">Скачиваем ChillLauncher...</h2>
+        <p class="screen-subtitle">Загрузка актуальной версии лаунчера из сети</p>
+
+        <div class="progress-box">
+          <div class="progress-bar-track">
+            <div id="launcher-dl-progress-bar" class="progress-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="progress-meta">
+            <div class="progress-meta-left">
+              <span id="launcher-dl-percent" class="progress-percent">0%</span>
+              <span id="launcher-dl-size" class="progress-size">0.0 / 0.0 МБ</span>
+            </div>
+            <div class="progress-meta-right">
+              <span id="launcher-dl-speed" class="progress-speed">0.0 МБ/с</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Installing ChillLauncher Screen -->
+      <section id="screen-installing-launcher" class="installer-screen">
+        <div class="status-icon-wrapper active"><span class="sticker sticker-launch"></span></div>
+        <h2 class="screen-title">Устанавливаем ChillLauncher...</h2>
+        <p class="screen-subtitle">Копирование файлов и настройка компонентов приложения</p>
+
+        <div class="progress-box">
+          <div class="progress-bar-track">
+            <div id="launcher-progress-bar" class="progress-bar-fill indeterminate" style="width: 75%;"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="launcher-install-subtext" class="progress-size">Настройка приложения и компонентов деинсталлятора...</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Success Screen -->
+      <section id="screen-success" class="installer-screen">
+        <div class="status-icon-wrapper success"><span class="sticker sticker-success"></span></div>
+        <h1 class="screen-title">Готово!</h1>
+        <p class="screen-subtitle">ChillLauncher успешно установлен и готов к запуску</p>
+
+        <div class="checkbox-card">
+          <label class="custom-checkbox-row">
+            <input type="checkbox" id="chk-desktop-shortcut">
+            <span class="checkbox-box"></span>
+            <span class="checkbox-label">Создать ярлык на Рабочем столе</span>
+          </label>
+          <label class="custom-checkbox-row">
+            <input type="checkbox" id="chk-launch-app" checked>
+            <span class="checkbox-box"></span>
+            <span class="checkbox-label">Запустить ChillLauncher сейчас</span>
+          </label>
+        </div>
+
+        <div class="actions-row">
+          <button id="btn-finish" class="btn-primary glow-button">
+            <span class="ui-sticker ui-sticker-neoforge" aria-hidden="true"></span>
+            <span id="btn-finish-text">Запустить ChillLauncher</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 8. Error Screen -->
+      <section id="screen-error" class="installer-screen">
+        <div class="status-icon-wrapper error"><span class="sticker sticker-error"></span></div>
+        <h2 id="error-title" class="screen-title">Произошла ошибка</h2>
+        <p id="error-message" class="screen-subtitle error-desc">Не удалось завершить операцию</p>
+
+        <div class="actions-row">
+          <button id="btn-retry" class="btn-primary glow-button">
+            <span class="ui-sticker ui-sticker-catalog" aria-hidden="true"></span>
+            <span>Повторить попытку</span>
+          </button>
+          <button id="btn-error-close" class="btn-secondary">Закрыть</button>
+        </div>
+      </section>
+
+    </main>
+    <div class="setup-footer" aria-hidden="true">
+      <span>ПРОВЕРКА</span><i></i><span>УСТАНОВКА</span><i></i><span>ЗАПУСК</span>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

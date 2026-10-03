@@ -1,12 +1,36 @@
 /// Java Runtime detection and system RAM query.
-
 use crate::error::LauncherError;
-use std::path::Path;
+use futures::StreamExt;
+use sha1::{Digest, Sha1};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use tauri::Emitter;
+
+const RUNTIME_INDEX_URL: &str =
+    "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
+const MAX_RUNTIME_INDEX_SIZE: u64 = 8 * 1024 * 1024;
+const MAX_RUNTIME_MANIFEST_SIZE: u64 = 32 * 1024 * 1024;
+const MAX_RUNTIME_FILE_SIZE: u64 = 512 * 1024 * 1024;
+const MAX_RUNTIME_TOTAL_SIZE: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_RUNTIME_FILES: usize = 20_000;
 
 #[derive(Debug, Clone)]
 struct JavaInstallation {
     path: String,
     major: u32,
+}
+
+struct RuntimeDownloadGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl Drop for RuntimeDownloadGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
 }
 
 fn parse_major_from_str(s: &str) -> Option<u32> {
@@ -28,7 +52,10 @@ fn parse_major_from_str(s: &str) -> Option<u32> {
         }
     }
 
-    let parts: Vec<&str> = clean.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = clean
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|p| !p.is_empty())
+        .collect();
     if parts.is_empty() {
         return None;
     }
@@ -46,14 +73,6 @@ fn probe_java_binary(path_str: &str) -> Option<JavaInstallation> {
         return None;
     }
 
-    let folder_name = p
-        .parent()
-        .and_then(|bin| bin.parent())
-        .and_then(|root| root.file_name())
-        .map(|f| f.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let guessed_major = parse_major_from_str(&folder_name);
-
     let mut cmd = std::process::Command::new(path_str);
     cmd.arg("-version");
     #[cfg(target_os = "windows")]
@@ -63,15 +82,15 @@ fn probe_java_binary(path_str: &str) -> Option<JavaInstallation> {
     }
     let output_res = cmd.output();
     if let Ok(output) = output_res {
-        let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-        let major = parse_major_from_str(&text).or(guessed_major).unwrap_or(21);
-        return Some(JavaInstallation {
-            path: path_str.to_string(),
-            major,
-        });
-    }
-
-    if let Some(major) = guessed_major {
+        if !output.status.success() {
+            return None;
+        }
+        let text = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let major = parse_major_from_str(&text)?;
         return Some(JavaInstallation {
             path: path_str.to_string(),
             major,
@@ -101,10 +120,7 @@ fn collect_java_installations() -> Vec<JavaInstallation> {
             "/usr/local/opt/openjdk/bin",
         ]
     } else {
-        vec![
-            "/usr/lib/jvm",
-            "/usr/local/lib/jvm",
-        ]
+        vec!["/usr/lib/jvm", "/usr/local/lib/jvm"]
     };
 
     // 1. Scan candidate base dirs
@@ -146,7 +162,11 @@ fn collect_java_installations() -> Vec<JavaInstallation> {
 
     // 3. PATH java
     if let Ok(path_var) = std::env::var("PATH") {
-        let sep = if cfg!(target_os = "windows") { ';' } else { ':' };
+        let sep = if cfg!(target_os = "windows") {
+            ';'
+        } else {
+            ':'
+        };
         for part in path_var.split(sep) {
             let bin = if cfg!(target_os = "windows") {
                 Path::new(part).join("bin").join("java.exe")
@@ -184,12 +204,20 @@ fn collect_java_installations() -> Vec<JavaInstallation> {
             cmd.creation_flags(0x08000000);
         }
         if let Ok(output) = cmd.output() {
-            let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-            let major = parse_major_from_str(&text).unwrap_or(21);
-            list.push(JavaInstallation {
-                path: "java".to_string(),
-                major,
-            });
+            if !output.status.success() {
+                return list;
+            }
+            let text = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            if let Some(major) = parse_major_from_str(&text) {
+                list.push(JavaInstallation {
+                    path: "java".to_string(),
+                    major,
+                });
+            }
         }
     }
 
@@ -203,7 +231,10 @@ pub fn mc_version_to_java_major(version_id: &str) -> u32 {
     }
 
     // Handle snapshots e.g. "24w14a", "25w01a"
-    if clean.len() >= 5 && clean.chars().take(2).all(|c| c.is_ascii_digit()) && clean.chars().nth(2) == Some('w') {
+    if clean.len() >= 5
+        && clean.chars().take(2).all(|c| c.is_ascii_digit())
+        && clean.chars().nth(2) == Some('w')
+    {
         if let Ok(year) = clean[..2].parse::<u32>() {
             if year >= 24 {
                 return 21;
@@ -222,7 +253,10 @@ pub fn mc_version_to_java_major(version_id: &str) -> u32 {
             if minor >= 21 {
                 return 21;
             } else if minor == 20 {
-                let patch = parts.get(1).and_then(|p| p.parse::<u32>().ok()).unwrap_or(0);
+                let patch = parts
+                    .get(1)
+                    .and_then(|p| p.parse::<u32>().ok())
+                    .unwrap_or(0);
                 if patch >= 5 {
                     return 21;
                 } else {
@@ -239,74 +273,596 @@ pub fn mc_version_to_java_major(version_id: &str) -> u32 {
     // Fallback based on starts_with
     if clean.starts_with("1.20.5") || clean.starts_with("1.20.6") || clean.starts_with("1.21") {
         21
-    } else if clean.starts_with("1.17") || clean.starts_with("1.18") || clean.starts_with("1.19") || clean.starts_with("1.20") {
+    } else if clean.starts_with("1.17")
+        || clean.starts_with("1.18")
+        || clean.starts_with("1.19")
+        || clean.starts_with("1.20")
+    {
         17
     } else {
         8
     }
 }
 
+fn trusted_runtime_url(raw: &str) -> bool {
+    reqwest::Url::parse(raw).ok().is_some_and(|url| {
+        url.scheme() == "https"
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.port().is_none_or(|port| port == 443)
+            && matches!(
+                url.host_str(),
+                Some("piston-meta.mojang.com" | "piston-data.mojang.com")
+            )
+    })
+}
+
+fn runtime_platform() -> Result<&'static str, LauncherError> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Ok("windows-x64"),
+        ("windows", "x86") => Ok("windows-x86"),
+        ("windows", "aarch64") => Ok("windows-arm64"),
+        ("linux", "x86_64") => Ok("linux"),
+        ("linux", "x86") => Ok("linux-i386"),
+        ("linux", "aarch64") => Ok("linux-arm64"),
+        ("macos", "x86_64") => Ok("mac-os"),
+        ("macos", "aarch64") => Ok("mac-os-arm64"),
+        (os, arch) => Err(LauncherError::JavaNotFound(format!(
+            "Автоматическая установка Java пока не поддерживает {os}/{arch}"
+        ))),
+    }
+}
+
+fn safe_runtime_path(root: &Path, relative: &str) -> Result<PathBuf, LauncherError> {
+    if relative.is_empty()
+        || relative.len() > 4096
+        || relative.contains('\\')
+        || relative.chars().any(char::is_control)
+    {
+        return Err(LauncherError::Download(
+            "Java runtime manifest contains an invalid path".to_string(),
+        ));
+    }
+    let relative_path = Path::new(relative);
+    if relative_path.is_absolute()
+        || !relative_path
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err(LauncherError::Download(
+            "Java runtime manifest contains an unsafe path".to_string(),
+        ));
+    }
+    Ok(root.join(relative_path))
+}
+
+async fn fetch_runtime_bytes(
+    client: &reqwest::Client,
+    url: &str,
+    limit: u64,
+) -> Result<Vec<u8>, LauncherError> {
+    if !trusted_runtime_url(url) {
+        return Err(LauncherError::Download(
+            "Java runtime URL is not trusted".to_string(),
+        ));
+    }
+    let response = client
+        .get(crate::version::mirror::transport_url(url)?)
+        .send()
+        .await?
+        .error_for_status()?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit)
+    {
+        return Err(LauncherError::Download(
+            "Java runtime metadata is too large".to_string(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        if (bytes.len() as u64).saturating_add(chunk.len() as u64) > limit {
+            return Err(LauncherError::Download(
+                "Java runtime metadata exceeded its size limit".to_string(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+fn select_runtime_manifest(
+    index: &serde_json::Value,
+    platform: &str,
+    required_major: u32,
+) -> Option<(String, String)> {
+    let mut candidates = Vec::new();
+    for entries in index.get(platform)?.as_object()?.values() {
+        for entry in entries.as_array()? {
+            let version_name = entry.pointer("/version/name")?.as_str()?;
+            if parse_major_from_str(version_name) != Some(required_major) {
+                continue;
+            }
+            let url = entry.pointer("/manifest/url")?.as_str()?;
+            let sha1 = entry.pointer("/manifest/sha1")?.as_str()?;
+            if sha1.len() != 40 || !sha1.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                continue;
+            }
+            let released = entry
+                .pointer("/version/released")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default();
+            candidates.push((
+                released.to_string(),
+                url.to_string(),
+                sha1.to_ascii_lowercase(),
+            ));
+        }
+    }
+    candidates.sort_by(|left, right| left.0.cmp(&right.0));
+    candidates.pop().map(|(_, url, sha1)| (url, sha1))
+}
+
+fn emit_runtime_progress(app: &tauri::AppHandle, downloaded: u64, total: u64, file: &str) {
+    let percent = if total == 0 {
+        0
+    } else {
+        ((downloaded.saturating_mul(100) / total).min(100)) as u32
+    };
+    let _ = app.emit(
+        "java-runtime-progress",
+        serde_json::json!({
+            "downloaded": downloaded,
+            "total": total,
+            "percent": percent,
+            "file": file
+        }),
+    );
+}
+
+async fn download_runtime_file(
+    client: &reqwest::Client,
+    app: &tauri::AppHandle,
+    destination: &Path,
+    url: &str,
+    expected_sha1: &str,
+    expected_size: u64,
+    downloaded_total: &mut u64,
+    runtime_total: u64,
+    display_name: &str,
+) -> Result<(), LauncherError> {
+    if expected_size > MAX_RUNTIME_FILE_SIZE || !trusted_runtime_url(url) {
+        return Err(LauncherError::Download(
+            "Java runtime file failed validation".to_string(),
+        ));
+    }
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut output = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(destination)?;
+    let response = client
+        .get(crate::version::mirror::transport_url(url)?)
+        .send()
+        .await?
+        .error_for_status()?;
+    if response
+        .content_length()
+        .is_some_and(|length| length != expected_size || length > MAX_RUNTIME_FILE_SIZE)
+    {
+        return Err(LauncherError::Download(format!(
+            "Java runtime file has an unexpected size: {display_name}"
+        )));
+    }
+
+    let mut stream = response.bytes_stream();
+    let mut file_size = 0u64;
+    let mut hasher = Sha1::new();
+    let mut next_progress = downloaded_total.saturating_add(512 * 1024);
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        file_size = file_size.saturating_add(chunk.len() as u64);
+        if file_size > expected_size || file_size > MAX_RUNTIME_FILE_SIZE {
+            return Err(LauncherError::Download(format!(
+                "Java runtime file exceeded its size limit: {display_name}"
+            )));
+        }
+        output.write_all(&chunk)?;
+        hasher.update(&chunk);
+        *downloaded_total = downloaded_total.saturating_add(chunk.len() as u64);
+        if *downloaded_total >= next_progress {
+            emit_runtime_progress(app, *downloaded_total, runtime_total, display_name);
+            next_progress = downloaded_total.saturating_add(512 * 1024);
+        }
+    }
+    output.sync_all()?;
+    if file_size != expected_size || hex::encode(hasher.finalize()) != expected_sha1 {
+        return Err(LauncherError::Download(format!(
+            "Java runtime file failed integrity verification: {display_name}"
+        )));
+    }
+    emit_runtime_progress(app, *downloaded_total, runtime_total, display_name);
+    Ok(())
+}
+
+async fn install_portable_java(
+    app: &tauri::AppHandle,
+    game_dir: &Path,
+    required_major: u32,
+) -> Result<String, LauncherError> {
+    let java_root =
+        crate::path_safety::child_directory(game_dir, &[".chilllauncher", "java"], true)?;
+    let runtime_name = format!("java-{required_major}");
+    let final_runtime = java_root.join(&runtime_name);
+    let java_relative = if cfg!(target_os = "windows") {
+        Path::new("bin").join("java.exe")
+    } else {
+        Path::new("bin").join("java")
+    };
+    let final_java = final_runtime.join(&java_relative);
+    if probe_java_binary(&final_java.to_string_lossy())
+        .is_some_and(|installation| installation.major == required_major)
+    {
+        return Ok(final_java.to_string_lossy().into_owned());
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("ChillLauncher/1.6.8")
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(300))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if trusted_runtime_url(attempt.url().as_str()) {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
+        .build()?;
+
+    emit_runtime_progress(app, 0, 0, "Получение списка файлов Java");
+    let index_bytes =
+        fetch_runtime_bytes(&client, RUNTIME_INDEX_URL, MAX_RUNTIME_INDEX_SIZE).await?;
+    let index: serde_json::Value = serde_json::from_slice(&index_bytes)?;
+    let (manifest_url, manifest_sha1) =
+        select_runtime_manifest(&index, runtime_platform()?, required_major).ok_or_else(|| {
+            LauncherError::JavaNotFound(format!(
+                "Mojang не предоставляет Java {required_major} для этого компьютера"
+            ))
+        })?;
+    let manifest_bytes =
+        fetch_runtime_bytes(&client, &manifest_url, MAX_RUNTIME_MANIFEST_SIZE).await?;
+    if hex::encode(Sha1::digest(&manifest_bytes)) != manifest_sha1 {
+        return Err(LauncherError::Download(
+            "Java runtime manifest failed integrity verification".to_string(),
+        ));
+    }
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest_bytes)?;
+    let files = manifest
+        .get("files")
+        .and_then(|value| value.as_object())
+        .ok_or_else(|| LauncherError::Download("Java runtime manifest has no files".to_string()))?;
+    if files.len() > MAX_RUNTIME_FILES {
+        return Err(LauncherError::Download(
+            "Java runtime contains too many files".to_string(),
+        ));
+    }
+
+    let mut runtime_total = 0u64;
+    for entry in files.values().filter(|entry| entry["type"] == "file") {
+        let size = entry
+            .pointer("/downloads/raw/size")
+            .and_then(|value| value.as_u64())
+            .ok_or_else(|| LauncherError::Download("Java runtime file has no size".to_string()))?;
+        if size > MAX_RUNTIME_FILE_SIZE {
+            return Err(LauncherError::Download(
+                "Java runtime contains an oversized file".to_string(),
+            ));
+        }
+        runtime_total = runtime_total
+            .checked_add(size)
+            .ok_or_else(|| LauncherError::Download("Java runtime size overflow".to_string()))?;
+        if runtime_total > MAX_RUNTIME_TOTAL_SIZE {
+            return Err(LauncherError::Download(
+                "Java runtime exceeds the allowed size".to_string(),
+            ));
+        }
+    }
+
+    let staging_name = format!(".{runtime_name}-{}", uuid::Uuid::new_v4().simple());
+    let staging = java_root.join(staging_name);
+    std::fs::create_dir(&staging)?;
+    let mut staging_guard = RuntimeDownloadGuard {
+        path: staging.clone(),
+        armed: true,
+    };
+    let mut downloaded_total = 0u64;
+    for (relative, entry) in files {
+        let destination = safe_runtime_path(&staging, relative)?;
+        match entry.get("type").and_then(|value| value.as_str()) {
+            Some("directory") => std::fs::create_dir_all(&destination)?,
+            Some("file") => {
+                let raw = entry.pointer("/downloads/raw").ok_or_else(|| {
+                    LauncherError::Download("Java runtime file has no download".to_string())
+                })?;
+                let url = raw
+                    .get("url")
+                    .and_then(|value| value.as_str())
+                    .ok_or_else(|| {
+                        LauncherError::Download("Java runtime file has no URL".to_string())
+                    })?;
+                let sha1 = raw
+                    .get("sha1")
+                    .and_then(|value| value.as_str())
+                    .ok_or_else(|| {
+                        LauncherError::Download("Java runtime file has no checksum".to_string())
+                    })?;
+                if sha1.len() != 40 || !sha1.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return Err(LauncherError::Download(
+                        "Java runtime file has an invalid checksum".to_string(),
+                    ));
+                }
+                let size = raw
+                    .get("size")
+                    .and_then(|value| value.as_u64())
+                    .ok_or_else(|| {
+                        LauncherError::Download("Java runtime file has no size".to_string())
+                    })?;
+                download_runtime_file(
+                    &client,
+                    app,
+                    &destination,
+                    url,
+                    &sha1.to_ascii_lowercase(),
+                    size,
+                    &mut downloaded_total,
+                    runtime_total,
+                    relative,
+                )
+                .await?;
+            }
+            Some("link") => {
+                return Err(LauncherError::Download(
+                    "Java runtime contains an unsupported symbolic link".to_string(),
+                ));
+            }
+            _ => {
+                return Err(LauncherError::Download(
+                    "Java runtime contains an unknown entry type".to_string(),
+                ));
+            }
+        }
+    }
+
+    let staged_java = staging.join(&java_relative);
+    if probe_java_binary(&staged_java.to_string_lossy())
+        .is_none_or(|installation| installation.major != required_major)
+    {
+        return Err(LauncherError::JavaNotFound(
+            "Скачанная Java не прошла проверку запуска".to_string(),
+        ));
+    }
+    match std::fs::symlink_metadata(&final_runtime) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.file_type().is_dir() {
+                return Err(LauncherError::Storage(
+                    "Portable Java directory is not a regular directory".to_string(),
+                ));
+            }
+            std::fs::remove_dir_all(&final_runtime)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    std::fs::rename(&staging, &final_runtime)?;
+    staging_guard.armed = false;
+    emit_runtime_progress(app, runtime_total, runtime_total, "Java готова");
+    Ok(final_java.to_string_lossy().into_owned())
+}
+
+pub async fn find_or_install_java(
+    app: &tauri::AppHandle,
+    game_dir: &Path,
+    required_major: u32,
+) -> Result<String, LauncherError> {
+    let portable_java = game_dir
+        .join(".chilllauncher")
+        .join("java")
+        .join(format!("java-{required_major}"))
+        .join("bin")
+        .join(if cfg!(target_os = "windows") {
+            "java.exe"
+        } else {
+            "java"
+        });
+    if probe_java_binary(&portable_java.to_string_lossy())
+        .is_some_and(|installation| installation.major == required_major)
+    {
+        return Ok(portable_java.to_string_lossy().into_owned());
+    }
+    if let Ok(system_java) = find_java_for_version(Some(required_major)) {
+        return Ok(system_java);
+    }
+    install_portable_java(app, game_dir, required_major).await
+}
+
+/// An installer only needs a JVM capable of running its own class files. It
+/// does not need the exact runtime required by the Minecraft version being
+/// installed. Reuse a portable or system JVM before downloading another one.
+pub fn find_existing_java_for_tool(
+    game_dir: &Path,
+    minimum_major: u32,
+    preferred_major: u32,
+) -> Option<String> {
+    let mut installations = Vec::new();
+    let java_root = game_dir.join(".chilllauncher").join("java");
+    if let Ok(entries) = std::fs::read_dir(java_root) {
+        for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !file_type.is_dir() || file_type.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name();
+            if !name.to_string_lossy().starts_with("java-") {
+                continue;
+            }
+            let java = entry
+                .path()
+                .join("bin")
+                .join(if cfg!(target_os = "windows") {
+                    "java.exe"
+                } else {
+                    "java"
+                });
+            if let Some(installation) = probe_java_binary(&java.to_string_lossy()) {
+                installations.push(installation);
+            }
+        }
+    }
+    installations.extend(collect_java_installations());
+    select_java_for_tool(&installations, minimum_major, preferred_major)
+        .map(|installation| installation.path.clone())
+}
+
+fn select_java_for_tool(
+    installations: &[JavaInstallation],
+    minimum_major: u32,
+    preferred_major: u32,
+) -> Option<&JavaInstallation> {
+    installations
+        .iter()
+        .filter(|installation| installation.major >= minimum_major)
+        .min_by_key(|installation| {
+            if installation.major == preferred_major {
+                (0, 0)
+            } else if installation.major < preferred_major {
+                (1, preferred_major - installation.major)
+            } else {
+                (2, installation.major - preferred_major)
+            }
+        })
+}
+
 pub fn find_or_detect_java() -> Result<String, LauncherError> {
     find_java_for_version(None)
+}
+
+fn select_java_installation(
+    installations: &[JavaInstallation],
+    required_major: u32,
+) -> Option<&JavaInstallation> {
+    if let Some(exact) = installations
+        .iter()
+        .find(|installation| installation.major == required_major)
+    {
+        return Some(exact);
+    }
+
+    // Legacy Minecraft and LaunchWrapper depend on Java 8 behavior. A newer
+    // JVM can start the bootstrap but fail before the game opens, so let
+    // find_or_install_java obtain the official Java 8 runtime instead.
+    if required_major <= 8 {
+        return None;
+    }
+
+    // Mojang targets Java 21 for current releases. Java 22 can execute the same
+    // bytecode, while Java 23+ regularly breaks Forge/NeoForge bootstrap code.
+    if required_major == 21 {
+        return installations
+            .iter()
+            .filter(|installation| (21..=22).contains(&installation.major))
+            .min_by_key(|installation| installation.major);
+    }
+
+    // Java 17 and future runtime generations must match exactly. In particular,
+    // choosing Java 8 for a Java 17 profile fails before Minecraft opens a window.
+    None
 }
 
 pub fn find_java_for_version(required_major: Option<u32>) -> Result<String, LauncherError> {
     let installations = collect_java_installations();
     if installations.is_empty() {
         return Err(LauncherError::JavaNotFound(
-            "Java не найдена. Пожалуйста, установите Java 21 LTS: https://adoptium.net".to_string(),
+            "Java не найдена. Установите Java 21 LTS или дождитесь автоматической подготовки среды запуска.".to_string(),
         ));
     }
 
     let req = required_major.unwrap_or(21);
-
-    // 1. Exact match
-    if let Some(exact) = installations.iter().find(|i| i.major == req) {
-        return Ok(exact.path.clone());
+    if let Some(selected) = select_java_installation(&installations, req) {
+        return Ok(selected.path.clone());
     }
 
-    // 2. Older versions requiring Java 8 (MC <= 1.16.5):
-    // Prioritize Java 8, then Java 11 or 17 (do not pick Java 21+)
-    if req <= 8 {
-        let compatible: Vec<&JavaInstallation> = installations.iter().filter(|i| i.major <= 17).collect();
-        if let Some(best) = compatible.iter().min_by_key(|i| (i.major as i32 - req as i32).abs()) {
-            return Ok(best.path.clone());
+    let mut installed_versions: Vec<u32> = installations
+        .iter()
+        .map(|installation| installation.major)
+        .collect();
+    installed_versions.sort_unstable();
+    installed_versions.dedup();
+    let installed_versions = installed_versions
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    Err(LauncherError::JavaNotFound(format!(
+        "Для этой версии Minecraft нужна Java {req}. Найдены несовместимые версии: {installed_versions}."
+    )))
+}
+
+/// Prefer the GUI Java launcher for the actual game on Windows. Runtime probes
+/// and Forge installers continue to use java.exe so their diagnostics remain
+/// available.
+pub fn game_java_binary(java: &str) -> String {
+    #[cfg(target_os = "windows")]
+    {
+        let path = Path::new(java);
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("java.exe"))
+        {
+            let javaw = path.with_file_name("javaw.exe");
+            if std::fs::symlink_metadata(&javaw).is_ok_and(|metadata| {
+                metadata.file_type().is_file() && !metadata.file_type().is_symlink()
+            }) {
+                return javaw.to_string_lossy().into_owned();
+            }
         }
-
-        // If only Java > 17 is present, return a helpful error instead of letting game crash with Pack200 / class version error
-        return Err(LauncherError::JavaNotFound(format!(
-            "Для запуска старых версий (1.16.5 и ниже) требуется Java 8 (или 11/17), но найдена только Java {}. Установите Java 8 или 17: https://adoptium.net",
-            installations[0].major
-        )));
     }
 
-    // 3. Modern versions requiring Java <= 21 (like Minecraft 1.20 - 1.21.x):
-    // Prioritize Java <= 22 to avoid ASM class version 70 error in Forge/NeoForge
-    if req <= 21 {
-        let compatible: Vec<&JavaInstallation> = installations.iter().filter(|i| i.major <= 22).collect();
-        if let Some(best) = compatible.iter().min_by_key(|i| (i.major as i32 - req as i32).abs()) {
-            return Ok(best.path.clone());
+    java.to_string()
+}
+
+/// Ask Windows to use the high-performance GPU for the selected JVM. This is a
+/// best-effort per-user preference and never blocks a launch if the registry is
+/// unavailable.
+pub fn prefer_high_performance_gpu(java: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+
+        let java_path = Path::new(java);
+        if !java_path.is_absolute() || !java_path.is_file() {
+            return;
         }
-
-        // If only Java > 22 is present, return a helpful error instead of letting game crash with ASM error
-        if installations.iter().all(|i| i.major > 22) {
-            return Err(LauncherError::JavaNotFound(format!(
-                "Для запуска требуется Java {} (максимум Java 22), но установлена только Java {}. Установите Java 21 LTS: https://adoptium.net",
-                req, installations[0].major
-            )));
+        let resolved = std::fs::canonicalize(java_path).unwrap_or_else(|_| java_path.to_path_buf());
+        let raw = resolved.to_string_lossy();
+        let registry_path = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+        if let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey(r"Software\Microsoft\DirectX\UserGpuPreferences")
+        {
+            let _ = key.set_value(registry_path, &"GpuPreference=2;");
         }
     }
 
-    // 4. Closest match overall
-    let closest = installations.iter().min_by_key(|i| {
-        (i.major as i32 - req as i32).abs()
-    });
-
-    if let Some(best) = closest {
-        return Ok(best.path.clone());
-    }
-
-    Ok(installations[0].path.clone())
+    #[cfg(not(target_os = "windows"))]
+    let _ = java;
 }
 
 /// Get total system RAM in MB using platform-specific methods.
@@ -351,7 +907,10 @@ mod tests {
 
     #[test]
     fn test_parse_major_from_str() {
-        assert_eq!(parse_major_from_str("openjdk version \"21.0.2\" 2024-01-16"), Some(21));
+        assert_eq!(
+            parse_major_from_str("openjdk version \"21.0.2\" 2024-01-16"),
+            Some(21)
+        );
         assert_eq!(parse_major_from_str("java version \"1.8.0_381\""), Some(8));
         assert_eq!(parse_major_from_str("jdk-17.0.9"), Some(17));
         assert_eq!(parse_major_from_str("jre-8u391"), Some(8));
@@ -372,5 +931,98 @@ mod tests {
         assert_eq!(mc_version_to_java_major("24w14a"), 21);
         assert_eq!(mc_version_to_java_major("23w40a"), 17);
         assert_eq!(mc_version_to_java_major("20w45a"), 8);
+    }
+
+    fn java(path: &str, major: u32) -> JavaInstallation {
+        JavaInstallation {
+            path: path.to_string(),
+            major,
+        }
+    }
+
+    #[test]
+    fn java_17_never_falls_back_to_java_8() {
+        let installations = vec![java("java8", 8), java("java21", 21)];
+        assert!(select_java_installation(&installations, 17).is_none());
+    }
+
+    #[test]
+    fn legacy_minecraft_requires_java_8() {
+        let installations = vec![java("java17", 17), java("java21", 21)];
+        assert!(select_java_installation(&installations, 8).is_none());
+        let installations = vec![java("java17", 17), java("java8", 8)];
+        assert_eq!(
+            select_java_installation(&installations, 8).map(|item| item.path.as_str()),
+            Some("java8")
+        );
+    }
+
+    #[test]
+    fn java_21_accepts_only_21_or_22() {
+        let installations = vec![java("java8", 8), java("java17", 17), java("java22", 22)];
+        assert_eq!(
+            select_java_installation(&installations, 21).map(|item| item.path.as_str()),
+            Some("java22")
+        );
+    }
+
+    #[test]
+    fn exact_java_version_has_priority() {
+        let installations = vec![java("java22", 22), java("java21", 21)];
+        assert_eq!(
+            select_java_installation(&installations, 21).map(|item| item.path.as_str()),
+            Some("java21")
+        );
+    }
+
+    #[test]
+    fn installer_reuses_a_compatible_java_instead_of_requiring_game_major() {
+        let installations = vec![java("java17", 17), java("java21", 21), java("java26", 26)];
+        assert_eq!(
+            select_java_for_tool(&installations, 8, 25).map(|item| item.path.as_str()),
+            Some("java21")
+        );
+        assert_eq!(
+            select_java_for_tool(&installations, 25, 25).map(|item| item.path.as_str()),
+            Some("java26")
+        );
+        assert!(select_java_for_tool(&installations, 27, 25).is_none());
+    }
+
+    #[test]
+    fn selects_latest_official_runtime_for_exact_major() {
+        let index = serde_json::json!({
+            "windows-x64": {
+                "legacy": [{
+                    "manifest": { "url": "https://piston-meta.mojang.com/8.json", "sha1": "1111111111111111111111111111111111111111" },
+                    "version": { "name": "8u51", "released": "2020-01-01T00:00:00Z" }
+                }],
+                "current": [
+                    {
+                        "manifest": { "url": "https://piston-meta.mojang.com/old.json", "sha1": "2222222222222222222222222222222222222222" },
+                        "version": { "name": "21.0.1", "released": "2024-01-01T00:00:00Z" }
+                    },
+                    {
+                        "manifest": { "url": "https://piston-meta.mojang.com/new.json", "sha1": "3333333333333333333333333333333333333333" },
+                        "version": { "name": "21.0.7", "released": "2025-01-01T00:00:00Z" }
+                    }
+                ]
+            }
+        });
+        assert_eq!(
+            select_runtime_manifest(&index, "windows-x64", 21),
+            Some((
+                "https://piston-meta.mojang.com/new.json".to_string(),
+                "3333333333333333333333333333333333333333".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn runtime_paths_cannot_escape_staging_directory() {
+        let root = Path::new(r"C:\\runtime");
+        assert!(safe_runtime_path(root, "bin/java.exe").is_ok());
+        assert!(safe_runtime_path(root, "../outside.exe").is_err());
+        assert!(safe_runtime_path(root, r"bin\\java.exe").is_err());
     }
 }

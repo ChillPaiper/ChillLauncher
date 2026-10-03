@@ -12,6 +12,7 @@ const progressFile  = document.getElementById('progress-file');
 export function initDownload() {
   listen('download-progress', ({ payload }) => {
     progressArea.classList.remove('hidden');
+    progressBar.classList.remove('is-indeterminate');
 
     const { file, files_done, files_total } = payload;
     const pct = files_total > 0 ? Math.round((files_done / files_total) * 100) : 0;
@@ -22,11 +23,21 @@ export function initDownload() {
   });
 
   listen('download-status', ({ payload }) => {
-    progressStatus.textContent = payload.status || '';
+    const status = payload.status || '';
+    progressStatus.textContent = status;
 
-    if (payload.status === 'Download complete!') {
+    if (status.includes('OptiFine')) {
+      progressArea.classList.remove('hidden');
+      progressBar.classList.add('is-indeterminate');
+      progressCount.textContent = '';
+      progressFile.textContent = '';
+    }
+
+    if (status === 'Download complete!') {
+      progressBar.classList.remove('is-indeterminate');
       progressBar.style.width = '100%';
       progressFile.textContent = '';
     }
   });
+
 }

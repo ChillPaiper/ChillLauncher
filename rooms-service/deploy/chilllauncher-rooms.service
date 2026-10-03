@@ -1,0 +1,25 @@
+[Unit]
+Description=ChillLauncher Rooms relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=chilllauncher-rooms
+Group=chilllauncher-rooms
+WorkingDirectory=/opt/chilllauncher-rooms/current
+Environment=NODE_ENV=production
+Environment=ROOMS_PORT=8788
+ExecStart=/usr/bin/node /opt/chilllauncher-rooms/current/server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

@@ -7,6 +7,45 @@ const { listen } = window.__TAURI__.event;
 
 let isListening = false;
 const maxLogLines = 2000;
+const maxBufferedLogLines = 6000;
+const logBuffer = [];
+
+const crashSignatures = [
+  {
+    pattern: /unsupportedclassversionerror|class file version .*only recognizes/i,
+    message: 'Выбрана несовместимая Java. Переустановите версию игры, чтобы лаунчер заново подготовил среду запуска.',
+  },
+  {
+    pattern: /outofmemoryerror|could not reserve enough space|insufficient memory/i,
+    message: 'Minecraft не хватило памяти. Уменьшите выделенную ОЗУ или закройте тяжёлые программы.',
+  },
+  {
+    pattern: /glfw error 65542|does not support opengl|pixel format not accelerated|opengl.*not supported/i,
+    message: 'Видеодрайвер не предоставляет нужную версию OpenGL. Обновите драйвер видеокарты и проверьте поддержку Minecraft вашим GPU.',
+  },
+  {
+    pattern: /exception_access_violation|problematic frame:.*\.(?:dll|so|dylib)/is,
+    message: 'Сбой произошёл в нативной библиотеке или видеодрайвере. Обновите драйвер и временно отключите графические моды.',
+  },
+  {
+    pattern: /mixin.*(?:failed|error)|modresolutionexception|incompatible mod set|requires version .* of/i,
+    message: 'Обнаружен конфликт или несовместимая версия мода. Проверьте последние установленные моды и их зависимости.',
+  },
+  {
+    pattern: /noclassdeffounderror|classnotfoundexception/i,
+    message: 'Не найдена Java-библиотека или зависимость мода. Переустановите версию игры и проверьте зависимости модов.',
+  },
+  {
+    pattern: /failed to load registries|errors in currently selected datapacks|failed to load datapacks/i,
+    message: 'Мир не загрузился из-за несовместимого мода или датапака. Проверьте набор модов и папку datapacks этого мира.',
+  },
+];
+
+function analyzeCrash(code) {
+  const recent = logBuffer.slice(-2000).join('\n');
+  const match = crashSignatures.find((signature) => signature.pattern.test(recent));
+  return match?.message || `Minecraft завершился с кодом ${code ?? -1}. Подробности сохранены в консоли лаунчера.`;
+}
 
 export function openLogsModal() {
   const modal = document.getElementById('modal-logs');
@@ -21,7 +60,7 @@ export function onGameLaunchStarted(versionId, loader) {
   const statusPill = document.getElementById('logs-game-status');
   if (statusPill) {
     statusPill.className = 'logs-status running';
-    statusPill.textContent = '● В игре';
+    statusPill.textContent = 'В игре';
   }
   appendLogLine(`[ChillLauncher] Запуск Minecraft ${versionId} (${loader || 'vanilla'})...`, 'log-system');
 }
@@ -33,6 +72,12 @@ function escapeHtml(text) {
 }
 
 function appendLogLine(rawText, forceClass = null) {
+  const bufferedText = String(rawText).slice(0, 8192);
+  logBuffer.push(bufferedText);
+  if (logBuffer.length > maxBufferedLogLines) {
+    logBuffer.splice(0, logBuffer.length - maxBufferedLogLines);
+  }
+
   const terminal = document.getElementById('logs-output');
   if (!terminal) return;
 
@@ -42,20 +87,20 @@ function appendLogLine(rawText, forceClass = null) {
   if (forceClass) {
     lineEl.classList.add(forceClass);
   } else {
-    const lower = rawText.toLowerCase();
-    const isStack = rawText.startsWith('\tat ') || rawText.startsWith('    at ') || rawText.startsWith('Caused by:') || (rawText.includes('... ') && rawText.includes('more'));
-    if (rawText.includes('[ERROR]') || rawText.includes('[FATAL]') || lower.includes('exception') || lower.includes('crash') || lower.includes('error:') || isStack) {
+    const lower = bufferedText.toLowerCase();
+    const isStack = bufferedText.startsWith('\tat ') || bufferedText.startsWith('    at ') || bufferedText.startsWith('Caused by:') || (bufferedText.includes('... ') && bufferedText.includes('more'));
+    if (bufferedText.includes('[ERROR]') || bufferedText.includes('[FATAL]') || lower.includes('exception') || lower.includes('crash') || lower.includes('error:') || isStack) {
       lineEl.classList.add('log-err');
-    } else if (rawText.includes('[WARN]') || rawText.includes('[WARNING]') || lower.startsWith('warning:') || lower.includes('warning:')) {
+    } else if (bufferedText.includes('[WARN]') || bufferedText.includes('[WARNING]') || lower.startsWith('warning:') || lower.includes('warning:')) {
       lineEl.classList.add('log-warn');
-    } else if (rawText.includes('[INFO]')) {
+    } else if (bufferedText.includes('[INFO]')) {
       lineEl.classList.add('log-info');
-    } else if (rawText.includes('[DEBUG]')) {
+    } else if (bufferedText.includes('[DEBUG]')) {
       lineEl.classList.add('log-debug');
     }
   }
 
-  lineEl.innerHTML = escapeHtml(rawText);
+  lineEl.innerHTML = escapeHtml(bufferedText);
   terminal.appendChild(lineEl);
 
   // Keep max lines
@@ -108,6 +153,7 @@ export async function initLogs() {
 
   if (btnClearLogs) {
     btnClearLogs.addEventListener('click', () => {
+      logBuffer.splice(0, logBuffer.length);
       if (terminal) {
         terminal.innerHTML = '<div class="log-line log-system">[ChillLauncher] Консоль очищена.</div>';
       }
@@ -135,10 +181,10 @@ export async function initLogs() {
         if (statusPill) {
           if (success) {
             statusPill.className = 'logs-status finished';
-            statusPill.textContent = '● Завершена';
+            statusPill.textContent = 'Завершена';
           } else {
             statusPill.className = 'logs-status crashed';
-            statusPill.textContent = `● Ошибка (${code ?? -1})`;
+            statusPill.textContent = `Ошибка (${code ?? -1})`;
           }
         }
 
@@ -146,7 +192,9 @@ export async function initLogs() {
           appendLogLine(`[ChillLauncher] Процесс Minecraft успешно завершён (код ${code ?? 0}).`, 'log-system');
         } else {
           appendLogLine(`[ChillLauncher] ВНИМАНИЕ: Процесс Minecraft завершился с кодом ошибки ${code ?? -1}.`, 'log-err');
-          toast(`Minecraft завершился с ошибкой (код ${code ?? -1}). Откройте консоль для подробностей.`, 'error');
+          const diagnosis = analyzeCrash(code);
+          appendLogLine(`[ChillLauncher] Возможная причина: ${diagnosis}`, 'log-system');
+          toast(diagnosis, 'error');
         }
       });
     } catch (err) {

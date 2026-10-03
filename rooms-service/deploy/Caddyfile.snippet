@@ -1,0 +1,11 @@
+# Place inside the existing download.chillpaiper.ru { ... } block.
+# Keep this matcher before the generic download-site/static-file handler.
+@chillRooms path /rooms /rooms/*
+handle @chillRooms {
+    reverse_proxy 127.0.0.1:8788 {
+        # Caddy overwrites any client-supplied value before forwarding to the
+        # loopback-only relay. Configure trusted_proxies for Cloudflare in the
+        # global Caddy options so {client_ip} is the visitor, not an edge IP.
+        header_up X-Relay-Client-IP {client_ip}
+    }
+}

@@ -9,15 +9,11 @@ export function toast(message, type = 'info', duration = 4000) {
   const el = document.createElement('div');
   el.className = `toast ${type}`;
   
-  let icon = 'ℹ️';
-  if (type === 'success') icon = '✅';
-  if (type === 'error') icon = '❌';
-  if (type === 'warning') icon = '⚠️';
-
   // Use textContent to prevent XSS (no innerHTML with user-controlled data)
   const iconSpan = document.createElement('span');
-  iconSpan.className = 'toast-icon';
-  iconSpan.textContent = icon;
+  const iconType = ['success', 'error', 'warning'].includes(type) ? type : 'info';
+  iconSpan.className = `toast-icon toast-icon-${iconType}`;
+  iconSpan.setAttribute('aria-hidden', 'true');
   const msgSpan = document.createElement('span');
   msgSpan.textContent = message;
   el.appendChild(iconSpan);

@@ -4,6 +4,30 @@
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── CSS Variables ─────────────────────────────────────────── */
+@font-face {
+  font-family: 'Monocraft Nerd Font';
+  src: url('../assets/fonts/Monocraft-Regular.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Monocraft Nerd Font';
+  src: url('../assets/fonts/Monocraft-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Monocraft Nerd Font';
+  src: url('../assets/fonts/Monocraft-Bold.ttf') format('truetype');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: block;
+}
+
 :root {
   color-scheme: dark;
 
@@ -47,8 +71,16 @@
   --shadow-modal:        0 24px 70px rgba(0, 0, 0, 0.75), 0 0 45px rgba(217, 70, 239, 0.18);
 
   /* Typography */
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', Arial, sans-serif;
+  --font-display: 'Monocraft Nerd Font', 'Segoe UI', sans-serif;
+  --font-sans: var(--font-display);
+  --font-mono: 'Cascadia Mono', Consolas, monospace;
+
+  /* Crisp SVG glyphs: Windows DPI scaling handles physical size, these
+     bounds keep them readable in both compact 720p and roomy 4K layouts. */
+  --icon-inline: 22px;
+  --icon-action: 24px;
+  --icon-status: 56px;
 
   /* Spacing */
   --space-1: 4px; --space-2: 8px;  --space-3: 12px;
@@ -76,6 +108,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  font-family: inherit;
 }
 
 html, body {
@@ -91,6 +124,7 @@ html, body {
     radial-gradient(circle at 90% 90%, #15062a 0%, transparent 55%),
     radial-gradient(circle at 10% 85%, #180730 0%, transparent 50%);
   -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
   user-select: none;
 }
 
@@ -232,7 +266,7 @@ html, body {
   overflow: hidden;
 }
 
-/* ── Banner (Liquid Glass Centerpiece) ──────────────────────── */
+/* ── Banner wordmark ───────────────────────────────────────── */
 #main-banner {
   flex: 1;
   position: relative;
@@ -248,35 +282,73 @@ html, body {
 .banner-title {
   position: relative;
   z-index: 1;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(217, 70, 239, 0.06) 50%, rgba(15, 8, 30, 0.65) 100%);
-  padding: var(--space-5) var(--space-6);
-  border-radius: var(--radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 0 30px rgba(217, 70, 239, 0.16);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  padding: 0 0 2px;
+  text-shadow: 0 8px 28px rgba(0, 0, 0, 0.48);
+}
+
+button,
+input,
+select,
+textarea,
+option {
+  font-family: var(--font-sans);
+}
+
+.titlebar-logo,
+.sidebar-label,
+.banner-title,
+.modal-header h2,
+.account-name,
+.btn-play {
+  font-family: var(--font-display);
+}
+
+.mods-badge,
+.chip-count-badge,
+.ram-display,
+.ram-presets,
+.version-badge,
+.installed-version-size,
+.installed-mod-meta,
+.mod-stats,
+.installed-toolbar-count {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Numbers stay in a conventional UI face while interface copy uses Monocraft. */
+input[type="number"],
+.numeric,
+.progress-percent,
+.progress-size,
+.progress-speed {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 .banner-title h1 {
-  font-size: 38px;
-  font-weight: 800;
-  background: linear-gradient(135deg, #ffffff 0%, #f5d0fe 40%, #e879f9 75%, #c026d3 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  filter: drop-shadow(0 0 20px rgba(217, 70, 239, 0.45));
+  display: flex;
+  align-items: baseline;
+  font-size: 40px;
+  font-weight: 750;
+  color: #fff;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.hero-title-accent {
+  color: #e879f9;
+  text-shadow: 0 0 24px rgba(217, 70, 239, 0.38);
 }
 
 .banner-title p {
-  font-size: 14px;
-  color: #e9d5ff;
-  margin-top: var(--space-2);
+  font-size: 12px;
+  color: rgba(233, 213, 255, 0.78);
+  margin-top: 10px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.035em;
 }
 
 /* ── Launch Area (Glass Bottom Console) ─────────────────────── */
@@ -382,4 +454,50 @@ html, body {
 @keyframes pulse-glow {
   0%, 100% { box-shadow: var(--shadow-glow); filter: drop-shadow(0 0 12px rgba(217, 70, 239, 0.4)); }
   50%       { box-shadow: 0 0 45px rgba(217, 70, 239, 0.55); filter: drop-shadow(0 0 20px rgba(217, 70, 239, 0.7)); }
+}
+
+/* Compact-height profile: preserve readable glyphs while recovering vertical room. */
+@media (max-height: 800px) {
+  :root {
+    --sidebar-width: 264px;
+    --icon-inline: 20px;
+    --icon-action: 22px;
+  }
+
+  #sidebar {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+
+  .sidebar-divider {
+    margin: 1px 0;
+  }
+
+  #launch-area {
+    padding: 14px 32px;
+  }
+}
+
+/* 4K at 100% scaling needs a roomier optical scale. At high Windows DPI the
+   CSS viewport is smaller, so the platform scaling remains in charge. */
+@media (min-width: 2400px) and (min-height: 1200px) {
+  :root {
+    --sidebar-width: 328px;
+    --titlebar-height: 44px;
+    --icon-inline: 28px;
+    --icon-action: 28px;
+    --icon-status: 68px;
+  }
+
+  html, body {
+    font-size: 16px;
+  }
+
+  #sidebar {
+    padding: 22px;
+  }
+
+  .banner-title h1 {
+    font-size: 52px;
+  }
 }

@@ -1,11 +1,10 @@
+use crate::error::LauncherError;
 /// Offline (pirate) account generation.
 /// UUID is generated using the standard Mojang offline UUID formula:
 /// MD5 hash of "OfflinePlayer:<nickname>", then formatted as UUID v3 (RFC 4122).
 /// Matches Java: UUID.nameUUIDFromBytes(("OfflinePlayer:" + nickname).getBytes(StandardCharsets.UTF_8))
-
-use md5::{Md5, Digest};
+use md5::{Digest, Md5};
 use uuid::Uuid;
-use crate::error::LauncherError;
 
 pub struct OfflineAuth;
 
@@ -16,10 +15,17 @@ impl OfflineAuth {
             return Err(LauncherError::Auth("Nickname cannot be empty".to_string()));
         }
         if trimmed.len() < 2 || trimmed.len() > 16 {
-            return Err(LauncherError::Auth("Nickname must be between 2 and 16 characters".to_string()));
+            return Err(LauncherError::Auth(
+                "Nickname must be between 2 and 16 characters".to_string(),
+            ));
         }
-        if !trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-            return Err(LauncherError::Auth("Nickname can only contain letters, numbers, and underscores".to_string()));
+        if !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(LauncherError::Auth(
+                "Nickname can only contain letters, numbers, and underscores".to_string(),
+            ));
         }
 
         // Standard Mojang offline UUID: MD5 of "OfflinePlayer:<nickname>"
@@ -41,6 +47,7 @@ impl OfflineAuth {
             "type": "offline",
             "uuid": uuid_str,
             "username": trimmed,
+            "skin_model": "classic",
             "access_token": "0",
             "refresh_token": null,
         }))

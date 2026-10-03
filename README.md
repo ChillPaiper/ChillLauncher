@@ -1,7 +1,54 @@
-# Tauri + Vanilla
+# ChillLauncher
 
-This template should help get you started developing with Tauri in vanilla HTML, CSS and Javascript.
+Minecraft Java launcher for Windows 10/11 x64. Current release: **1.7.3**.
 
-## Recommended IDE Setup
+The repository is private while the launcher is being polished. Downloads are served from [download.chillpaiper.ru](https://download.chillpaiper.ru/).
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## Features
+
+- Minecraft versions with version-specific Vanilla, Forge, Fabric, NeoForge, OptiFine and ForgeOptiFine availability.
+- Microsoft, Ely.by and offline profiles; skins and separate game instances.
+- Mods, shaders, textures, maps, modpacks and server plugins through Modrinth. CurseForge integration is prepared and awaits its API key.
+- Local Minecraft servers with their own interactive Windows terminal.
+- Rooms with six-character invitation codes and up to 14 participants. The bundled Go helper creates **ChillAdapter** in `10.10.0.0/28`, tries an encrypted direct UDP connection and falls back to an encrypted relay.
+- Classic and six downloadable seasonal themes, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
+- Game download gateway, Google Drive storage through server-side rclone and additional upstream mirrors. Client downloads retain file integrity checks; OAuth credentials stay on the server.
+
+## Rooms
+
+The host opens a Minecraft world to LAN or starts a local server, then uses the same port in the launcher room. Older Minecraft versions choose a LAN port automatically: use the port shown in the game chat. Guests use the displayed virtual address, usually `10.10.0.1:<host-port>`.
+
+Keep both launchers and the host world running. The first adapter setup requests Windows administrator permission. The room forwards Minecraft TCP on its selected port and ICMP echo within the room; it does not replace the system's default network connection. Other VPN routes can conflict with this subnet.
+
+## Source layout
+
+| Directory | Purpose |
+| --- | --- |
+| `src/` | Launcher HTML, CSS, JavaScript and assets |
+| `src-tauri/` | Rust launcher backend |
+| `installer/`, `uninstaller/` | Windows installation and removal |
+| `vpn-service/` | Go network helper, adapter and relay |
+| `mirror-service/` | Download gateway and rclone integration |
+| `auth-service/` | Ely.by authentication broker |
+| `rooms-service/` | Legacy room signalling compatibility |
+| `download-site-beta/` | Download site and downloadable theme assets |
+| `design/` | Release preparation, build and deployment scripts |
+
+## Build 1.7.3
+
+Requirements: Node.js, Rust, Go 1.24+, Windows C++ build tools and WebView2/Tauri build prerequisites. Install npm dependencies with `npm ci`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File design/build-release-173.ps1
+python design/verify-release-173.py
+```
+
+The build script compiles the Go helper before the launcher, then builds the uninstaller and embeds both binaries into the setup program. Adjust the tool paths near the top of the script for your machine. The signed Wintun library and its licence are bundled under `vpn-service/adapter/`.
+
+Targeted weather regression checks:
+
+```powershell
+node --test src/js/seasonal-weather-math.test.js
+```
+
+Runtime credentials, caches, local automation files and compiled release executables are excluded from Git. Release binaries and checksums are attached to the matching GitHub release.

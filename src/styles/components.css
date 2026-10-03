@@ -195,6 +195,12 @@
   box-shadow: 0 0 14px rgba(217, 70, 239, 0.25), inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
+.input-styled.input-error,
+.input-styled.input-error:focus {
+  border-color: rgba(248, 113, 113, 0.78);
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.12), 0 0 14px rgba(248, 113, 113, 0.12);
+}
+
 .input-styled::placeholder { color: var(--color-text-dim); }
 
 /* ── Select ─────────────────────────────────────────────────── */
@@ -320,31 +326,106 @@
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  max-height: 270px;
-  overflow-y: auto;
+  max-height: 290px;
+  overflow: hidden;
   background: linear-gradient(180deg, rgba(20, 11, 38, 0.98) 0%, rgba(12, 6, 22, 0.99) 100%);
   border: 1px solid rgba(232, 121, 249, 0.45);
   border-radius: var(--radius-md);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85), 0 0 25px rgba(217, 70, 239, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.25);
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
-  padding: 5px;
+  padding: 6px;
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
+.custom-select-menu.has-search {
+  max-height: 330px;
+}
+
+.custom-select-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(232, 121, 249, 0.3);
+  border-radius: var(--radius-sm);
+  margin-bottom: 6px;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.custom-select-search-wrap:focus-within {
+  border-color: rgba(232, 121, 249, 0.8);
+  box-shadow: 0 0 12px rgba(217, 70, 239, 0.35);
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.custom-select-search-icon {
+  font-size: 11px;
+  opacity: 0.75;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.custom-select-search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-size: 12px;
+  font-family: var(--font-sans);
+  padding: 0;
+  min-width: 0;
+}
+
+.custom-select-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.custom-select-search-clear {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+  line-height: 1;
+  transition: all 0.12s ease;
+}
+
+.custom-select-search-clear:hover {
+  color: #ffffff;
+  background: rgba(232, 121, 249, 0.35);
+}
+
+.custom-select-items-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 250px;
+}
+
+.custom-select-items-scroll::-webkit-scrollbar,
 .custom-select-menu::-webkit-scrollbar {
   width: 5px;
 }
+.custom-select-items-scroll::-webkit-scrollbar-track,
 .custom-select-menu::-webkit-scrollbar-track {
   background: transparent;
 }
+.custom-select-items-scroll::-webkit-scrollbar-thumb,
 .custom-select-menu::-webkit-scrollbar-thumb {
   background: rgba(217, 70, 239, 0.35);
   border-radius: 4px;
 }
+.custom-select-items-scroll::-webkit-scrollbar-thumb:hover,
 .custom-select-menu::-webkit-scrollbar-thumb:hover {
   background: rgba(217, 70, 239, 0.6);
 }
@@ -523,6 +604,12 @@
   transform: translateY(-1px);
 }
 
+.account-card-mini:focus-visible,
+.account-avatar:focus-visible {
+  outline: 2px solid var(--color-primary-light);
+  outline-offset: 2px;
+}
+
 .account-avatar {
   width: 34px;
   height: 34px;
@@ -540,6 +627,7 @@
   font-weight: 700;
   font-family: var(--font-mono);
   transition: all var(--transition-fast);
+  cursor: pointer;
 }
 
 .account-card-mini:hover .account-avatar {
@@ -778,7 +866,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.25);
   color: #fca5a5;
@@ -789,12 +877,26 @@
   transition: all var(--transition-fast);
 }
 
+.btn-delete img,
+.btn-delete svg {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transition: transform var(--transition-fast);
+}
+
 .btn-delete:hover {
   background: rgba(239, 68, 68, 0.25);
   border-color: rgba(239, 68, 68, 0.5);
   color: #fff;
   box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);
   transform: translateY(-1px);
+}
+
+.btn-delete:hover img,
+.btn-delete:hover svg {
+  transform: scale(1.15);
 }
 
 /* ── Auth Tabs ──────────────────────────────────────────────── */
@@ -828,7 +930,7 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s ease;
   user-select: none;
 }
 
@@ -838,16 +940,24 @@
   border-color: rgba(255, 255, 255, 0.12);
 }
 
+.auth-tab:active {
+  transform: scale(0.97);
+}
+
 .auth-tab.active {
   background: linear-gradient(135deg, rgba(217, 70, 239, 0.3) 0%, rgba(147, 51, 234, 0.25) 100%);
   border: 1px solid rgba(217, 70, 239, 0.55);
   color: #fff;
   box-shadow: 0 0 16px rgba(217, 70, 239, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.3);
   text-shadow: 0 0 10px rgba(217, 70, 239, 0.5);
+  transform: scale(1.02);
 }
 
 .auth-panel { display: none; }
-.auth-panel.active { display: block; }
+.auth-panel.active {
+  display: block;
+  animation: tabFadeSlide 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
 
 /* ── Auth Panel Content ──────────────────────────────────────── */
 .auth-hint {
@@ -967,7 +1077,43 @@
 .toast.error   { border-color: rgba(248,113,113,0.3); }
 .toast.info    { border-color: rgba(96,165,250,0.3); }
 
-.toast-icon { font-size: 14px; }
+.toast-icon {
+  width: var(--icon-action);
+  height: var(--icon-action);
+  flex: 0 0 var(--icon-action);
+  color: var(--color-primary-light);
+}
+
+.ely-legacy-login {
+  margin-top: 18px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+}
+
+.ely-legacy-login summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.ely-legacy-login .offline-form {
+  margin-top: 14px;
+}
+
+.install-status::before,
+.logs-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.toast-icon-info    { --glyph: url('../assets/icons/info.svg'); color: #7dd3fc; }
+.toast-icon-success { --glyph: url('../assets/icons/success.svg'); color: #34d399; }
+.toast-icon-warning { --glyph: url('../assets/icons/warning.svg'); color: #fbbf24; }
+.toast-icon-error   { --glyph: url('../assets/icons/error.svg'); color: #fb7185; }
 
 /* ── No Accounts Placeholder ────────────────────────────────── */
 .no-accounts {
@@ -1029,7 +1175,8 @@
   transition: all var(--transition-fast);
 }
 
-.sidebar-bottom-actions .btn-settings svg {
+.sidebar-bottom-actions .btn-settings svg,
+.sidebar-bottom-actions .btn-settings .neo-icon {
   color: var(--color-primary-light);
   transition: transform var(--transition-fast), color var(--transition-fast);
 }
@@ -1042,7 +1189,8 @@
   transform: translateY(-1px);
 }
 
-.sidebar-bottom-actions .btn-settings:hover svg {
+.sidebar-bottom-actions .btn-settings:hover svg,
+.sidebar-bottom-actions .btn-settings:hover .neo-icon {
   color: #fff;
   transform: scale(1.1);
 }
@@ -1060,6 +1208,43 @@
   padding: 18px 24px;
   overflow-y: auto;
   max-height: calc(88vh - 130px);
+}
+
+.settings-system-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 12px;
+}
+
+.settings-system-grid .setting-card {
+  min-width: 0;
+}
+
+.settings-ram-wrap {
+  margin: 4px 0 6px;
+}
+
+.settings-ram-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.settings-gamedir-wrap {
+  grid-template-columns: minmax(0, 1fr) 34px 34px;
+  margin: 4px 0 8px;
+}
+
+.settings-gamedir-wrap .input-styled {
+  min-width: 0;
+}
+
+@media (max-width: 720px), (max-height: 680px) {
+  .settings-system-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .settings-group {
@@ -1222,6 +1407,12 @@
   border: 1px solid rgba(244, 63, 94, 0.3);
 }
 
+.installed-loader-tag.tag-optifine {
+  background: rgba(167, 139, 250, 0.15);
+  color: #c4b5fd;
+  border: 1px solid rgba(167, 139, 250, 0.3);
+}
+
 .installed-version-right {
   display: flex;
   align-items: center;
@@ -1237,13 +1428,13 @@
 .btn-delete-version {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  font-size: 11.5px;
+  gap: 7px;
+  padding: 6px 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.8);
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-sm);
   cursor: pointer;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.12);
@@ -1253,15 +1444,19 @@
 
 .btn-delete-version svg,
 .btn-delete-version img {
-  color: rgba(255, 255, 255, 0.55);
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  color: rgba(255, 255, 255, 0.6);
   transition: color var(--transition-fast), transform var(--transition-fast);
 }
 
 .btn-delete-version:hover {
-  background: rgba(244, 63, 94, 0.16);
-  border-color: rgba(244, 63, 94, 0.4);
+  background: rgba(244, 63, 94, 0.2);
+  border-color: rgba(244, 63, 94, 0.5);
   color: #fda4af;
-  box-shadow: 0 0 14px rgba(244, 63, 94, 0.25);
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.35);
   transform: translateY(-1px);
 }
 
@@ -1294,6 +1489,9 @@
 }
 
 .logs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 12px;
@@ -1347,7 +1545,7 @@
 .logs-terminal {
   flex: 1;
   overflow-y: auto;
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.45;
   color: #d4d4d8;
@@ -1574,6 +1772,74 @@
   color: var(--color-primary-light);
 }
 
+/* Neo Pixel Glyphs --------------------------------------------------------
+   A single mask based renderer replaces raster sticker sheets. Every icon
+   inherits text colour, scales without blur and keeps the same optical box. */
+.neo-icon,
+.mini-sticker,
+.action-sticker,
+.installed-mod-icon,
+.toast-icon,
+.toggle-all-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  background: currentColor;
+  -webkit-mask-image: var(--glyph);
+  mask-image: var(--glyph);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  border-radius: 0;
+  mix-blend-mode: normal;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 28%, transparent));
+}
+
+.neo-icon {
+  width: var(--icon-inline);
+  height: var(--icon-inline);
+}
+
+.neo-icon-account  { --glyph: url('../assets/icons/account.svg'); }
+.neo-icon-skin     { --glyph: url('../assets/icons/skin.svg'); }
+.neo-icon-mods     { --glyph: url('../assets/icons/mods.svg'); }
+.neo-icon-folder   { --glyph: url('../assets/icons/folder.svg'); }
+.neo-icon-external { --glyph: url('../assets/icons/external.svg'); }
+.neo-icon-console  { --glyph: url('../assets/icons/console.svg'); }
+.neo-icon-settings { --glyph: url('../assets/icons/settings.svg'); }
+.neo-icon-save     { --glyph: url('../assets/icons/save.svg'); }
+
+/* Full-colour pixel stickers for the primary navigation. Their broad, flat
+   silhouettes stay readable on compact 720p layouts and high-DPI displays. */
+.neo-icon-account,
+.neo-icon-skin,
+.neo-icon-mods,
+.category-chip .mini-sticker-mods,
+.loader-chip .mini-sticker-all,
+.loader-chip .mini-sticker-fabric,
+.loader-chip .mini-sticker-forge,
+.loader-chip .mini-sticker-neoforge {
+  -webkit-mask-image: none;
+  mask-image: none;
+  background-color: transparent;
+  background-image: var(--sticker-image);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.38));
+}
+
+.neo-icon-account { --sticker-image: url('../assets/icons/account.svg'); }
+.neo-icon-skin { --sticker-image: url('../assets/icons/skin.svg'); }
+.neo-icon-mods { --sticker-image: url('../assets/icons/mods.svg'); }
+.category-chip .mini-sticker-mods { --sticker-image: url('../assets/icons/mods.svg'); }
+.loader-chip .mini-sticker-all { --sticker-image: url('../assets/icons/all.svg'); }
+.loader-chip .mini-sticker-fabric { --sticker-image: url('../assets/icons/fabric.svg'); }
+.loader-chip .mini-sticker-forge { --sticker-image: url('../assets/icons/forge.svg'); }
+.loader-chip .mini-sticker-neoforge { --sticker-image: url('../assets/icons/neoforge.svg'); }
+
 .btn-save-settings {
   width: auto;
   min-width: 190px;
@@ -1637,7 +1903,8 @@
   gap: 8px;
 }
 
-.btn-mods-sidebar-left svg {
+.btn-mods-sidebar-left svg,
+.btn-mods-sidebar-left .neo-icon {
   color: var(--color-primary-light);
 }
 
@@ -1688,6 +1955,7 @@
 .content-category-chips {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   background: rgba(8, 4, 16, 0.6);
@@ -1709,9 +1977,39 @@
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s ease;
   white-space: nowrap;
 }
+
+.category-label,
+.mods-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mini-sticker {
+  width: var(--icon-inline);
+  height: var(--icon-inline);
+  flex-basis: var(--icon-inline);
+  color: var(--color-primary-light);
+}
+
+.mini-sticker-mods       { --glyph: url('../assets/icons/mods.svg'); }
+.mini-sticker-shaders    { --glyph: url('../assets/icons/shader.svg'); }
+.mini-sticker-textures   { --glyph: url('../assets/icons/texture.svg'); }
+.mini-sticker-maps       { --glyph: url('../assets/icons/map.svg'); }
+.mini-sticker-modpacks   { --glyph: url('../assets/icons/modpack.svg'); }
+.mini-sticker-catalog    { --glyph: url('../assets/icons/catalog.svg'); }
+.mini-sticker-installed  { --glyph: url('../assets/icons/installed.svg'); }
+.mini-sticker-upload     { --glyph: url('../assets/icons/upload.svg'); }
+.mini-sticker-export     { --glyph: url('../assets/icons/copy.svg'); }
+.mini-sticker-delete     { --glyph: url('../assets/icons/trash.svg'); }
+.mini-sticker-folder     { --glyph: url('../assets/icons/folder.svg'); }
+.mini-sticker-all        { --glyph: url('../assets/icons/all.svg'); }
+.mini-sticker-fabric     { --glyph: url('../assets/icons/fabric.svg'); }
+.mini-sticker-forge      { --glyph: url('../assets/icons/forge.svg'); }
+.mini-sticker-neoforge   { --glyph: url('../assets/icons/neoforge.svg'); }
 
 .category-chip:hover {
   color: #fff;
@@ -1719,6 +2017,9 @@
   border-color: rgba(255, 255, 255, 0.15);
 }
 
+.category-chip:active {
+  transform: scale(0.97);
+}
 
 .category-chip.active {
   color: #fff;
@@ -1726,6 +2027,7 @@
   border: 1px solid rgba(217, 70, 239, 0.65);
   box-shadow: 0 0 16px rgba(217, 70, 239, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.35);
   text-shadow: 0 0 10px rgba(217, 70, 239, 0.6);
+  transform: scale(1.02);
 }
 
 .chip-count-badge {
@@ -1769,7 +2071,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s ease;
 }
 
 .mods-tab:hover {
@@ -1778,11 +2080,16 @@
   border-color: rgba(255, 255, 255, 0.16);
 }
 
+.mods-tab:active {
+  transform: scale(0.97);
+}
+
 .mods-tab.active {
   color: #fff;
   background: rgba(217, 70, 239, 0.18);
   border-color: var(--color-primary-light);
   box-shadow: 0 0 16px var(--color-primary-glow), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  transform: scale(1.02);
 }
 
 .mods-catalog-info-badge {
@@ -1793,6 +2100,116 @@
   border-radius: var(--radius-sm);
   border: 1px solid rgba(217, 70, 239, 0.2);
   white-space: nowrap;
+}
+
+.mods-loader-subbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  background: rgba(10, 5, 20, 0.55);
+  border-bottom: 1px solid rgba(232, 121, 249, 0.15);
+  flex-wrap: wrap;
+}
+
+.mods-loader-subbar.hidden {
+  display: none !important;
+}
+
+.mods-loader-subbar-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(232, 121, 249, 0.75);
+  margin-right: 4px;
+}
+
+.loader-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.loader-chip:hover {
+  background: rgba(232, 121, 249, 0.15);
+  border-color: rgba(232, 121, 249, 0.4);
+  color: #ffffff;
+}
+
+.loader-chip.active {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.85) 0%, rgba(217, 70, 239, 0.9) 100%);
+  border-color: rgba(232, 121, 249, 0.8);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(217, 70, 239, 0.4);
+}
+
+.loader-chip .mini-sticker {
+  width: var(--icon-inline);
+  height: var(--icon-inline);
+  flex-basis: var(--icon-inline);
+}
+
+.mod-loader-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: rgba(168, 85, 247, 0.2);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  color: #d8b4fe;
+}
+
+.mod-loader-tag.mod-loader-fabric {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(59, 130, 246, 0.5);
+  color: #93c5fd;
+}
+
+.mod-loader-tag.mod-loader-forge {
+  background: rgba(249, 115, 22, 0.2);
+  border-color: rgba(249, 115, 22, 0.5);
+  color: #fdba74;
+}
+
+.mod-loader-tag.mod-loader-neoforge {
+  background: rgba(234, 179, 8, 0.2);
+  border-color: rgba(234, 179, 8, 0.5);
+  color: #fde047;
+}
+
+@keyframes tabFadeSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.995);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.tab-fade-slide,
+.mods-panel:not(.hidden) .mods-catalog-grid,
+.mods-panel:not(.hidden) .installed-mods-list {
+  animation: tabFadeSlide 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .mods-panel {
@@ -1806,6 +2223,43 @@
   padding: 12px 20px;
   border-bottom: 1px solid var(--color-border);
   background: rgba(10, 14, 20, 0.4);
+}
+
+.installed-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px;
+  border-bottom: 1px solid rgba(232, 121, 249, 0.15);
+  background: rgba(10, 5, 20, 0.5);
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.installed-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.installed-toolbar-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.installed-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-danger-hover:hover {
+  background: rgba(239, 68, 68, 0.22) !important;
+  border-color: rgba(239, 68, 68, 0.6) !important;
+  color: #fca5a5 !important;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.35) !important;
 }
 
 .search-input-wrap {
@@ -1944,6 +2398,15 @@
   gap: 4px;
 }
 
+.mod-stat-downloads::before {
+  content: '';
+  width: 7px;
+  height: 9px;
+  background: currentColor;
+  clip-path: polygon(35% 0, 65% 0, 65% 55%, 100% 55%, 50% 100%, 0 55%, 35% 55%);
+  opacity: 0.75;
+}
+
 .btn-install-mod {
   padding: 6px 14px;
   font-family: var(--font-sans);
@@ -1970,6 +2433,23 @@
   cursor: default;
 }
 
+.btn-install-mod.installing {
+  --install-progress: 0%;
+  min-width: 124px;
+  border-color: rgba(232, 121, 249, 0.72);
+  background:
+    linear-gradient(90deg,
+      rgba(168, 85, 247, 0.58) 0,
+      rgba(217, 70, 239, 0.58) var(--install-progress),
+      rgba(217, 70, 239, 0.12) var(--install-progress),
+      rgba(217, 70, 239, 0.12) 100%);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  cursor: progress;
+  font-variant-numeric: tabular-nums;
+  transition: background 120ms linear, border-color var(--transition-fast);
+}
+
 /* ── Installed Mods List ────────────────────────────────────── */
 .installed-mods-list {
   display: flex;
@@ -1977,7 +2457,8 @@
   gap: 8px;
 }
 
-.installed-mod-item {
+.installed-mod-item,
+.installed-mod-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1988,12 +2469,14 @@
   transition: all var(--transition-fast);
 }
 
-.installed-mod-item:hover {
+.installed-mod-item:hover,
+.installed-mod-row:hover {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-.installed-mod-item.is-disabled {
+.installed-mod-item.is-disabled,
+.installed-mod-row.disabled {
   opacity: 0.55;
   background: rgba(0, 0, 0, 0.2);
 }
@@ -2005,12 +2488,39 @@
   min-width: 0;
 }
 
-.mod-file-icon {
-  font-size: 20px;
+.mod-file-icon,
+.installed-mod-icon {
   flex-shrink: 0;
 }
 
-.installed-mod-meta {
+.installed-mod-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--color-primary-light);
+}
+
+.installed-mod-icon.content-mods { --glyph: url('../assets/icons/mods.svg'); }
+.installed-mod-icon.content-shaders { --glyph: url('../assets/icons/shader.svg'); }
+.installed-mod-icon.content-resourcepacks { --glyph: url('../assets/icons/texture.svg'); }
+.installed-mod-icon.content-maps { --glyph: url('../assets/icons/map.svg'); }
+.installed-mod-icon.content-modpacks { --glyph: url('../assets/icons/modpack.svg'); }
+
+.toggle-all-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  --glyph: url('../assets/icons/neoforge.svg');
+}
+
+.toggle-all-icon.is-enable {
+  width: 18px;
+  height: 18px;
+  --glyph: url('../assets/icons/success.svg');
+  transform: none;
+}
+
+.installed-mod-meta,
+.installed-mod-info {
   min-width: 0;
 }
 
@@ -2062,11 +2572,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
   color: rgba(255, 255, 255, 0.6);
   cursor: pointer;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1);
@@ -2076,15 +2586,19 @@
 
 .btn-delete-mod svg,
 .btn-delete-mod img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  image-rendering: pixelated;
   transition: transform var(--transition-fast), color var(--transition-fast);
 }
 
 .btn-delete-mod:hover {
-  background: rgba(244, 63, 94, 0.16);
-  border-color: rgba(244, 63, 94, 0.4);
+  background: rgba(244, 63, 94, 0.2);
+  border-color: rgba(244, 63, 94, 0.5);
   color: #fda4af;
-  box-shadow: 0 0 12px rgba(244, 63, 94, 0.25);
-  transform: translateY(-1px);
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.35);
+  transform: translateY(-1px) scale(1.04);
 }
 
 .btn-delete-mod:hover svg,
@@ -2128,12 +2642,14 @@
   gap: 9px;
 }
 
-.btn-skin-sidebar-left svg {
+.btn-skin-sidebar-left svg,
+.btn-skin-sidebar-left .neo-icon {
   color: var(--color-primary-light);
   transition: transform var(--transition-fast);
 }
 
-.btn-skin-sidebar:hover .btn-skin-sidebar-left svg {
+.btn-skin-sidebar:hover .btn-skin-sidebar-left svg,
+.btn-skin-sidebar:hover .btn-skin-sidebar-left .neo-icon {
   transform: scale(1.1);
   color: #fff;
 }
@@ -2339,6 +2855,32 @@
   gap: 10px;
 }
 
+.action-sticker {
+  width: var(--icon-action);
+  height: var(--icon-action);
+  flex-basis: var(--icon-action);
+}
+
+.action-sticker-upload { --glyph: url('../assets/icons/upload.svg'); }
+.action-sticker-export { --glyph: url('../assets/icons/copy.svg'); }
+.action-sticker-delete { --glyph: url('../assets/icons/trash.svg'); }
+
+.btn-delete .action-sticker,
+.btn-delete-version .action-sticker,
+.btn-delete-mod .action-sticker,
+.btn-copy .action-sticker,
+.btn-sm .action-sticker {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+}
+
+#btn-skin-upload .action-sticker {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+}
+
 .skin-btn-row {
   display: flex;
   gap: 10px;
@@ -2435,3 +2977,10 @@
 
 
 
+.content-provider-label { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--color-text-muted); }
+.content-provider-label .select-styled { width: 158px; min-width: 140px; }
+.content-source-link { color: inherit; text-decoration: none; }
+a.content-source-link:hover { color: var(--color-primary-light); text-decoration: underline; }
+a.content-source-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.mods-search-bar { flex-wrap: wrap; }
+.mods-search-bar .search-input-wrap { flex: 1 1 320px; }

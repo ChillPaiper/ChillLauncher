@@ -1,18 +1,158 @@
 /**
- * ChillLauncher — Content Management System
- * Integrates Modrinth API v2 for Mods, Shaders, and Texture/Resource Packs.
+ * ChillLauncher — Content Management System (v1.0.0)
+ * Integrates Modrinth API v2 for Mods, Shaders, Resourcepacks, Maps, and Modpacks.
  */
 
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { getSelectedVersion } from './versions.js';
+import { initServerPanel, getSelectedServerId, getServerMinecraftVersion, getServerPlatform, isServerInstalled } from './servers.js';
 
 const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
 
-let currentCategory = 'mods'; // 'mods' | 'shaders' | 'resourcepacks'
+let currentCategory = 'mods'; // 'mods' | 'shaders' | 'resourcepacks' | 'maps' | 'modpacks'
 let currentTab = 'catalog';    // 'catalog' | 'installed'
+let currentProvider = localStorage.getItem('content_provider') === 'curseforge' ? 'curseforge' : 'modrinth';
+function providerName() { return currentProvider === 'curseforge' ? 'CurseForge' : 'Modrinth'; }
 let searchDebounceTimer = null;
 let installedContentCache = [];
+let catalogRequestGeneration = 0;
+let installedRefreshGeneration = 0;
+let contentCountGeneration = 0;
+let contentProgressListenerReady = false;
+const activeContentInstalls = new Map();
+const activeContentInstallByProject = new Map();
+
+function contentOperationKey(category, projectId) {
+  return `${category}:${category === 'plugins' ? getSelectedServerId() : ''}:${projectId}`;
+}
+
+function progressRatio(payload) {
+  const downloaded = Number(payload.downloadedBytes || 0);
+  const total = Number(payload.totalBytes || 0);
+  return total > 0 ? Math.max(0, Math.min(1, downloaded / total)) : 0;
+}
+
+function progressPercent(payload, previous = 0) {
+  const ratio = progressRatio(payload);
+  switch (payload.phase) {
+    case 'prepare': return Math.max(previous, 2);
+    case 'download': {
+      const span = payload.category === 'modpacks' ? 25 : 70;
+      return Math.max(previous, Math.round(5 + ratio * span));
+    }
+    case 'extract': return Math.max(previous, payload.category === 'modpacks' ? 30 : 80);
+    case 'files': {
+      const done = Number(payload.filesDone || 0);
+      const count = Math.max(1, Number(payload.filesTotal || 1));
+      return Math.max(previous, Math.round(30 + ((done + ratio) / count) * 55));
+    }
+    case 'install': return Math.max(previous, 92);
+    case 'done': return 100;
+    default: return previous;
+  }
+}
+
+function progressLabel(payload, percent) {
+  if (payload.phase === 'prepare') return payload.message || 'Подготовка...';
+  if (payload.phase === 'download') {
+    const ratio = progressRatio(payload);
+    return ratio > 0 ? `Скачивание ${Math.round(ratio * 100)}%` : 'Скачивание...';
+  }
+  if (payload.phase === 'files') {
+    const done = Number(payload.filesDone || 0);
+    const count = Number(payload.filesTotal || 0);
+    return count > 0 ? `Файлы ${Math.min(done + 1, count)}/${count}` : 'Файлы модпака...';
+  }
+  if (payload.phase === 'extract') return payload.message || 'Распаковка...';
+  if (payload.phase === 'install') return payload.message || 'Установка...';
+  if (payload.phase === 'done' || percent >= 100) return 'Установлен';
+  return payload.message || 'Установка...';
+}
+
+function applyInstallState(button, operation) {
+  if (!button || !operation) return;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  button.classList.add('installing');
+  button.style.setProperty('--install-progress', `${operation.percent || 0}%`);
+  button.textContent = operation.label || 'Подготовка...';
+  button.title = operation.currentFile
+    ? `${operation.message || operation.label}: ${operation.currentFile}`
+    : (operation.message || operation.label || 'Установка');
+}
+
+function updateOperationButtons(operation) {
+  document.querySelectorAll('.btn-install-mod[data-project-id]').forEach(button => {
+    if (button.dataset.projectId === operation.projectId && button.dataset.category === operation.category && (operation.category !== 'plugins' || button.dataset.serverId === operation.serverId)) {
+      applyInstallState(button, operation);
+    }
+  });
+}
+
+function resetOperationButtons(operation) {
+  document.querySelectorAll('.btn-install-mod[data-project-id]').forEach(button => {
+    if (button.dataset.projectId === operation.projectId && button.dataset.category === operation.category && (operation.category !== 'plugins' || button.dataset.serverId === operation.serverId)) {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.classList.remove('installing');
+      button.style.removeProperty('--install-progress');
+      button.textContent = 'Установить';
+      button.title = '';
+    }
+  });
+}
+
+function handleContentInstallProgress(payload) {
+  if (!payload?.operationId) return;
+  const operation = activeContentInstalls.get(payload.operationId);
+  if (!operation) return;
+  operation.percent = progressPercent(payload, operation.percent);
+  operation.label = progressLabel(payload, operation.percent);
+  operation.message = payload.message || operation.label;
+  operation.currentFile = payload.currentFile || '';
+  updateOperationButtons(operation);
+}
+
+function isModdedCategory(category = currentCategory) {
+  return category === 'mods' || category === 'modpacks';
+}
+
+function isSupportedModLoader(loader = getActiveLoader()) {
+  return ['fabric', 'forge', 'neoforge'].includes(loader);
+}
+
+function unsupportedModLoaderMessage(category = currentCategory) {
+  const type = getActiveLoader() === 'optifine' ? 'OptiFine' : 'Vanilla';
+  const content = category === 'modpacks' ? 'Модпаки' : 'Моды';
+  return `${content} нельзя установить для ${type}. Выберите Fabric, Forge или NeoForge в поле «Тип» слева.`;
+}
+
+function updateCatalogInfoBadge() {
+  const badge = document.getElementById('mods-catalog-info');
+  if (!badge) return;
+  if (currentCategory === 'plugins') {
+    badge.textContent = `Плагины • ${getServerPlatform()} ${getServerMinecraftVersion() || '—'}`;
+    return;
+  }
+  const ver = getSelectedVersion();
+  const verText = ver ? ver.id : 'Все версии';
+  if (isModdedCategory()) {
+    const activeLoader = getActiveLoader();
+    const loaderText = {
+      fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', optifine: 'OptiFine', vanilla: 'Vanilla',
+    }[activeLoader] || activeLoader;
+    const catName = currentCategory === 'modpacks' ? 'Модпаки' : 'Моды';
+    badge.textContent = `${catName} • Версия: ${verText} • Загрузчик: ${loaderText}`;
+  } else if (currentCategory === 'shaders') {
+    badge.textContent = `Версия: ${verText} • Шейдеры (OptiFine / Iris)`;
+  } else if (currentCategory === 'resourcepacks') {
+    badge.textContent = `Версия: ${verText} • Текстуры`;
+  } else if (currentCategory === 'maps') {
+    badge.textContent = 'Карты и сохранения миров';
+  }
+}
 
 function escHtml(str) {
   if (typeof str !== 'string') return '';
@@ -41,55 +181,98 @@ export function isModIsolationEnabled() {
   return localStorage.getItem('isolate_mods') !== 'false';
 }
 
-export function getActiveSubfolder() {
-  if (currentCategory !== 'mods') return null;
+export function getModsSubfolder() {
   if (!isModIsolationEnabled()) return null;
   const ver = getSelectedVersion();
   return ver ? ver.id : null;
 }
 
-export function getActiveLoader() {
-  const select = document.getElementById('loader-select');
-  return select ? select.value : 'vanilla';
+export function getActiveSubfolder() {
+  if (currentCategory === 'plugins') return getSelectedServerId();
+  if (currentCategory !== 'mods') return null;
+  return getModsSubfolder();
 }
 
-function getCategoryMeta() {
-  switch (currentCategory) {
+export function getActiveLoader() {
+  const select = document.getElementById('loader-select');
+  const loader = select ? select.value : 'vanilla';
+  return loader === 'forgeoptifine' ? 'forge' : loader;
+}
+
+function triggerTabAnimation(el) {
+  if (!el) return;
+  el.classList.remove('tab-fade-slide');
+  void el.offsetWidth; // force browser reflow
+  el.classList.add('tab-fade-slide');
+}
+
+function getCategoryMeta(category = currentCategory) {
+  switch (category) {
+    case 'plugins':
+      return {
+        type: 'plugin',
+        label: 'Плагин',
+        labelPlural: 'Плагины',
+        folderName: 'Папка Plugins',
+        iconClass: 'content-mods',
+        placeholder: 'Поиск плагинов на Modrinth (EssentialsX, LuckPerms, WorldEdit)...',
+        emptyCatalog: 'Для этой версии сервера плагины не найдены.',
+        emptyInstalled: 'Папка plugins пуста. Выбери плагин в каталоге или добавь JAR вручную.',
+      };
     case 'shaders':
       return {
         type: 'shader',
         label: 'Шейдер',
         labelPlural: 'Шейдеры',
-        folderName: '📁 Папка Shaders',
-        icon: '✨',
+        folderName: 'Папка Shaders',
+        iconClass: 'content-shaders',
         placeholder: 'Поиск шейдеров на Modrinth (Complementary, BSL, Bliss, AstraLex)...',
         emptyCatalog: 'Шейдеры не найдены. Попробуйте изменить поисковый запрос.',
         emptyInstalled: 'Папка шейдеров пуста. Выберите шейдеры в каталоге Modrinth или скопируйте файлы в shaderpacks!',
-        requiresLoader: false,
       };
     case 'resourcepacks':
       return {
         type: 'resourcepack',
         label: 'Текстур-пак',
         labelPlural: 'Текстур-паки',
-        folderName: '📁 Папка Resourcepacks',
-        icon: '🎨',
+        folderName: 'Папка Resourcepacks',
+        iconClass: 'content-resourcepacks',
         placeholder: 'Поиск текстур-паков на Modrinth (Bare Bones, Faithful, Fresh Animations)...',
         emptyCatalog: 'Текстур-паки не найдены. Попробуйте изменить поисковый запрос.',
         emptyInstalled: 'Папка текстур-паков пуста. Выберите текстуры в каталоге Modrinth или скопируйте файлы в resourcepacks!',
-        requiresLoader: false,
+      };
+    case 'maps':
+      return {
+        type: 'modpack',
+        label: 'Карта',
+        labelPlural: 'Карты',
+        folderName: 'Папка Saves',
+        iconClass: 'content-maps',
+        placeholder: 'Поиск карт и миров на Modrinth (Parkour, Adventure, Survival, Escape, FNAF)...',
+        emptyCatalog: 'Карты не найдены. Попробуйте изменить поисковый запрос.',
+        emptyInstalled: 'Папка миров (saves) пуста. Установите карты из каталога Modrinth или добавьте папки в saves!',
+      };
+    case 'modpacks':
+      return {
+        type: 'modpack',
+        label: 'Модпак',
+        labelPlural: 'Модпаки',
+        folderName: 'Папка Modpacks',
+        iconClass: 'content-modpacks',
+        placeholder: 'Поиск модпаков на Modrinth (Fabulously Optimized, Cobblemon, Better MC)...',
+        emptyCatalog: 'Модпаки не найдены. Попробуйте изменить поисковый запрос.',
+        emptyInstalled: 'Папка модпаков пуста. Установите готовую сборку из каталога Modrinth или поместите файл .mrpack в папку modpacks!',
       };
     default:
       return {
         type: 'mod',
         label: 'Мод',
         labelPlural: 'Моды',
-        folderName: '📁 Папка Mods',
-        icon: '🧩',
+        folderName: 'Папка Mods',
+        iconClass: 'content-mods',
         placeholder: 'Поиск модов на Modrinth (Sodium, Iris, JEI, JourneyMap)...',
         emptyCatalog: 'Моды не найдены. Попробуйте изменить поисковый запрос или фильтры.',
         emptyInstalled: 'Папка модов пуста. Перейдите во вкладку «Каталог Modrinth» для установки или скопируйте файлы .jar вручную!',
-        requiresLoader: true,
       };
   }
 }
@@ -97,22 +280,29 @@ function getCategoryMeta() {
 // ── Modrinth API ─────────────────────────────────────────────
 
 async function searchModrinth(query = '') {
+  const category = currentCategory;
   const ver = getSelectedVersion();
-  const mcVersion = ver ? ver.id : null;
+  const mcVersion = category === 'plugins' ? getServerMinecraftVersion() : (ver ? ver.id : null);
   const loader = getActiveLoader();
   const meta = getCategoryMeta();
 
   const facets = [[`project_type:${meta.type}`]];
-  if (mcVersion) {
+  if (mcVersion && category !== 'maps') {
     facets.push([`versions:${mcVersion}`]);
   }
-  if (meta.requiresLoader && loader && loader !== 'vanilla') {
+  if (isModdedCategory(category) && isSupportedModLoader(loader)) {
     facets.push([`categories:${loader}`]);
   }
 
+  let searchQuery = query.trim();
+  if (category === 'maps' && !searchQuery) {
+    searchQuery = 'map';
+  }
+
   const facetsEncoded = encodeURIComponent(JSON.stringify(facets));
-  const qEncoded = encodeURIComponent(query.trim());
-  const url = `https://api.modrinth.com/v2/search?query=${qEncoded}&facets=${facetsEncoded}&limit=24&index=relevance`;
+  const qEncoded = encodeURIComponent(searchQuery);
+  const indexSort = (!searchQuery || category === 'modpacks' || category === 'maps') ? 'downloads' : 'relevance';
+  const url = `https://api.modrinth.com/v2/search?query=${qEncoded}&facets=${facetsEncoded}&limit=24&index=${indexSort}`;
 
   const resp = await fetch(url);
   if (!resp.ok) {
@@ -122,20 +312,59 @@ async function searchModrinth(query = '') {
   return data.hits || [];
 }
 
-async function getProjectLatestFile(projectId) {
+async function searchCurseForge(query = '') {
+  const response = await invoke('search_curseforge', {
+    query, category: currentCategory, minecraftVersion: getSelectedVersion()?.id || null,
+    loader: getActiveLoader(),
+  });
+  return (response.data || []).map(project => ({
+    project_id: `cf:${project.id}`, curseforge_id: project.id, source: 'curseforge',
+    slug: project.slug, title: project.name, description: project.summary,
+    author: (project.authors || []).map(author => author.name).join(', '),
+    authors: project.authors || [],
+    downloads: project.downloadCount, icon_url: project.logo?.thumbnailUrl,
+    categories: (project.categories || []).map(category => category.name),
+    blocked: project.allowModDistribution === false, website: project.links?.websiteUrl,
+  }));
+}
+
+function makeCurseForgeLink(label, rawUrl) {
+  let url;
+  try { url = new URL(rawUrl); } catch { /* Missing author profile. */ }
+  if (!url || url.protocol !== 'https:' || !['curseforge.com', 'www.curseforge.com'].includes(url.hostname) || url.username || url.password) {
+    const text = document.createElement('span'); text.textContent = label; return text;
+  }
+  const link = document.createElement('a');
+  link.className = 'content-source-link'; link.href = url.href; link.textContent = label;
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    invoke('open_url_cmd', { url: url.href }).catch(error => toast(String(error), 'error'));
+  });
+  return link;
+}
+
+async function getProjectLatestFile(projectId, targetServerVersion = null, targetServerPlatform = null) {
+  const category = currentCategory;
   const ver = getSelectedVersion();
-  const mcVersion = ver ? ver.id : null;
+  const mcVersion = category === 'plugins' ? (targetServerVersion || getServerMinecraftVersion()) : (ver ? ver.id : null);
   const loader = getActiveLoader();
-  const meta = getCategoryMeta();
 
   const fetchVersions = async (useFilters = true) => {
     let url = `https://api.modrinth.com/v2/project/${projectId}/version`;
     const params = [];
     if (useFilters) {
-      if (meta.requiresLoader && loader && loader !== 'vanilla') {
+      if (category === 'plugins') {
+        const compatible = {
+          paper: ['paper', 'spigot', 'bukkit'],
+          purpur: ['purpur', 'paper', 'spigot', 'bukkit'],
+          spigot: ['spigot', 'bukkit'],
+          craftbukkit: ['bukkit'],
+        }[targetServerPlatform || getServerPlatform()] || ['paper'];
+        params.push(`loaders=${encodeURIComponent(JSON.stringify(compatible))}`);
+      } else if (isModdedCategory(category) && isSupportedModLoader(loader)) {
         params.push(`loaders=${encodeURIComponent(JSON.stringify([loader]))}`);
       }
-      if (mcVersion) {
+      if (mcVersion && category !== 'maps') {
         params.push(`game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}`);
       }
     }
@@ -150,8 +379,9 @@ async function getProjectLatestFile(projectId) {
   };
 
   let versions = await fetchVersions(true);
-  // Fallback if strict MC version matching gave no results for shaders/textures
-  if (versions.length === 0 && !meta.requiresLoader) {
+  // Only independent content may fall back to an unfiltered version.
+  // A modpack for another game version or loader is not safe to install here.
+  if (versions.length === 0 && ['shaders', 'resourcepacks', 'maps'].includes(category)) {
     versions = await fetchVersions(false);
   }
 
@@ -164,7 +394,9 @@ async function getProjectLatestFile(projectId) {
     throw new Error('Файлы сборщика отсутствуют на Modrinth');
   }
 
-  const primaryFile = latest.files.find(f => f.primary) || latest.files[0];
+  const compatibleFiles = category === 'plugins' ? latest.files.filter(f => f.filename?.toLowerCase().endsWith('.jar')) : latest.files;
+  const primaryFile = compatibleFiles.find(f => f.primary) || compatibleFiles[0];
+  if (!primaryFile) throw new Error('Для этой версии нет плагина в формате JAR');
   return {
     versionNumber: latest.version_number,
     filename: primaryFile.filename,
@@ -175,14 +407,43 @@ async function getProjectLatestFile(projectId) {
 
 // ── Check if item is installed ───────────────────────────────
 
+function escapeRegExp(string) {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function isItemInstalled(project) {
-  const slug = (project.slug || '').toLowerCase();
-  const title = (project.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!installedContentCache || installedContentCache.length === 0) return false;
+
+  const slug = (project.slug || '').toLowerCase().trim();
+  const titleClean = (project.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const titleSlug = (project.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  const slugRegex = slug ? new RegExp(`(^|[^a-z0-9])${escapeRegExp(slug)}([^a-z0-9]|$)`, 'i') : null;
+  const titleSlugRegex = titleSlug && titleSlug !== slug ? new RegExp(`(^|[^a-z0-9])${escapeRegExp(titleSlug)}([^a-z0-9]|$)`, 'i') : null;
 
   return installedContentCache.some(m => {
-    const fn = m.filename.toLowerCase();
-    const clean = m.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    return fn.includes(slug) || (title.length > 3 && clean.includes(title));
+    const fn = (m.filename || '').toLowerCase();
+    const rawName = (m.name || '').toLowerCase();
+
+    // 1. Check bounded slug match against filename or item name
+    if (slugRegex && (slugRegex.test(fn) || slugRegex.test(rawName))) {
+      return true;
+    }
+
+    // 2. Check bounded title-slug match
+    if (titleSlugRegex && (titleSlugRegex.test(fn) || titleSlugRegex.test(rawName))) {
+      return true;
+    }
+
+    // 3. Check stripped base name equality (e.g. "FastLeafDecay-1.20.jar" -> base "fastleafdecay")
+    if (titleClean && titleClean.length > 2) {
+      const baseClean = rawName.replace(/[-_+](v)?[0-9].*$/, '').replace(/[^a-z0-9]/g, '');
+      if (baseClean === titleClean) {
+        return true;
+      }
+    }
+
+    return false;
   });
 }
 
@@ -193,59 +454,67 @@ export async function loadCatalog(query = '') {
   const emptyState = document.getElementById('mods-catalog-empty');
   const loadingState = document.getElementById('mods-catalog-loading');
   if (!grid) return;
+  const requestId = ++catalogRequestGeneration;
+  const requestedCategory = currentCategory;
+  const requestedProvider = currentProvider;
+
+  if (requestedCategory === 'plugins' && !getSelectedServerId()) {
+    grid.replaceChildren();
+    if (emptyState) { emptyState.classList.remove('hidden'); emptyState.textContent = 'Выбери версию сервера, чтобы увидеть плагины.'; }
+    if (loadingState) loadingState.classList.add('hidden');
+    return;
+  }
+
+  if (isModdedCategory(requestedCategory) && !isSupportedModLoader()) {
+    grid.replaceChildren();
+    if (emptyState) {
+      emptyState.classList.remove('hidden');
+      emptyState.textContent = unsupportedModLoaderMessage(requestedCategory);
+    }
+    if (loadingState) loadingState.classList.add('hidden');
+    return;
+  }
 
   grid.innerHTML = '';
   if (loadingState) loadingState.classList.remove('hidden');
   if (emptyState) emptyState.classList.add('hidden');
 
-  const ver = getSelectedVersion();
-  const loader = getActiveLoader();
-  const infoEl = document.getElementById('mods-catalog-info');
-  const meta = getCategoryMeta();
-
-  if (infoEl) {
-    const verText = ver ? ver.id : 'Все версии';
-    if (meta.requiresLoader) {
-      const loaderText = loader === 'vanilla' ? 'Vanilla' : loader.toUpperCase();
-      infoEl.textContent = `${meta.labelPlural} • ${verText} • ${loaderText} ${isModIsolationEnabled() ? '(Изолировано)' : ''}`;
-    } else {
-      infoEl.textContent = `${meta.labelPlural} • ${verText}`;
-    }
-  }
-
   try {
-    const hits = await searchModrinth(query);
+    const items = await (requestedProvider === 'curseforge' ? searchCurseForge(query) : searchModrinth(query));
+    if (requestId !== catalogRequestGeneration || currentCategory !== requestedCategory) return;
     if (loadingState) loadingState.classList.add('hidden');
 
-    if (hits.length === 0) {
+    if (items.length === 0) {
       if (emptyState) {
+        const meta = getCategoryMeta();
         emptyState.classList.remove('hidden');
         emptyState.textContent = meta.emptyCatalog;
       }
       return;
     }
 
-    hits.forEach(item => {
-      const card = document.createElement('div');
-      card.className = 'mod-card';
+    triggerTabAnimation(grid);
 
-      const iconUrl = item.icon_url || 'assets/logo.png';
+    const meta = getCategoryMeta();
+    items.forEach(item => {
       const installed = isItemInstalled(item);
-
-      const downloadsFormatted = item.downloads >= 1000000
+      const iconUrl = item.icon_url || 'assets/logo.png';
+      const downloadsFormatted = (item.downloads > 999999)
         ? (item.downloads / 1000000).toFixed(1) + 'M'
-        : item.downloads >= 1000
-        ? (item.downloads / 1000).toFixed(0) + 'k'
-        : item.downloads;
+        : (item.downloads > 999)
+          ? (item.downloads / 1000).toFixed(0) + 'K'
+          : item.downloads;
 
-      // Safe DOM construction
+      const card = document.createElement('div');
+      card.className = `mod-card ${installed ? 'installed' : ''}`;
+
       const cardTop = document.createElement('div');
       cardTop.className = 'mod-card-top';
 
       const img = document.createElement('img');
       img.className = 'mod-icon';
-      img.src = (iconUrl.startsWith('https://') || iconUrl.startsWith('assets/')) ? iconUrl : 'assets/logo.png';
-      img.alt = item.title || meta.label;
+      img.src = iconUrl;
+      img.alt = item.title || 'Icon';
       img.onerror = () => { img.src = 'assets/logo.png'; };
       cardTop.appendChild(img);
 
@@ -256,14 +525,26 @@ export async function loadCatalog(query = '') {
       titleEl.className = 'mod-title';
       titleEl.textContent = item.title || 'Без названия';
       titleEl.title = item.title || '';
+      if (item.source === 'curseforge' && item.website) {
+        titleEl.classList.add('content-source-link');
+        const projectLink = makeCurseForgeLink(item.title || 'Страница проекта', item.website);
+        titleEl.replaceChildren(projectLink);
+      }
       headerInfo.appendChild(titleEl);
 
       const authorEl = document.createElement('div');
       authorEl.className = 'mod-author';
       authorEl.textContent = 'автор: ';
-      const authorSpan = document.createElement('span');
-      authorSpan.textContent = item.author || 'Неизвестен';
-      authorEl.appendChild(authorSpan);
+      if (item.source === 'curseforge' && item.authors?.length) {
+        item.authors.forEach((author, index) => {
+          if (index) authorEl.append(', ');
+          authorEl.appendChild(makeCurseForgeLink(author.name || 'Автор', author.url));
+        });
+      } else {
+        const authorSpan = document.createElement('span');
+        authorSpan.textContent = item.author || 'Неизвестен';
+        authorEl.appendChild(authorSpan);
+      }
       headerInfo.appendChild(authorEl);
 
       cardTop.appendChild(headerInfo);
@@ -281,9 +562,9 @@ export async function loadCatalog(query = '') {
       stats.className = 'mod-stats';
 
       const statDl = document.createElement('span');
-      statDl.className = 'mod-stat';
+      statDl.className = 'mod-stat mod-stat-downloads';
       statDl.title = 'Скачиваний';
-      statDl.textContent = `⬇ ${downloadsFormatted}`;
+      statDl.textContent = downloadsFormatted;
       stats.appendChild(statDl);
 
       const statCat = document.createElement('span');
@@ -296,12 +577,22 @@ export async function loadCatalog(query = '') {
 
       const installBtn = document.createElement('button');
       installBtn.className = `btn-install-mod ${installed ? 'is-installed' : ''}`;
-      installBtn.dataset.projectId = item.project_id || item.slug || '';
+      const projectId = item.project_id || item.slug || '';
+      const operation = activeContentInstallByProject.get(contentOperationKey(currentCategory, projectId));
+      installBtn.dataset.projectId = projectId;
+      installBtn.dataset.category = currentCategory;
+      if (currentCategory === 'plugins') installBtn.dataset.serverId = getSelectedServerId() || '';
       installBtn.textContent = installed ? '✓ Установлен' : 'Установить';
       footer.appendChild(installBtn);
 
       card.appendChild(footer);
-      if (!installed) {
+      if (operation) {
+        applyInstallState(installBtn, operation);
+      } else if (item.blocked) {
+        installBtn.textContent = 'На CurseForge ↗';
+        installBtn.title = 'Автор разрешает загрузку только через CurseForge';
+        installBtn.addEventListener('click', () => invoke('open_url_cmd', { url: item.website }).catch(error => toast(String(error), 'error')));
+      } else if (!installed) {
         installBtn.addEventListener('click', async () => {
           await installContent(item, installBtn);
         });
@@ -313,6 +604,7 @@ export async function loadCatalog(query = '') {
     });
 
   } catch (err) {
+    if (requestId !== catalogRequestGeneration || currentCategory !== requestedCategory) return;
     if (loadingState) loadingState.classList.add('hidden');
     if (emptyState) {
       emptyState.classList.remove('hidden');
@@ -321,69 +613,145 @@ export async function loadCatalog(query = '') {
   }
 }
 
-// ── Install Content (Mod, Shader, or Texturepack) ────────────
+// ── Install Content ──────────────────────────────────────────
 
 async function installContent(project, buttonEl) {
+  const requestedCategory = currentCategory;
+  const targetServerId = requestedCategory === 'plugins' ? getSelectedServerId() : null;
+  const targetServerVersion = requestedCategory === 'plugins' ? getServerMinecraftVersion() : null;
+  const targetServerPlatform = requestedCategory === 'plugins' ? getServerPlatform() : null;
+  const projectId = project.project_id || project.slug || '';
+  const operationKey = contentOperationKey(requestedCategory, projectId);
+  if (activeContentInstallByProject.has(operationKey)) {
+    toast('Эта установка уже выполняется', 'info');
+    return;
+  }
   const gameDir = getGameDir();
   if (!gameDir) {
     toast('Папка игры не настроена', 'error');
     return;
   }
-
-  const meta = getCategoryMeta();
-  const loader = getActiveLoader();
-  if (meta.requiresLoader && loader === 'vanilla') {
-    toast('Внимание: на Vanilla моды не работают. Переключите лоадер на Fabric, Forge или NeoForge.', 'warning');
+  if (requestedCategory === 'plugins' && (!getSelectedServerId() || !isServerInstalled())) {
+    toast('Сначала установи сервер выбранной версии', 'warning');
+    return;
   }
 
+  const meta = getCategoryMeta();
+  if (isModdedCategory(requestedCategory) && !isSupportedModLoader()) {
+    toast(unsupportedModLoaderMessage(requestedCategory), 'warning');
+    return;
+  }
+
+  const targetLoader = getActiveLoader();
+  const targetGameVersion = getSelectedVersion()?.id;
   const subfolder = getActiveSubfolder();
+  const operationId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const operation = {
+    id: operationId,
+    projectId,
+    category: requestedCategory,
+    serverId: targetServerId,
+    title: project.title || project.name || projectId,
+    percent: 2,
+    label: 'Поиск файла...',
+    message: 'Поиск подходящего файла',
+    currentFile: '',
+  };
+  activeContentInstalls.set(operationId, operation);
+  activeContentInstallByProject.set(operationKey, operation);
+  applyInstallState(buttonEl, operation);
 
   try {
-    buttonEl.disabled = true;
-    buttonEl.textContent = 'Поиск файла...';
-
-    const fileInfo = await getProjectLatestFile(project.project_id || project.slug);
-    buttonEl.textContent = 'Загрузка...';
+    if (project.source === 'curseforge') {
+      await invoke('install_curseforge', {
+        operationId, gameDir, projectId: project.curseforge_id, category: requestedCategory,
+        minecraftVersion: targetGameVersion || '', loader: targetLoader, subfolder,
+        title: project.title || null,
+      });
+    } else {
+    const fileInfo = await getProjectLatestFile(project.project_id || project.slug, targetServerVersion, targetServerPlatform);
+    if (isModdedCategory(requestedCategory)
+      && (getActiveLoader() !== targetLoader || getSelectedVersion()?.id !== targetGameVersion)) {
+      throw new Error('Версия или тип игры изменились. Выберите мод или модпак ещё раз.');
+    }
+    operation.currentFile = fileInfo.filename;
+    operation.label = 'Подготовка...';
+    operation.message = 'Подготовка загрузки';
+    updateOperationButtons(operation);
 
     await invoke('download_mod_file', {
+      operationId,
       gameDir,
       url: fileInfo.url,
       filename: fileInfo.filename,
-      subfolder,
-      contentType: currentCategory,
+      subfolder: requestedCategory === 'modpacks' ? (project.title || project.name || '') : (requestedCategory === 'plugins' ? targetServerId : subfolder),
+      contentType: requestedCategory,
+      minecraftVersion: targetGameVersion || null, loader: targetLoader,
     });
+    }
 
     toast(`${meta.label} «${project.title}» успешно установлен!`, 'success');
-    buttonEl.textContent = '✓ Установлен';
-    buttonEl.classList.add('is-installed');
+    operation.percent = 100;
+    operation.label = '✓ Установлен';
+    operation.message = 'Установка завершена';
+    updateOperationButtons(operation);
+    document.querySelectorAll('.btn-install-mod[data-project-id]').forEach(button => {
+      if (button.dataset.projectId === projectId && button.dataset.category === requestedCategory && (requestedCategory !== 'plugins' || button.dataset.serverId === targetServerId)) {
+        button.classList.remove('installing');
+        button.classList.add('is-installed');
+        button.removeAttribute('aria-busy');
+        button.style.removeProperty('--install-progress');
+        button.textContent = '✓ Установлен';
+        button.title = '';
+      }
+    });
 
-    await refreshInstalledMods();
+    if (currentCategory === requestedCategory) {
+      await refreshInstalledMods();
+    } else {
+      await updateAllContentCounts();
+    }
   } catch (err) {
     console.error('Failed to install content:', err);
-    toast(`Ошибка установки: ${err.message || err}`, 'error');
-    buttonEl.disabled = false;
-    buttonEl.textContent = 'Установить';
+    toast(`Ошибка установки: ${err}`, 'error');
+    resetOperationButtons(operation);
+  } finally {
+    activeContentInstalls.delete(operationId);
+    activeContentInstallByProject.delete(operationKey);
   }
 }
 
-// ── All Content Counts & Scanner ─────────────────────────────
+// ── Update Content Counts ────────────────────────────────────
 
 export async function updateAllContentCounts() {
   const gameDir = getGameDir();
-  const subfolder = getActiveSubfolder();
-  if (!gameDir) return { mods: 0, shaders: 0, resourcepacks: 0, total: 0 };
+  if (!gameDir) return { mods: 0, shaders: 0, resourcepacks: 0, maps: 0, modpacks: 0, plugins: 0, total: 0 };
 
+  const modsSubfolder = getModsSubfolder();
+  const requestId = ++contentCountGeneration;
   try {
-    const [mods, shaders, resourcepacks] = await Promise.all([
-      invoke('list_mods', { gameDir, subfolder, contentType: 'mods' }).catch(() => []),
-      invoke('list_mods', { gameDir, subfolder, contentType: 'shaders' }).catch(() => []),
-      invoke('list_mods', { gameDir, subfolder, contentType: 'resourcepacks' }).catch(() => []),
+    const [mods, shaders, resourcepacks, maps, modpacks, plugins] = await Promise.all([
+      invoke('list_mods', { gameDir, subfolder: modsSubfolder, contentType: 'mods' }).catch(() => []),
+      invoke('list_mods', { gameDir, contentType: 'shaders' }).catch(() => []),
+      invoke('list_mods', { gameDir, contentType: 'resourcepacks' }).catch(() => []),
+      invoke('list_mods', { gameDir, contentType: 'maps' }).catch(() => []),
+      invoke('list_mods', { gameDir, contentType: 'modpacks' }).catch(() => []),
+      getSelectedServerId() ? invoke('list_mods', { gameDir, contentType: 'plugins', subfolder: getSelectedServerId() }).catch(() => []) : Promise.resolve([]),
     ]);
 
     const mCount = (mods || []).length;
     const sCount = (shaders || []).length;
     const rCount = (resourcepacks || []).length;
-    const total = mCount + sCount + rCount;
+    const mapCount = (maps || []).length;
+    const packCount = (modpacks || []).length;
+    const pluginCount = (plugins || []).length;
+    const total = mCount + sCount + rCount + mapCount + packCount + pluginCount;
+
+    // Ignore an older scan that finished after the game directory changed or
+    // after a newer reconciliation already started.
+    if (requestId !== contentCountGeneration || gameDir !== getGameDir()) {
+      return { mods: mCount, shaders: sCount, resourcepacks: rCount, maps: mapCount, modpacks: packCount, total };
+    }
 
     // Update sidebar badge and tooltip
     const sidebarBadge = document.getElementById('sidebar-mods-count');
@@ -392,57 +760,117 @@ export async function updateAllContentCounts() {
       sidebarBadge.textContent = total;
     }
     if (sidebarBtn) {
-      sidebarBtn.title = `Моды и ресурсы: всего ${total} (Моды: ${mCount}, Шейдеры: ${sCount}, Текстур-паки: ${rCount})`;
+      sidebarBtn.title = `Контент: всего ${total} (Моды: ${mCount}, Шейдеры: ${sCount}, Текстуры: ${rCount}, Карты: ${mapCount}, Модпаки: ${packCount})`;
     }
 
     // Update modal category chips count badges
     const chipMods = document.getElementById('chip-count-mods');
     const chipShaders = document.getElementById('chip-count-shaders');
     const chipPacks = document.getElementById('chip-count-resourcepacks');
+    const chipMaps = document.getElementById('chip-count-maps');
+    const chipModpacks = document.getElementById('chip-count-modpacks');
     if (chipMods) chipMods.textContent = mCount;
     if (chipShaders) chipShaders.textContent = sCount;
     if (chipPacks) chipPacks.textContent = rCount;
+    if (chipMaps) chipMaps.textContent = mapCount;
+    if (chipModpacks) chipModpacks.textContent = packCount;
+    const chipPlugins = document.getElementById('chip-count-plugins');
+    if (chipPlugins) chipPlugins.textContent = pluginCount;
 
     // Update modal installed tab count badge
     const countBadge = document.getElementById('installed-mods-count');
     if (countBadge) {
-      const activeCount = currentCategory === 'mods' ? mCount : currentCategory === 'shaders' ? sCount : rCount;
-      countBadge.textContent = activeCount;
+      const countMap = { mods: mCount, shaders: sCount, resourcepacks: rCount, maps: mapCount, modpacks: packCount, plugins: pluginCount };
+      countBadge.textContent = countMap[currentCategory] ?? 0;
     }
 
-    return { mods: mCount, shaders: sCount, resourcepacks: rCount, total };
+    return { mods: mCount, shaders: sCount, resourcepacks: rCount, maps: mapCount, modpacks: packCount, plugins: pluginCount, total };
   } catch (err) {
     console.error('Failed to scan content counts:', err);
-    return { mods: 0, shaders: 0, resourcepacks: 0, total: 0 };
+    return { mods: 0, shaders: 0, resourcepacks: 0, maps: 0, modpacks: 0, total: 0 };
   }
 }
 
 // ── Installed Items List ─────────────────────────────────────
 
 export async function refreshInstalledMods() {
+  const requestId = ++installedRefreshGeneration;
+  const requestedCategory = currentCategory;
   const gameDir = getGameDir();
   const subfolder = getActiveSubfolder();
   const listEl = document.getElementById('installed-mods-list');
   const countBadge = document.getElementById('installed-mods-count');
   const emptyEl = document.getElementById('installed-mods-empty');
-  const meta = getCategoryMeta();
+  const meta = getCategoryMeta(requestedCategory);
 
   if (!gameDir) return;
+  if (requestedCategory === 'plugins' && !subfolder) {
+    listEl.replaceChildren();
+    countBadge.textContent = '0';
+    emptyEl.textContent = 'Выбери версию сервера.';
+    emptyEl.classList.remove('hidden');
+    return;
+  }
 
   try {
-    const list = await invoke('list_mods', {
+    const rawList = await invoke('list_mods', {
       gameDir,
       subfolder,
-      contentType: currentCategory,
+      contentType: requestedCategory,
     }) || [];
+
+    if (
+      requestId !== installedRefreshGeneration
+      || requestedCategory !== currentCategory
+      || gameDir !== getGameDir()
+    ) {
+      return;
+    }
+
+    // Deduplicate by item.name to guarantee no duplicate rows appear
+    const list = [];
+    const seenNames = new Set();
+    for (const item of rawList) {
+      const k = item.name.toLowerCase();
+      if (!seenNames.has(k)) {
+        seenNames.add(k);
+        list.push(item);
+      }
+    }
+
     installedContentCache = list;
 
     if (countBadge) {
       countBadge.textContent = list.length;
     }
 
-    // Scan and update badges for all 3 categories (mods, shaders, texturepacks)
+    // Update toolbar counter & toggle-all button state
+    const toolbarCount = document.getElementById('installed-toolbar-count');
+    const btnToggleAllText = document.getElementById('btn-toggle-all-category-text');
+    const btnToggleAllIcon = document.getElementById('btn-toggle-all-category-icon');
+    const btnToggleAll = document.getElementById('btn-toggle-all-category');
+
+    if (toolbarCount) {
+      toolbarCount.textContent = `Установлено: ${list.length}`;
+    }
+
+    const hasEnabled = list.some(item => item.enabled);
+    if (btnToggleAll) {
+      btnToggleAll.disabled = list.length === 0;
+      if (hasEnabled) {
+        if (btnToggleAllText) btnToggleAllText.textContent = `Отключить все`;
+        if (btnToggleAllIcon) btnToggleAllIcon.classList.remove('is-enable');
+        btnToggleAll.title = `Отключить все элементы (${list.length})`;
+      } else {
+        if (btnToggleAllText) btnToggleAllText.textContent = `Включить все`;
+        if (btnToggleAllIcon) btnToggleAllIcon.classList.add('is-enable');
+        btnToggleAll.title = `Включить все элементы (${list.length})`;
+      }
+    }
+
+    // Update badges for all categories
     await updateAllContentCounts();
+    updateCatalogInfoBadge();
 
     if (!listEl) return;
     listEl.innerHTML = '';
@@ -456,48 +884,59 @@ export async function refreshInstalledMods() {
     }
 
     if (emptyEl) emptyEl.classList.add('hidden');
+    triggerTabAnimation(listEl);
 
     list.forEach(item => {
       const row = document.createElement('div');
-      row.className = `installed-mod-item ${item.enabled ? '' : 'is-disabled'}`;
+      row.className = `installed-mod-row ${item.enabled ? '' : 'disabled'}`;
 
       const left = document.createElement('div');
       left.className = 'installed-mod-left';
 
-      const icon = document.createElement('div');
-      icon.className = 'mod-file-icon';
-      icon.textContent = meta.icon;
-      left.appendChild(icon);
+      const iconSpan = document.createElement('span');
+      iconSpan.className = `installed-mod-icon ${meta.iconClass}`;
+      iconSpan.setAttribute('aria-hidden', 'true');
+      left.appendChild(iconSpan);
 
-      const metaDiv = document.createElement('div');
-      metaDiv.className = 'installed-mod-meta';
+      const info = document.createElement('div');
+      info.className = 'installed-mod-info';
 
-      const nameEl = document.createElement('div');
-      nameEl.className = 'installed-mod-name';
-      nameEl.title = item.filename;
-      nameEl.textContent = item.name;
-      metaDiv.appendChild(nameEl);
+      const name = document.createElement('div');
+      name.className = 'installed-mod-name';
+      name.textContent = item.name;
+      name.title = item.filename;
 
-      const details = document.createElement('div');
-      details.className = 'installed-mod-details';
+      if ((currentCategory === 'mods' || currentCategory === 'modpacks') && item.loader) {
+        const loaderTag = document.createElement('span');
+        loaderTag.className = `mod-loader-tag mod-loader-${item.loader}`;
+        loaderTag.textContent = item.loader === 'neoforge' ? 'NeoForge' : (item.loader === 'fabric' ? 'Fabric' : 'Forge');
+        name.appendChild(loaderTag);
+      }
+      info.appendChild(name);
+
+      const metaRow = document.createElement('div');
+      metaRow.className = 'installed-mod-details';
 
       const sizeSpan = document.createElement('span');
       sizeSpan.className = 'mod-file-size';
       sizeSpan.textContent = formatBytes(item.size);
-      details.appendChild(sizeSpan);
+      metaRow.appendChild(sizeSpan);
 
-      const statusTag = document.createElement('span');
-      statusTag.className = `mod-status-tag ${item.enabled ? 'tag-enabled' : 'tag-disabled'}`;
-      statusTag.textContent = item.enabled ? 'Активен' : 'Отключен';
-      details.appendChild(statusTag);
+      if (item.modified) {
+        const dateSpan = document.createElement('span');
+        const d = new Date(item.modified * 1000);
+        dateSpan.textContent = ` • ${d.toLocaleDateString()}`;
+        metaRow.appendChild(dateSpan);
+      }
 
-      metaDiv.appendChild(details);
-      left.appendChild(metaDiv);
+      info.appendChild(metaRow);
+      left.appendChild(info);
       row.appendChild(left);
 
       const actions = document.createElement('div');
       actions.className = 'installed-mod-actions';
 
+      // Toggle switch (for all categories: mods, shaders, resourcepacks, maps, and modpacks)
       const labelSwitch = document.createElement('label');
       labelSwitch.className = 'switch';
       labelSwitch.title = item.enabled ? `Отключить ${meta.label.toLowerCase()}` : `Включить ${meta.label.toLowerCase()}`;
@@ -514,15 +953,6 @@ export async function refreshInstalledMods() {
       labelSwitch.appendChild(sliderRound);
       actions.appendChild(labelSwitch);
 
-      const delBtn = document.createElement('button');
-      delBtn.className = 'btn-delete-mod';
-      delBtn.title = `Удалить ${meta.label.toLowerCase()}`;
-      delBtn.innerHTML = `<img src="assets/trash.png" width="14" height="14" alt="Удалить" style="image-rendering: pixelated; vertical-align: middle;" />`;
-      actions.appendChild(delBtn);
-
-      row.appendChild(actions);
-
-      // Toggle switch
       toggle.addEventListener('change', async () => {
         try {
           const nowEnabled = await invoke('toggle_mod', {
@@ -538,6 +968,15 @@ export async function refreshInstalledMods() {
           toggle.checked = !toggle.checked;
         }
       });
+
+      // Dedicated ChillLauncher delete sticker.
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn-delete-mod';
+      delBtn.title = `Удалить ${meta.label.toLowerCase()}`;
+      delBtn.innerHTML = `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span>`;
+      actions.appendChild(delBtn);
+
+      row.appendChild(actions);
 
       // Delete button
       delBtn.addEventListener('click', async () => {
@@ -586,19 +1025,64 @@ function updateCategoryUI() {
   const meta = getCategoryMeta();
   const btnOpenFolder = document.getElementById('btn-mods-open-folder');
   const searchInput = document.getElementById('mods-search-input');
+  document.getElementById('server-panel')?.classList.toggle('hidden', currentCategory !== 'plugins');
+  if (currentCategory === 'plugins' && currentProvider === 'curseforge') currentProvider = 'modrinth';
+  const provider = document.getElementById('content-provider');
+  if (provider) { provider.value = currentProvider; provider.disabled = currentCategory === 'plugins'; }
+  const tabLabel = document.getElementById('catalog-provider-label');
+  if (tabLabel) tabLabel.textContent = `Каталог ${providerName()}`;
+  const loadingLabel = document.querySelector('#mods-catalog-loading span');
+  if (loadingLabel) loadingLabel.textContent = `Поиск на ${providerName()}...`;
 
   if (btnOpenFolder) {
-    btnOpenFolder.textContent = meta.folderName;
+    const label = document.getElementById('mods-open-folder-label');
+    if (label) label.textContent = meta.folderName;
     btnOpenFolder.title = `Открыть папку ${meta.labelPlural.toLowerCase()} в Проводнике`;
   }
   if (searchInput) {
-    searchInput.placeholder = meta.placeholder;
+    searchInput.placeholder = meta.placeholder.replaceAll('Modrinth', providerName());
+    searchInput.disabled = isModdedCategory() && !isSupportedModLoader();
+  }
+
+  updateCatalogInfoBadge();
+
+  // Synchronize installed tab badge with active category chip immediately
+  const countBadge = document.getElementById('installed-mods-count');
+  const activeChip = document.getElementById(`chip-type-${currentCategory}`);
+  const chipBadge = activeChip?.querySelector('.chip-count-badge');
+  if (countBadge && chipBadge) {
+    countBadge.textContent = chipBadge.textContent;
   }
 }
 
 // ── Initialization ───────────────────────────────────────────
 
 export function initModsManager() {
+  initServerPanel();
+  document.getElementById('content-provider')?.addEventListener('change', event => {
+    currentProvider = event.target.value === 'curseforge' ? 'curseforge' : 'modrinth';
+    localStorage.setItem('content_provider', currentProvider);
+    clearTimeout(searchDebounceTimer);
+    updateCategoryUI();
+    loadCatalog(document.getElementById('mods-search-input')?.value || '');
+  });
+  window.addEventListener('server-selection-change', async () => {
+    if (currentCategory !== 'plugins') return;
+    updateCategoryUI();
+    await updateAllContentCounts();
+    await refreshInstalledMods();
+    if (currentTab === 'catalog') loadCatalog(document.getElementById('mods-search-input')?.value || '');
+  });
+  if (!contentProgressListenerReady) {
+    contentProgressListenerReady = true;
+    listen('content-install-progress', ({ payload }) => {
+      handleContentInstallProgress(payload);
+    }).catch(error => {
+      contentProgressListenerReady = false;
+      console.error('Failed to initialize content progress listener:', error);
+    });
+  }
+
   const btnOpenModsModal = document.getElementById('btn-mods-manager');
   const modalMods = document.getElementById('modal-mods');
   const modalClose = document.getElementById('modal-mods-close');
@@ -633,17 +1117,22 @@ export function initModsManager() {
     if (e.target === modalMods) closeModal();
   });
 
-  // Category chips (Mods / Shaders / Resourcepacks)
+  // Category chips (Mods / Shaders / Resourcepacks / Maps / Modpacks)
   const chips = document.querySelectorAll('.category-chip');
   chips.forEach(chip => {
     chip.addEventListener('click', async () => {
       chips.forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       currentCategory = chip.dataset.type || 'mods';
+      clearTimeout(searchDebounceTimer);
+      if (searchInput) searchInput.value = '';
       updateCategoryUI();
-      await refreshInstalledMods();
       if (currentTab === 'catalog') {
-        loadCatalog(searchInput?.value || '');
+        triggerTabAnimation(panelCatalog);
+        loadCatalog('');
+      } else {
+        triggerTabAnimation(panelInstalled);
+        await refreshInstalledMods();
       }
     });
   });
@@ -674,6 +1163,7 @@ export function initModsManager() {
       tabInstalled.classList.remove('active');
       panelCatalog?.classList.remove('hidden');
       panelInstalled?.classList.add('hidden');
+      triggerTabAnimation(panelCatalog);
       loadCatalog(searchInput?.value || '');
     });
 
@@ -683,6 +1173,7 @@ export function initModsManager() {
       tabCatalog.classList.remove('active');
       panelInstalled?.classList.remove('hidden');
       panelCatalog?.classList.add('hidden');
+      triggerTabAnimation(panelInstalled);
       refreshInstalledMods();
     });
   }
@@ -697,12 +1188,85 @@ export function initModsManager() {
     });
   }
 
+  // Toolbar: Toggle all in current category
+  const btnToggleAllCategory = document.getElementById('btn-toggle-all-category');
+  if (btnToggleAllCategory) {
+    btnToggleAllCategory.addEventListener('click', async () => {
+      const gameDir = getGameDir();
+      const subfolder = getActiveSubfolder();
+      if (!gameDir) return;
+
+      const meta = getCategoryMeta();
+      if (installedContentCache.length === 0) return;
+
+      const hasEnabled = installedContentCache.some(i => i.enabled);
+      const targetEnable = !hasEnabled;
+
+      btnToggleAllCategory.disabled = true;
+      try {
+        await invoke('toggle_all_mods', {
+          gameDir,
+          contentType: currentCategory,
+          subfolder,
+          enable: targetEnable,
+        });
+
+        toast(`${meta.labelPlural} ${targetEnable ? 'включены' : 'отключены'}!`, 'success');
+        await refreshInstalledMods();
+      } catch (err) {
+        toast(`Ошибка переключения: ${err}`, 'error');
+      } finally {
+        btnToggleAllCategory.disabled = false;
+      }
+    });
+  }
+
+  // Toolbar: Disable all content globally (mods, shaders, resourcepacks, maps, modpacks)
+  const btnDisableAllGlobal = document.getElementById('btn-disable-all-global');
+  if (btnDisableAllGlobal) {
+    btnDisableAllGlobal.addEventListener('click', async () => {
+      const ok = await showConfirm({
+        title: 'Отключить весь контент',
+        message: 'Вы действительно хотите отключить <b>все установленные моды, шейдеры, текстуры, карты и модпаки</b> сразу?',
+        confirmText: 'Отключить всё',
+        cancelText: 'Отмена',
+        danger: true,
+      });
+
+      if (!ok) return;
+
+      const gameDir = getGameDir();
+      const subfolder = getActiveSubfolder();
+      if (!gameDir) return;
+
+      btnDisableAllGlobal.disabled = true;
+      try {
+        const count = await invoke('toggle_all_mods', {
+          gameDir,
+          contentType: 'all',
+          subfolder,
+          enable: false,
+        });
+        toast(`Весь контент успешно отключен (${count} элементов)!`, 'info');
+        await refreshInstalledMods();
+        await updateAllContentCounts();
+      } catch (err) {
+        toast(`Ошибка при отключении: ${err}`, 'error');
+      } finally {
+        btnDisableAllGlobal.disabled = false;
+      }
+    });
+  }
+
   // Re-run search/installed check on version/loader change
   const verSelect = document.getElementById('version-select');
   const loaderSelect = document.getElementById('loader-select');
   const gameDirInput = document.getElementById('game-dir-input');
 
   const onEnvironmentChanged = async () => {
+    updateCategoryUI();
+    // Stop an in-flight response for the previous game profile from repainting the catalog.
+    catalogRequestGeneration += 1;
     await updateAllContentCounts();
     if (!modalMods.classList.contains('hidden')) {
       await refreshInstalledMods();

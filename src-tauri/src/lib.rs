@@ -2,22 +2,27 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod auth;
-mod download;
-mod java;
-mod launch;
-mod storage;
-mod version;
-mod mods;
+pub mod download;
 mod error;
+mod java;
+pub mod launch;
+mod mods;
+mod path_safety;
+mod rooms;
+mod server;
+mod storage;
+mod themes;
+pub mod version;
+mod vpn_rooms;
 
-use tauri::Manager;
 use crate::auth::microsoft::MicrosoftAuth;
 use crate::auth::offline::OfflineAuth;
-use crate::version::manifest::VersionManifest;
-use crate::version::meta::VersionMeta;
 use crate::download::downloader::Downloader;
 use crate::launch::builder::LaunchBuilder;
 use crate::storage::accounts::AccountStorage;
+use crate::version::manifest::VersionManifest;
+use crate::version::meta::VersionMeta;
+use tauri::Manager;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tauri Commands — Auth
@@ -25,12 +30,16 @@ use crate::storage::accounts::AccountStorage;
 
 #[tauri::command]
 async fn microsoft_start_auth() -> Result<serde_json::Value, String> {
-    MicrosoftAuth::start_device_flow().await.map_err(|e| e.to_string())
+    MicrosoftAuth::start_device_flow()
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn microsoft_poll_auth(device_code: String) -> Result<serde_json::Value, String> {
-    MicrosoftAuth::poll_device_flow(&device_code).await.map_err(|e| e.to_string())
+    MicrosoftAuth::poll_device_flow(&device_code)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -40,7 +49,21 @@ async fn create_offline_account(nickname: String) -> Result<serde_json::Value, S
 
 #[tauri::command]
 async fn elyby_login(username: String, password: String) -> Result<serde_json::Value, String> {
-    crate::auth::elyby::ElybyAuth::login(&username, &password).await.map_err(|e| e.to_string())
+    crate::auth::elyby::ElybyAuth::login(&username, &password)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn elyby_browser_login() -> Result<serde_json::Value, String> {
+    let account = crate::auth::elyby_broker::login_in_browser()
+        .await
+        .map_err(|e| e.to_string())?;
+    AccountStorage::save(account.clone()).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "uuid": account["uuid"],
+        "username": account["username"],
+    }))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -59,7 +82,7 @@ async fn save_account(account: serde_json::Value) -> Result<(), String> {
 
 #[tauri::command]
 async fn remove_account(uuid: String) -> Result<(), String> {
-    let _ = crate::storage::skins::SkinStorage::delete_skin(&uuid).await;
+    crate::storage::skins::SkinStorage::delete_skin(&uuid).await?;
     AccountStorage::remove(&uuid).map_err(|e| e.to_string())
 }
 
@@ -73,7 +96,11 @@ async fn select_skin_file() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-async fn save_account_skin(uuid: String, skin_path: String, model: String) -> Result<serde_json::Value, String> {
+async fn save_account_skin(
+    uuid: String,
+    skin_path: String,
+    model: String,
+) -> Result<serde_json::Value, String> {
     crate::storage::skins::SkinStorage::save_skin(&uuid, &skin_path, &model).await
 }
 
@@ -108,7 +135,9 @@ async fn fetch_version_manifest() -> Result<serde_json::Value, String> {
 
 #[tauri::command]
 async fn fetch_version_meta(version_id: String, url: String) -> Result<serde_json::Value, String> {
-    VersionMeta::fetch(&version_id, &url).await.map_err(|e| e.to_string())
+    VersionMeta::fetch(&version_id, &url)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -188,8 +217,25 @@ async fn launch_game(
     server: Option<String>,
     isolate_mods: Option<bool>,
 ) -> Result<(), String> {
+    let root = crate::path_safety::game_directory(&game_dir, false).map_err(|e| e.to_string())?;
+    if crate::launch::builder::get_running_game_count() > 0
+        && (loader.as_deref() == Some("forgeoptifine")
+            || root
+                .join("mods")
+                .join(crate::version::forgeoptifine::MANAGED_MOD)
+                .exists())
+    {
+        return Err("Закрой Minecraft перед переключением ForgeOptiFine, чтобы активная игра сохранила свой набор модов".into());
+    }
+    crate::version::forgeoptifine::deactivate(&root)?;
     if isolate_mods.unwrap_or(false) {
         crate::mods::sync_isolated_mods_for_launch(&game_dir, Some(&version_id), true)?;
+    }
+    if loader.as_deref() == Some("forgeoptifine") {
+        let profile =
+            LaunchBuilder::resolve_version_meta(&game_dir, &version_id, Some("forgeoptifine"))
+                .map_err(|e| e.to_string())?;
+        crate::version::forgeoptifine::activate(&root, &profile)?;
     }
     LaunchBuilder::launch(
         app,
@@ -207,8 +253,7 @@ async fn launch_game(
 
 #[tauri::command]
 async fn find_java() -> Result<String, String> {
-    crate::java::runtime::find_or_detect_java()
-        .map_err(|e| e.to_string())
+    crate::java::runtime::find_or_detect_java().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -219,6 +264,11 @@ async fn get_system_ram_mb() -> u64 {
 #[tauri::command]
 async fn get_game_dir() -> String {
     crate::launch::builder::default_game_dir()
+}
+
+#[tauri::command]
+fn check_folder_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_dir()
 }
 
 #[tauri::command]
@@ -246,11 +296,29 @@ fn win_drag(window: tauri::Window) {
 }
 
 #[tauri::command]
-fn open_url_cmd(url: String) {
-    // Only allow https:// URLs to prevent open::that from executing arbitrary commands
-    if url.starts_with("https://") {
-        let _ = open::that(url);
+fn open_url_cmd(url: String) -> Result<(), String> {
+    let is_official_url = reqwest::Url::parse(&url)
+        .ok()
+        .filter(|parsed| {
+            parsed.scheme() == "https"
+                && parsed.username().is_empty()
+                && parsed.password().is_none()
+                && parsed.port_or_known_default() == Some(443)
+        })
+        .and_then(|parsed| {
+            parsed.host_str().map(|host| {
+                host == "microsoft.com"
+                    || host.ends_with(".microsoft.com")
+                    || host == "www.curseforge.com"
+                    || host == "curseforge.com"
+            })
+        })
+        .unwrap_or(false);
+    if !is_official_url {
+        return Err("Only official Microsoft or CurseForge HTTPS links can be opened".to_string());
     }
+    open::that(url).map_err(|error| format!("Failed to open browser: {error}"))?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -274,27 +342,10 @@ fn open_game_folder(game_dir: String) -> Result<(), String> {
     let dir = if trimmed.is_empty() {
         crate::launch::builder::default_game_dir()
     } else {
-        if trimmed.starts_with(r"\\") || trimmed.starts_with("//") {
-            return Err("Сетевые и UNC-пути запрещены".to_string());
-        }
-        let p = std::path::Path::new(trimmed);
-        if !p.is_absolute() {
-            return Err("Путь к папке игры должен быть абсолютным".to_string());
-        }
-        for comp in p.components() {
-            if let std::path::Component::ParentDir = comp {
-                return Err("Символы перехода (..) запрещены в пути".to_string());
-            }
-        }
         trimmed.to_string()
     };
-    let path = std::path::Path::new(&dir);
-    if !path.exists() {
-        std::fs::create_dir_all(path).map_err(|e| format!("Не удалось создать папку игры: {}", e))?;
-    } else if !path.is_dir() {
-        return Err("Указанный путь не является папкой".to_string());
-    }
-    let canonical = path.canonicalize().map_err(|e| format!("Не удалось разрешить путь: {}", e))?;
+    let canonical =
+        crate::path_safety::game_directory(&dir, true).map_err(|error| error.to_string())?;
     open::that(canonical).map_err(|e| format!("Не удалось открыть папку игры: {}", e))?;
     Ok(())
 }
@@ -310,18 +361,23 @@ fn get_running_game_count() -> usize {
 }
 
 #[tauri::command]
-fn open_mods_folder(game_dir: String, subfolder: Option<String>, content_type: Option<String>) -> Result<(), String> {
-    let folder_path = crate::mods::resolve_content_dir(&game_dir, content_type.as_deref(), subfolder.as_deref())?;
+fn open_mods_folder(
+    game_dir: String,
+    subfolder: Option<String>,
+    content_type: Option<String>,
+) -> Result<(), String> {
+    let folder_path =
+        crate::mods::resolve_content_dir(&game_dir, content_type.as_deref(), subfolder.as_deref())?;
     if !folder_path.exists() {
-        std::fs::create_dir_all(&folder_path).map_err(|e| format!("Failed to create folder: {}", e))?;
+        std::fs::create_dir_all(&folder_path)
+            .map_err(|e| format!("Failed to create folder: {}", e))?;
     }
-    let canonical = folder_path.canonicalize().map_err(|e| format!("Failed to resolve path: {}", e))?;
+    let canonical = folder_path
+        .canonicalize()
+        .map_err(|e| format!("Failed to resolve path: {}", e))?;
     open::that(&canonical).map_err(|e| format!("Failed to open folder: {}", e))?;
     Ok(())
 }
-
-
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Main
@@ -330,12 +386,10 @@ fn open_mods_folder(game_dir: String, subfolder: Option<String>, content_type: O
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             // Ensure app data dirs exist
-            let app_dir = app.path().app_data_dir().expect("No AppData dir");
-            std::fs::create_dir_all(&app_dir).ok();
+            let app_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&app_dir)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -344,8 +398,7 @@ pub fn run() {
             microsoft_poll_auth,
             create_offline_account,
             elyby_login,
-
-
+            elyby_browser_login,
             // Accounts
             list_accounts,
             save_account,
@@ -362,15 +415,48 @@ pub fn run() {
             fetch_version_meta,
             fetch_fabric_versions,
             fetch_forge_versions,
+            crate::version::mirror::fetch_loader_availability,
             fetch_neoforge_versions,
+            version::optifine::install_optifine,
+            version::forgeoptifine::install_forge_optifine,
             get_installed_versions,
             get_installed_version_sizes,
             delete_installed_version,
             // Mods
             mods::list_mods,
             mods::toggle_mod,
+            mods::toggle_all_mods,
             mods::delete_mod,
             mods::download_mod_file,
+            mods::curseforge::search_curseforge,
+            mods::curseforge::install_curseforge,
+            // Local dedicated servers
+            server::server_versions,
+            server::server_install,
+            server::server_import,
+            server::server_status,
+            server::server_accept_eula,
+            server::server_start,
+            server::server_open_folder,
+            // Peer-to-peer multiplayer rooms
+            rooms::room_create,
+            vpn_rooms::vpn_room_create,
+            vpn_rooms::vpn_room_join,
+            vpn_rooms::vpn_room_leave,
+            vpn_rooms::vpn_room_status,
+            rooms::room_join,
+            rooms::room_leave,
+            rooms::room_status,
+            rooms::room_signal,
+            rooms::room_p2p_state,
+            rooms::room_p2p_frame,
+            // Downloadable visual themes
+            themes::list_theme_cache,
+            themes::read_theme,
+            themes::read_theme_art,
+            themes::download_theme,
+            themes::refresh_theme,
+            themes::delete_theme,
             // Download & Launch
             download_version,
             launch_game,
@@ -379,6 +465,7 @@ pub fn run() {
             find_java,
             get_system_ram_mb,
             get_game_dir,
+            check_folder_exists,
             win_minimize,
             win_maximize,
             win_close,
@@ -391,4 +478,3 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
-

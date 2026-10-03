@@ -237,17 +237,20 @@ export async function loadActiveAccountSkin() {
     if (skinInfo && skinInfo.data_url) {
       currentSkinData = skinInfo;
       currentModel = skinInfo.skin_model || 'classic';
+      const hasCustomSkin = skinInfo.has_custom_skin === true;
 
       const img = new Image();
       img.onload = () => {
         cachedImageObj = img;
         renderPreview();
-        updateUI(true);
+        updateUI(hasCustomSkin);
       };
       img.src = skinInfo.data_url;
 
       if (sidebarSkinBadge) {
-        sidebarSkinBadge.textContent = 'Свой';
+        sidebarSkinBadge.textContent = hasCustomSkin
+          ? 'Свой'
+          : (skinInfo.skin_source === 'elyby' ? 'Ely.by' : 'Mojang');
         sidebarSkinBadge.className = 'skin-badge active';
       }
     } else {
@@ -363,8 +366,12 @@ export function initSkinManager() {
       e.stopPropagation();
       openSkinModal();
     });
-    activeAvatar.style.cursor = 'pointer';
-    activeAvatar.title = 'Настроить скин';
+    activeAvatar.addEventListener('keydown', (e) => {
+      if (!['Enter', ' '].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openSkinModal();
+    });
   }
 
   // Automatically sync when active account changes
@@ -387,6 +394,7 @@ export function initSkinManager() {
           if (currentSkinData) currentSkinData.skin_model = 'classic';
           acc.skin_model = 'classic';
           await loadAccounts();
+          toast('Выбрана классическая модель Steve (4px)', 'info');
         } catch (e) {
           console.warn('Failed to persist skin model:', e);
         }
@@ -409,6 +417,7 @@ export function initSkinManager() {
           if (currentSkinData) currentSkinData.skin_model = 'slim';
           acc.skin_model = 'slim';
           await loadAccounts();
+          toast('Выбрана тонкая модель Alex (3px)', 'info');
         } catch (e) {
           console.warn('Failed to persist skin model:', e);
         }

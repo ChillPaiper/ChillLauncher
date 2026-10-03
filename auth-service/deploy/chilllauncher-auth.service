@@ -1,0 +1,21 @@
+[Unit]
+Description=ChillLauncher Ely.by authentication broker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=chilllauncher-auth
+Group=chilllauncher-auth
+WorkingDirectory=/opt/chilllauncher-auth
+EnvironmentFile=/etc/chilllauncher-auth.env
+ExecStart=/usr/bin/node /opt/chilllauncher-auth/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

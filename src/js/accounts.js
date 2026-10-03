@@ -10,10 +10,22 @@ const accountsList        = document.getElementById('accounts-list');
 const modalAccounts       = document.getElementById('modal-accounts');
 const btnCloseAccounts    = document.getElementById('modal-accounts-close');
 const btnSwitchAccount    = document.getElementById('btn-switch-account');
+const activeAccountCard   = document.getElementById('active-account');
 const activeName          = document.getElementById('active-name');
 const activeType          = document.getElementById('active-type');
 const activeAvatar        = document.getElementById('active-avatar');
 const avatarCache = {};
+
+function attachAvatarFallbacks(root) {
+  root.querySelectorAll('img[data-initials]').forEach(img => {
+    img.addEventListener('error', () => {
+      const fallback = document.createElement('div');
+      fallback.className = 'avatar-initials';
+      fallback.textContent = img.dataset.initials || '';
+      img.replaceWith(fallback);
+    }, { once: true });
+  });
+}
 
 export async function fetchAvatarHtml(acc) {
   if (!acc) return '';
@@ -49,7 +61,7 @@ export async function fetchAvatarHtml(acc) {
   // 2. Fallback to online avatar service with graceful initials fallback
   const avatarUrl = `https://mc-heads.net/avatar/${encodeURIComponent(acc.username)}/32`;
   const safeName = escHtml(acc.username);
-  return `<img src="${avatarUrl}" alt="${safeName}" data-initials="${initials}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'avatar-initials',textContent:this.dataset.initials}))" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;" />`;
+  return `<img src="${avatarUrl}" alt="${safeName}" data-initials="${initials}" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;" />`;
 }
 
 // ── Auth Forms logic ──────────────────────────────────────────
@@ -73,6 +85,8 @@ const btnCopyMsCode  = document.getElementById('btn-copy-ms-code');
 const elyEmail       = document.getElementById('ely-email');
 const elyPassword    = document.getElementById('ely-password');
 const btnElyLogin    = document.getElementById('btn-ely-login');
+const btnElyBrowserLogin = document.getElementById('btn-ely-browser-login');
+const elyBrowserStatus = document.getElementById('ely-browser-status');
 const elyError       = document.getElementById('ely-error');
 
 // Offline
@@ -110,9 +124,10 @@ const offlineError   = document.getElementById('offline-error');
 
 function resetMsUI() {
   if (msPollInterval) {
-    clearInterval(msPollInterval);
+    clearTimeout(msPollInterval);
     msPollInterval = null;
   }
+  msPollGeneration += 1;
   msStepInit.classList.remove('hidden');
   msStepCode.classList.add('hidden');
   msUserCode.textContent = '——————';
@@ -123,10 +138,12 @@ function resetElyUI() {
   elyEmail.value = '';
   elyPassword.value = '';
   elyError.classList.add('hidden');
+  elyBrowserStatus.classList.add('hidden');
 }
 
 // ── Microsoft Login ───────────────────────────────────────────
 let msPollInterval = null;
+let msPollGeneration = 0;
 
 btnMsLogin.addEventListener('click', async () => {
   // Блокируем кнопку — предотвращаем двойной клик и параллельные интервалы
@@ -140,36 +157,43 @@ btnMsLogin.addEventListener('click', async () => {
       // Set the real URL and auto-open the browser
       const authUrl = data.verification_uri || 'https://microsoft.com/devicelogin';
       msAuthUrl.href = authUrl;
-      invoke('open_url_cmd', { url: authUrl }); // fire-and-forget
+      try {
+        await invoke('open_url_cmd', { url: authUrl });
+      } catch (openError) {
+        console.warn('Could not open the Microsoft login page automatically:', openError);
+        toast('Откройте ссылку Microsoft вручную.', 'warning');
+      }
       msStepInit.classList.add('hidden');
       msStepCode.classList.remove('hidden');
 
-      const intervalMs = (data.interval || 5) * 1000;
+      let pollDelayMs = Math.max(1000, (data.interval || 5) * 1000);
       // Остановить предыдущий интервал если был
-      if (msPollInterval) clearInterval(msPollInterval);
+      if (msPollInterval) clearTimeout(msPollInterval);
 
       // Рассчитать время истечения device_code
       const expiresAt = Date.now() + (data.expires_in || 900) * 1000;
 
-      let isPolling = false;
-      msPollInterval = setInterval(async () => {
-        if (isPolling) return;
-        isPolling = true;
+      const pollGeneration = ++msPollGeneration;
+      const poll = async () => {
+        if (pollGeneration !== msPollGeneration) return;
 
         // Прекратить опрос если device_code истёк
         if (Date.now() > expiresAt) {
-          clearInterval(msPollInterval);
           btnMsLogin.disabled = false;
           toast('Время авторизации истекло. Попробуйте снова.', 'error');
           resetMsUI();
-          isPolling = false;
           return;
         }
 
+        let continuePolling = true;
         try {
           const res = await invoke('microsoft_poll_auth', { deviceCode: data.device_code });
-          if (res) {
-            clearInterval(msPollInterval);
+          if (res?.poll_status === 'slow_down') {
+            pollDelayMs += 5000;
+          } else if (res) {
+            continuePolling = false;
+            msPollGeneration += 1;
+            msPollInterval = null;
             btnMsLogin.disabled = false;
             await invoke('save_account', { account: res });
             await loadAccounts();
@@ -179,15 +203,18 @@ btnMsLogin.addEventListener('click', async () => {
           }
         } catch (e) {
           if (e !== "authorization_pending") {
-            clearInterval(msPollInterval);
+            continuePolling = false;
             btnMsLogin.disabled = false;
             toast('Ошибка: ' + e, 'error');
             resetMsUI();
           }
         } finally {
-          isPolling = false;
+          if (continuePolling && pollGeneration === msPollGeneration) {
+            msPollInterval = setTimeout(poll, pollDelayMs);
+          }
         }
-      }, intervalMs);
+      };
+      msPollInterval = setTimeout(poll, pollDelayMs);
     } else {
       btnMsLogin.disabled = false;
     }
@@ -203,6 +230,26 @@ btnCopyMsCode.addEventListener('click', () => {
 });
 
 // ── Ely.by Login ──────────────────────────────────────────────
+btnElyBrowserLogin.addEventListener('click', async () => {
+  if (btnElyBrowserLogin.disabled) return;
+  btnElyBrowserLogin.disabled = true;
+  elyError.classList.add('hidden');
+  elyBrowserStatus.classList.remove('hidden');
+  try {
+    const account = await invoke('elyby_browser_login');
+    await loadAccounts();
+    setActiveAccount(account.uuid);
+    closeAccountsModal();
+    toast(`Вошёл как ${account.username} (Ely.by)`, 'success');
+  } catch (error) {
+    elyError.textContent = typeof error === 'string' ? error : 'Ошибка входа через браузер';
+    elyError.classList.remove('hidden');
+  } finally {
+    btnElyBrowserLogin.disabled = false;
+    elyBrowserStatus.classList.add('hidden');
+  }
+});
+
 btnElyLogin.addEventListener('click', async () => {
   const user = elyEmail.value.trim();
   const pass = elyPassword.value;
@@ -260,7 +307,19 @@ offlineUsername.addEventListener('input', () => {
 });
 
 // ── UI Events ─────────────────────────────────────────────────
-btnSwitchAccount.addEventListener('click', openAccountsModal);
+btnSwitchAccount.addEventListener('click', (event) => {
+  event.stopPropagation();
+  openAccountsModal();
+});
+activeAccountCard.addEventListener('click', (event) => {
+  if (event.target.closest('#active-avatar')) return;
+  openAccountsModal();
+});
+activeAccountCard.addEventListener('keydown', (event) => {
+  if (event.target !== activeAccountCard || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  openAccountsModal();
+});
 btnCloseAccounts.addEventListener('click', closeAccountsModal);
 modalAccounts.addEventListener('click', e => {
   if (e.target === modalAccounts) closeAccountsModal();
@@ -290,24 +349,30 @@ async function renderAccountsList() {
 
   const itemsHtml = await Promise.all(accounts.map(async acc => {
     const isActive = acc.uuid === activeAccountUUID;
-    const typeLabel = { microsoft: 'Microsoft', offline: 'Offline', elyby: 'Ely.by' }[acc.type] || acc.type;
-    const typeClass = `type-${acc.type}`;
+    const safeType = ['microsoft', 'offline', 'elyby'].includes(acc.type) ? acc.type : 'offline';
+    const typeLabel = { microsoft: 'Microsoft', offline: 'Offline', elyby: 'Ely.by' }[safeType];
+    const typeClass = `type-${safeType}`;
+    const safeUuid = escHtml(acc.uuid);
     const avatarHtml = await fetchAvatarHtml(acc);
 
     return `
-      <div class="account-item ${isActive ? 'active' : ''}" data-uuid="${acc.uuid}">
+      <div class="account-item ${isActive ? 'active' : ''}" data-uuid="${safeUuid}">
         <div class="account-avatar">${avatarHtml}</div>
         <div class="account-item-info">
           <div class="account-item-name">${escHtml(acc.username)}</div>
           <div class="account-item-type ${typeClass}">${typeLabel}</div>
         </div>
         <div class="account-item-actions" style="opacity: 1; display: flex; align-items: center; gap: 6px;">
-          <button class="btn-delete" data-uuid="${acc.uuid}" title="Выйти (Удалить)">Выйти ❌</button>
+          <button class="btn-delete" data-uuid="${safeUuid}" title="Выйти (Удалить)">
+            <span>Выйти</span>
+            <span class="action-sticker action-sticker-delete" aria-hidden="true"></span>
+          </button>
         </div>
       </div>`;
   }));
 
   accountsList.innerHTML = itemsHtml.join('');
+  attachAvatarFallbacks(accountsList);
 
   // Click to select
   accountsList.querySelectorAll('.account-item').forEach(el => {
@@ -375,11 +440,13 @@ async function updateActiveBadge(acc) {
     return;
   }
 
-  const typeLabel = { microsoft: "Microsoft", offline: "Offline", elyby: "Ely.by" }[acc.type] || acc.type;
+  const safeType = ['microsoft', 'offline', 'elyby'].includes(acc.type) ? acc.type : 'offline';
+  const typeLabel = { microsoft: "Microsoft", offline: "Offline", elyby: "Ely.by" }[safeType];
   activeName.textContent = acc.username;
   activeType.textContent = typeLabel;
-  activeType.className = `account-type type-${acc.type}`;
+  activeType.className = `account-type type-${safeType}`;
   activeAvatar.innerHTML = await fetchAvatarHtml(acc);
+  attachAvatarFallbacks(activeAvatar);
 }
 
 // ── Load accounts from backend ────────────────────────────────
@@ -387,7 +454,9 @@ export async function loadAccounts() {
   try {
     const raw = await invoke("list_accounts");
     accounts = Array.isArray(raw) ? raw : [];
-  } catch (_) {
+  } catch (error) {
+    console.error('Failed to load accounts:', error);
+    toast(`Не удалось загрузить аккаунты: ${String(error)}`, 'error');
     accounts = [];
   }
 }

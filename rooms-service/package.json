@@ -1,0 +1,16 @@
+{
+  "name": "chilllauncher-rooms-service",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test server.test.mjs"
+  },
+  "dependencies": {
+    "ws": "8.21.3"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "new-year",
+  "name": "Новый год",
+  "description": "Хвойная ночь, золотые огни и праздник.",
+  "version": 1,
+  "palette": {
+    "bg": "#091A18",
+    "frame": "#102820",
+    "sidebar": "#122B25",
+    "panel": "#1C382E",
+    "panelAlt": "#254335",
+    "border": "#5B7E67",
+    "text": "#F9F7E8",
+    "muted": "#C6D8C6",
+    "accent": "#E5C779",
+    "accentLight": "#FFF0BA",
+    "accentInk": "#2A210F",
+    "accentShadow": "#92743B",
+    "highlight": "#F59B91",
+    "glow": "#90BC95",
+    "hero1": "#174E40",
+    "hero2": "#846135",
+    "hero3": "#A8403B"
+  }
+}
