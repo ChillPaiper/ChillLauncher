@@ -1,3 +1,4 @@
+import { setText, localizeTree, t } from './i18n.js';
 /**
  * confirm.js — Custom In-App Confirmation Modal
  */
@@ -18,11 +19,11 @@ export function showConfirm({
     const iconEl = document.getElementById('confirm-icon');
 
     if (!modal || !btnConfirm || !btnCancel) {
-      resolve(window.confirm(message));
+      resolve(window.confirm(t(message)));
       return;
     }
 
-    if (titleEl) titleEl.textContent = title;
+    if (titleEl) setText(titleEl, title);
     if (messageEl) {
       messageEl.replaceChildren();
       const template = document.createElement('template');
@@ -41,6 +42,7 @@ export function showConfirm({
           }
           if (tag === 'b' || tag === 'strong') {
             const bold = document.createElement('strong');
+            if (node.hasAttribute('data-i18n-ignore')) bold.setAttribute('data-i18n-ignore', '');
             appendSafe(node, bold);
             target.appendChild(bold);
             return;
@@ -49,9 +51,10 @@ export function showConfirm({
         });
       };
       appendSafe(template.content, messageEl);
+      localizeTree(messageEl);
     }
-    btnConfirm.textContent = confirmText;
-    btnCancel.textContent = cancelText;
+    setText(btnConfirm, confirmText);
+    setText(btnCancel, cancelText);
 
     if (danger) {
       btnConfirm.className = 'btn-modal-danger';

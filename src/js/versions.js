@@ -1,3 +1,4 @@
+import { setHTML, setText, t } from './i18n.js';
 /**
  * versions.js — Version list fetching and UI
  */
@@ -79,7 +80,7 @@ export function renderVersionOptions(filterQuery = null) {
   const showSnapshots = localStorage.getItem('show_snapshots') === 'true';
   const query = currentVersionSearchQuery.toLowerCase();
   const currentSelectedId = selectedVersion?.id || versionSelect.value || localStorage.getItem('selected_version');
-  versionSelect.innerHTML = '';
+  setHTML(versionSelect, '');
 
   const compareVersionsDesc = (a, b) => {
     if (a.releaseTime && b.releaseTime) {
@@ -96,14 +97,14 @@ export function renderVersionOptions(filterQuery = null) {
     const header = document.createElement('option');
     header.disabled = true;
     header.className = 'select-group-header';
-    header.textContent = `── ${title} ──`;
+    setText(header, `── ${title} ──`);
     versionSelect.appendChild(header);
   };
 
   const appendVersionOption = (v, isInstalled = false) => {
     const opt = document.createElement('option');
     opt.value = v.id;
-    opt.textContent = isInstalled ? `✓ ${v.id}` : v.id;
+    setText(opt, isInstalled ? `✓ ${v.id}` : v.id);
     opt.dataset.url = v.url || '';
     versionSelect.appendChild(opt);
   };
@@ -163,7 +164,7 @@ export function renderVersionOptions(filterQuery = null) {
     } else {
       const emptyOpt = document.createElement('option');
       emptyOpt.disabled = true;
-      emptyOpt.textContent = 'Версии не найдены';
+      setText(emptyOpt, 'Версии не найдены');
       versionSelect.appendChild(emptyOpt);
     }
 
@@ -231,7 +232,7 @@ export function updateLoaderOptions() {
   for (const choice of choices) {
     const option = document.createElement('option');
     option.value = choice.id;
-    option.textContent = choice.label;
+    setText(option, choice.label);
     loaderSelect.appendChild(option);
   }
   loaderSelect.value = choices.some(x => x.id === requestedLoader) ? requestedLoader : 'vanilla';
@@ -241,7 +242,7 @@ export function updateLoaderOptions() {
 }
 
 export async function initVersions() {
-  versionSelect.innerHTML = '<option value="">Загрузка...</option>';
+  setHTML(versionSelect, '<option value="">Загрузка...</option>');
 
   const gameDirInput = document.getElementById('game-dir-input');
   const gameDir = gameDirInput?.value?.trim() || localStorage.getItem('game_dir') || await invoke('get_game_dir');
@@ -281,7 +282,7 @@ export async function initVersions() {
       onVersionChange();
       toast('Оффлайн режим: загружены установленные версии', 'info');
     } else {
-      versionSelect.innerHTML = '<option value="">Нет сети и установленных версий</option>';
+      setHTML(versionSelect, '<option value="">Нет сети и установленных версий</option>');
       toast(`Не удалось загрузить версии: ${err}`, 'error');
     }
   }
@@ -293,7 +294,7 @@ versionSelect.addEventListener('change', onVersionChange);
 export function updateVersionBadge() {
   const id = selectedVersion?.id;
   if (!id) {
-    versionBadge.textContent = '—';
+    setText(versionBadge, '—');
     versionBadge.className = 'version-badge';
     if (installStatus) installStatus.className = 'install-status hidden';
     return;
@@ -303,22 +304,22 @@ export function updateVersionBadge() {
   versionBadge.className = 'version-badge'; // reset
 
   if (loader === 'fabric') {
-    versionBadge.textContent = `${id} · Fabric`;
+    setText(versionBadge, `${id} · Fabric`);
     versionBadge.classList.add('is-fabric');
   } else if (loader === 'forge') {
-    versionBadge.textContent = `${id} · Forge`;
+    setText(versionBadge, `${id} · Forge`);
     versionBadge.classList.add('is-forge');
   } else if (loader === 'neoforge') {
-    versionBadge.textContent = `${id} · NeoForge`;
+    setText(versionBadge, `${id} · NeoForge`);
     versionBadge.classList.add('is-neoforge');
   } else if (loader === 'optifine') {
-    versionBadge.textContent = `${id} · OptiFine`;
+    setText(versionBadge, `${id} · OptiFine`);
     versionBadge.classList.add('is-optifine');
   } else if (loader === 'forgeoptifine') {
-    versionBadge.textContent = `${id} · ForgeOptiFine`;
+    setText(versionBadge, `${id} · ForgeOptiFine`);
     versionBadge.classList.add('is-forge');
   } else {
-    versionBadge.textContent = id;
+    setText(versionBadge, id);
     versionBadge.classList.add('is-vanilla');
   }
 
@@ -328,18 +329,18 @@ export function updateVersionBadge() {
     installStatus.classList.remove('hidden');
     if (isInstalled) {
       installStatus.className = 'install-status is-installed';
-      installStatus.textContent = 'Установлено';
+      setText(installStatus, 'Установлено');
     } else {
       installStatus.className = 'install-status not-installed';
-      installStatus.textContent = 'Не установлено';
+      setText(installStatus, 'Не установлено');
     }
   }
 
   const playLabel = document.getElementById('play-label');
   const btnPlay = document.getElementById('btn-play');
-  if (playLabel && (!btnPlay || !btnPlay.disabled || playLabel.textContent === 'ИГРАТЬ' || playLabel.textContent === 'СКАЧАТЬ И ИГРАТЬ')) {
+  if (playLabel && (!btnPlay || !btnPlay.disabled || playLabel.textContent === t('ИГРАТЬ') || playLabel.textContent === t('СКАЧАТЬ И ИГРАТЬ'))) {
     if (!btnPlay || !btnPlay.classList.contains('is-running')) {
-      playLabel.textContent = isInstalled ? 'ИГРАТЬ' : 'СКАЧАТЬ И ИГРАТЬ';
+      setText(playLabel, isInstalled ? 'ИГРАТЬ' : 'СКАЧАТЬ И ИГРАТЬ');
     }
   }
 }

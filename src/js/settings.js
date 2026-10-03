@@ -1,3 +1,4 @@
+import { setHTML, setText, setAttr } from './i18n.js';
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from './versions.js';
@@ -43,8 +44,8 @@ async function loadInstalledVersionsManager() {
     }
 
     if (versionIds.length === 0) {
-      container.innerHTML = '<div class="installed-empty-msg">Нет установленных версий на диске</div>';
-      if (totalSizeEl) totalSizeEl.textContent = '0 МБ';
+      setHTML(container, '<div class="installed-empty-msg">Нет установленных версий на диске</div>');
+      if (totalSizeEl) setText(totalSizeEl, '0 МБ');
       return;
     }
 
@@ -52,9 +53,9 @@ async function loadInstalledVersionsManager() {
     versionIds.forEach(id => {
       totalBytes += (sizes[id] || 0);
     });
-    if (totalSizeEl) totalSizeEl.textContent = formatBytes(totalBytes);
+    if (totalSizeEl) setText(totalSizeEl, formatBytes(totalBytes));
 
-    container.innerHTML = '';
+    setHTML(container, '');
     versionIds.forEach(verId => {
       const info = instMap[verId] || {};
       const sizeBytes = sizes[verId] || 0;
@@ -67,37 +68,37 @@ async function loadInstalledVersionsManager() {
 
       const name = document.createElement('span');
       name.className = 'installed-version-name';
-      name.textContent = verId;
+      setText(name, verId);
       left.appendChild(name);
 
       if (info.vanilla) {
         const tag = document.createElement('span');
         tag.className = 'installed-loader-tag';
-        tag.textContent = 'Vanilla';
+        setText(tag, 'Vanilla');
         left.appendChild(tag);
       }
       if (info.fabric) {
         const tag = document.createElement('span');
         tag.className = 'installed-loader-tag tag-fabric';
-        tag.textContent = 'Fabric';
+        setText(tag, 'Fabric');
         left.appendChild(tag);
       }
       if (info.forge) {
         const tag = document.createElement('span');
         tag.className = 'installed-loader-tag tag-forge';
-        tag.textContent = 'Forge';
+        setText(tag, 'Forge');
         left.appendChild(tag);
       }
       if (info.neoforge) {
         const tag = document.createElement('span');
         tag.className = 'installed-loader-tag tag-neoforge';
-        tag.textContent = 'NeoForge';
+        setText(tag, 'NeoForge');
         left.appendChild(tag);
       }
       if (info.optifine) {
         const tag = document.createElement('span');
         tag.className = 'installed-loader-tag tag-optifine';
-        tag.textContent = 'OptiFine';
+        setText(tag, 'OptiFine');
         left.appendChild(tag);
       }
 
@@ -106,24 +107,24 @@ async function loadInstalledVersionsManager() {
 
       const sizeSpan = document.createElement('span');
       sizeSpan.className = 'installed-version-size';
-      sizeSpan.textContent = formatBytes(sizeBytes);
+      setText(sizeSpan, formatBytes(sizeBytes));
       right.appendChild(sizeSpan);
 
       const delBtn = document.createElement('button');
       delBtn.className = 'btn-delete-version';
-      delBtn.innerHTML = `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`;
-      delBtn.title = `Удалить версию ${verId}`;
+      setHTML(delBtn, `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`);
+      setAttr(delBtn, 'title', `Удалить версию ${verId}`);
       delBtn.addEventListener('click', async () => {
         const ok = await showConfirm({
           title: 'Удаление версии',
-          message: `Удалить версию <b style="color: var(--color-primary-light);">${escHtml(verId)}</b> и освободить <b style="color: #fff;">${formatBytes(sizeBytes)}</b> места на диске?`,
+          message: `Удалить версию <b data-i18n-ignore style="color: var(--color-primary-light);">${escHtml(verId)}</b> и освободить <b style="color: #fff;">${formatBytes(sizeBytes)}</b> места на диске?`,
           confirmText: 'Удалить',
           cancelText: 'Отмена',
           danger: true,
         });
         if (!ok) return;
         delBtn.disabled = true;
-        delBtn.textContent = 'Удаление...';
+        setText(delBtn, 'Удаление...');
         try {
           await invoke('delete_installed_version', { gameDir, versionId: verId });
           toast(`Версия ${verId} успешно удалена`, 'success');
@@ -132,7 +133,7 @@ async function loadInstalledVersionsManager() {
         } catch (err) {
           toast(`Ошибка при удалении версии: ${err}`, 'error');
           delBtn.disabled = false;
-          delBtn.innerHTML = `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`;
+          setHTML(delBtn, `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`);
         }
       });
       right.appendChild(delBtn);
@@ -146,7 +147,7 @@ async function loadInstalledVersionsManager() {
     container.replaceChildren();
     const message = document.createElement('div');
     message.className = 'installed-empty-msg';
-    message.textContent = `Ошибка загрузки: ${String(err)}`;
+    setText(message, `Ошибка загрузки: ${String(err)}`);
     container.appendChild(message);
   }
 }

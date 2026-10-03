@@ -1,3 +1,4 @@
+import { setText } from './i18n.js';
 /**
  * CraftLauncher — Skins Module
  * Handles skin preview, model selection (classic/slim), upload, export, and reset.
@@ -226,7 +227,7 @@ export async function loadActiveAccountSkin() {
   const acc = getActiveAccount();
   if (!acc) {
     if (sidebarSkinBadge) {
-      sidebarSkinBadge.textContent = 'Steve';
+      setText(sidebarSkinBadge, 'Steve');
       sidebarSkinBadge.className = 'skin-badge default';
     }
     return;
@@ -248,9 +249,9 @@ export async function loadActiveAccountSkin() {
       img.src = skinInfo.data_url;
 
       if (sidebarSkinBadge) {
-        sidebarSkinBadge.textContent = hasCustomSkin
+        setText(sidebarSkinBadge, hasCustomSkin
           ? 'Свой'
-          : (skinInfo.skin_source === 'elyby' ? 'Ely.by' : 'Mojang');
+          : (skinInfo.skin_source === 'elyby' ? 'Ely.by' : 'Mojang'));
         sidebarSkinBadge.className = 'skin-badge active';
       }
     } else {
@@ -262,13 +263,13 @@ export async function loadActiveAccountSkin() {
 
       if (sidebarSkinBadge) {
         if (acc.type === 'microsoft') {
-          sidebarSkinBadge.textContent = 'Mojang';
+          setText(sidebarSkinBadge, 'Mojang');
           sidebarSkinBadge.className = 'skin-badge active';
         } else if (acc.type === 'elyby') {
-          sidebarSkinBadge.textContent = 'Ely.by';
+          setText(sidebarSkinBadge, 'Ely.by');
           sidebarSkinBadge.className = 'skin-badge active';
         } else {
-          sidebarSkinBadge.textContent = 'Steve';
+          setText(sidebarSkinBadge, 'Steve');
           sidebarSkinBadge.className = 'skin-badge default';
         }
       }
@@ -284,10 +285,10 @@ export async function loadActiveAccountSkin() {
 
 function updateUI(hasCustom) {
   const acc = getActiveAccount();
-  if (skinAccName && acc) skinAccName.textContent = acc.username;
+  if (skinAccName && acc) setText(skinAccName, acc.username, false);
   if (skinAccBadge && acc) {
     const typeLabel = { microsoft: 'Microsoft', offline: 'Offline', elyby: 'Ely.by' }[acc.type] || acc.type;
-    skinAccBadge.textContent = typeLabel;
+    setText(skinAccBadge, typeLabel);
     skinAccBadge.className = `account-type type-${acc.type}`;
   }
 
@@ -306,16 +307,16 @@ function updateUI(hasCustom) {
   if (skinStatusText) {
     if (hasCustom) {
       const res = currentSkinData ? `${currentSkinData.width}x${currentSkinData.height}` : '64x64';
-      skinStatusText.textContent = `✓ Установлен собственный скин (${res})`;
+      setText(skinStatusText, `✓ Установлен собственный скин (${res})`);
       skinStatusText.className = 'skin-status-badge active';
     } else if (acc && acc.type === 'microsoft') {
-      skinStatusText.textContent = 'Официальный скин Microsoft / Mojang';
+      setText(skinStatusText, 'Официальный скин Microsoft / Mojang');
       skinStatusText.className = 'skin-status-badge active';
     } else if (acc && acc.type === 'elyby') {
-      skinStatusText.textContent = 'Официальный скин Ely.by';
+      setText(skinStatusText, 'Официальный скин Ely.by');
       skinStatusText.className = 'skin-status-badge active';
     } else {
-      skinStatusText.textContent = 'Оригинальный скин (Steve)';
+      setText(skinStatusText, 'Оригинальный скин (Steve)');
       skinStatusText.className = 'skin-status-badge default';
     }
   }

@@ -1,3 +1,4 @@
+import { setText } from './i18n.js';
 /**
  * toast.js — Toast notification system
  */
@@ -15,7 +16,7 @@ export function toast(message, type = 'info', duration = 4000) {
   iconSpan.className = `toast-icon toast-icon-${iconType}`;
   iconSpan.setAttribute('aria-hidden', 'true');
   const msgSpan = document.createElement('span');
-  msgSpan.textContent = message;
+  setText(msgSpan, message);
   el.appendChild(iconSpan);
   el.appendChild(msgSpan);
   

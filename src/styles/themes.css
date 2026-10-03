@@ -598,8 +598,8 @@ html[data-theme]:not([data-theme="classic"]):not([data-theme="chill-studio"]) .h
 html[data-theme]:not([data-theme="classic"]):not([data-theme="chill-studio"]) .hero-art {
   z-index: 1;
 }
-html[data-theme]:not([data-theme="classic"]):not([data-theme="chill-studio"]) .hero-art-wrap::before,
-html[data-theme]:not([data-theme="classic"]):not([data-theme="chill-studio"]) .hero-art-wrap::after {
+:where(html[data-theme]:not([data-theme="classic"]):not([data-theme="chill-studio"])) .hero-art-wrap::before,
+:where(html[data-theme]:not([data-theme="classic"]):not([data-theme="chill-studio"])) .hero-art-wrap::after {
   content: '';
   position: absolute;
   pointer-events: none;
@@ -631,14 +631,6 @@ html[data-theme="halloween"] .hero-art-wrap::before {
   background: radial-gradient(circle at 40% 37%, #ffcc87 0%, #e68a44 60%, #8b4f49 100%);
   box-shadow: 0 0 35px rgba(255, 139, 67, .25), 0 0 90px rgba(132, 58, 164, .2);
   opacity: .84;
-}
-html[data-theme="halloween"] .hero-art-wrap::after {
-  width: 70px; height: 40px; left: 9%; top: 18%; z-index: 2;
-  background: #241629; opacity: .7; transform: rotate(-13deg);
-  clip-path: polygon(0 40%, 13% 20%, 25% 52%, 34% 27%, 43% 48%, 48% 16%, 50% 32%,
-    52% 16%, 57% 48%, 66% 27%, 75% 52%, 87% 20%, 100% 40%, 84% 70%,
-    72% 60%, 62% 83%, 50% 59%, 38% 83%, 28% 60%, 16% 70%);
-  animation: seasonal-bat 16s ease-in-out infinite;
 }
 
 html[data-theme="winter"] .hero-art {
@@ -735,13 +727,6 @@ html[data-theme="spring"] .hero-art-wrap::after { content: none; }
   12%, 82% { opacity: .76; }
   48% { transform: translate3d(-18px, 108px, 0) rotate(22deg); }
   100% { opacity: 0; transform: translate3d(-69px, 271px, 0) rotate(96deg); }
-}
-@keyframes seasonal-bat {
-  0%, 100% { opacity: 0; transform: translate3d(-28px, 18px, 0) rotate(-17deg) scale(.72); }
-  12% { opacity: .72; }
-  48% { opacity: .82; transform: translate3d(125px, -24px, 0) rotate(8deg) scale(.9); }
-  82% { opacity: .68; }
-  96% { opacity: 0; transform: translate3d(290px, 23px, 0) rotate(-8deg) scale(.62); }
 }
 @keyframes seasonal-snow {
   from { background-position: 0 0, 53px -71px, 117px -39px; }

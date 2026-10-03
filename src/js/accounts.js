@@ -1,3 +1,4 @@
+import { setText, setHTML } from './i18n.js';
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 const { invoke } = window.__TAURI__.core;
@@ -21,7 +22,7 @@ function attachAvatarFallbacks(root) {
     img.addEventListener('error', () => {
       const fallback = document.createElement('div');
       fallback.className = 'avatar-initials';
-      fallback.textContent = img.dataset.initials || '';
+      setText(fallback, img.dataset.initials || '');
       img.replaceWith(fallback);
     }, { once: true });
   });
@@ -130,7 +131,7 @@ function resetMsUI() {
   msPollGeneration += 1;
   msStepInit.classList.remove('hidden');
   msStepCode.classList.add('hidden');
-  msUserCode.textContent = '——————';
+  setText(msUserCode, '——————');
   btnMsLogin.disabled = false;
 }
 
@@ -153,7 +154,7 @@ btnMsLogin.addEventListener('click', async () => {
   try {
     const data = await invoke('microsoft_start_auth');
     if (data.user_code) {
-      msUserCode.textContent = data.user_code;
+      setText(msUserCode, data.user_code);
       // Set the real URL and auto-open the browser
       const authUrl = data.verification_uri || 'https://microsoft.com/devicelogin';
       msAuthUrl.href = authUrl;
@@ -242,7 +243,7 @@ btnElyBrowserLogin.addEventListener('click', async () => {
     closeAccountsModal();
     toast(`Вошёл как ${account.username} (Ely.by)`, 'success');
   } catch (error) {
-    elyError.textContent = typeof error === 'string' ? error : 'Ошибка входа через браузер';
+    setText(elyError, typeof error === 'string' ? error : 'Ошибка входа через браузер');
     elyError.classList.remove('hidden');
   } finally {
     btnElyBrowserLogin.disabled = false;
@@ -254,7 +255,7 @@ btnElyLogin.addEventListener('click', async () => {
   const user = elyEmail.value.trim();
   const pass = elyPassword.value;
   if (!user || !pass) {
-    elyError.textContent = 'Введите логин и пароль';
+    setText(elyError, 'Введите логин и пароль');
     elyError.classList.remove('hidden');
     return;
   }
@@ -270,7 +271,7 @@ btnElyLogin.addEventListener('click', async () => {
     closeAccountsModal();
     toast(`Вошёл как ${res.username} (Ely.by)`, 'success');
   } catch (e) {
-    elyError.textContent = typeof e === 'string' ? e : 'Ошибка авторизации';
+    setText(elyError, typeof e === 'string' ? e : 'Ошибка авторизации');
     elyError.classList.remove('hidden');
   } finally {
     btnElyLogin.disabled = false;
@@ -281,7 +282,7 @@ btnElyLogin.addEventListener('click', async () => {
 btnOfflineLogin.addEventListener('click', async () => {
   const name = offlineUsername.value.trim();
   if (name.length < 3) {
-    offlineError.textContent = 'Ник должен быть не короче 3 символов';
+    setText(offlineError, 'Ник должен быть не короче 3 символов');
     offlineError.classList.remove('hidden');
     return;
   }
@@ -297,7 +298,7 @@ btnOfflineLogin.addEventListener('click', async () => {
     offlineUsername.value = '';
     toast(`Вошёл как ${name} (Offline)`, 'success');
   } catch (e) {
-    offlineError.textContent = typeof e === 'string' ? e : 'Ошибка создания аккаунта';
+    setText(offlineError, typeof e === 'string' ? e : 'Ошибка создания аккаунта');
     offlineError.classList.remove('hidden');
   }
 });
@@ -339,11 +340,11 @@ function closeAccountsModal() {
 // ── Render accounts ───────────────────────────────────────────
 async function renderAccountsList() {
   if (accounts.length === 0) {
-    accountsList.innerHTML = `
+    setHTML(accountsList, `
       <div class="no-accounts">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
         <div>Нет аккаунтов</div>
-      </div>`;
+      </div>`);
     return;
   }
 
@@ -371,7 +372,7 @@ async function renderAccountsList() {
       </div>`;
   }));
 
-  accountsList.innerHTML = itemsHtml.join('');
+  setHTML(accountsList, itemsHtml.join(''));
   attachAvatarFallbacks(accountsList);
 
   // Click to select
@@ -391,7 +392,7 @@ async function renderAccountsList() {
       const name = acc?.username || 'аккаунт';
       const confirmed = await showConfirm({
         title: 'Удаление аккаунта',
-        message: `Вы действительно хотите удалить аккаунт <b>${escHtml(name)}</b>?`,
+        message: `Вы действительно хотите удалить аккаунт <b data-i18n-ignore>${escHtml(name)}</b>?`,
         confirmText: 'Удалить',
         cancelText: 'Отмена',
         danger: true,
@@ -433,19 +434,19 @@ export async function refreshActiveAccountAvatar() {
 
 async function updateActiveBadge(acc) {
   if (!acc) {
-    activeName.textContent = "Нет аккаунта";
-    activeType.textContent = "—";
+    setText(activeName, "Нет аккаунта");
+    setText(activeType, "—");
     activeType.className = "account-type";
-    activeAvatar.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>`;
+    setHTML(activeAvatar, `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>`);
     return;
   }
 
   const safeType = ['microsoft', 'offline', 'elyby'].includes(acc.type) ? acc.type : 'offline';
   const typeLabel = { microsoft: "Microsoft", offline: "Offline", elyby: "Ely.by" }[safeType];
-  activeName.textContent = acc.username;
-  activeType.textContent = typeLabel;
+  setText(activeName, acc.username, false);
+  setText(activeType, typeLabel);
   activeType.className = `account-type type-${safeType}`;
-  activeAvatar.innerHTML = await fetchAvatarHtml(acc);
+  setHTML(activeAvatar, await fetchAvatarHtml(acc));
   attachAvatarFallbacks(activeAvatar);
 }
 

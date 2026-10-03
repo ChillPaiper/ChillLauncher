@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 let invokeImpl = async () => [];
+globalThis.setInterval = () => 0; // Browser refresh timers do not keep Node tests alive.
 const properties = new Map();
 const storage = new Map();
 const hero = { src: '' };
@@ -19,6 +20,7 @@ globalThis.window = {
   __TAURI__: { core: { invoke: (...args) => invokeImpl(...args) } },
 };
 globalThis.document = {
+  addEventListener: () => {},
   documentElement: {
     dataset: {},
     style: {
@@ -43,6 +45,7 @@ test('a downloaded theme survives restart and can be switched back to classic', 
     if (command === 'list_theme_cache') return ['autumn'];
     if (command === 'read_theme' && args.id === 'autumn') return autumn;
     if (command === 'read_theme_art' && args.id === 'autumn') return autumnArt;
+    if (command === 'refresh_theme') return false;
     throw new Error(`unexpected command: ${command}`);
   };
   await initThemes();

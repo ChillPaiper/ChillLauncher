@@ -8,7 +8,8 @@ source_dirs = ['src', 'src-tauri', 'installer', 'uninstaller', 'vpn-service', 'm
 explicit = ['.gitignore', 'README.md', 'package.json', 'package-lock.json',
     'design/prepare-release-173.py', 'design/build-release-173.ps1', 'design/verify-release-173.py',
     'design/deploy-download-site-new-173.ps1', 'design/apply-download-site-new-173.sh',
-    'design/github-release-173.py', 'design/source-audit-173.py', 'design/release-notes-173.md']
+    'design/github-release-173.py', 'design/source-audit-173.py', 'design/release-notes-173.md',
+    'design/extract-ui-messages-173.mjs', 'design/preview-language-173.mjs']
 listed = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', *source_dirs, *explicit], cwd=root)
 paths = sorted(set(p.decode('utf-8') for p in listed.split(b'\0') if p))
 patterns = [

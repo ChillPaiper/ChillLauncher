@@ -17,6 +17,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--publish', action='store_true')
 parser.add_argument('--verify', action='store_true')
 parser.add_argument('--source-commit', required=True)
+parser.add_argument('--replace-existing', action='store_true', help='User-requested rebuild under the same version; old assets are renamed, not deleted')
+parser.add_argument('--expected-previous-commit', help='Exact tag guard for replacing a published build')
 args = parser.parse_args()
 if not re.fullmatch('[a-f0-9]{40}', args.source_commit): raise SystemExit('Expected full source commit SHA')
 env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never'}
@@ -47,7 +49,12 @@ releases = request('/repos/' + REPO + '/releases?per_page=10')
 release = next((item for item in releases if item['tag_name'] == TAG), None)
 if args.publish:
     notes = (ROOT / 'design/release-notes-173.md').read_text(encoding='utf-8')
-    if release and not release['draft']: raise SystemExit('1.7.3 already published; existing assets are preserved')
+    if release and not release['draft']:
+        if not args.replace_existing or not re.fullmatch('[a-f0-9]{40}', args.expected_previous_commit or ''):
+            raise SystemExit('Published release replacement requires the explicit rebuild flag and previous commit guard')
+        current_tag = request('/repos/' + REPO + '/git/ref/tags/' + TAG)
+        if current_tag['object']['type'] != 'commit' or current_tag['object']['sha'] not in [args.expected_previous_commit, args.source_commit]:
+            raise SystemExit('Release tag changed unexpectedly; no published assets were changed')
     if release is None:
         release = request('/repos/' + REPO + '/releases', {'tag_name': TAG,
             'target_commitish': args.source_commit, 'name': 'ChillLauncher 1.7.3',
@@ -55,6 +62,15 @@ if args.publish:
     existing = {asset['name']: asset for asset in release['assets']}
     for path in assets:
         expected = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+        if path.name in existing and existing[path.name].get('digest') != expected and args.replace_existing:
+            previous = existing[path.name]
+            digest = previous.get('digest', '')
+            if not re.fullmatch('sha256:[a-f0-9]{64}', digest): raise SystemExit('Previous asset has no verified SHA256 digest')
+            backup_name = path.name + '.previous-' + digest[7:15]
+            if backup_name in existing: raise SystemExit('Asset backup name already exists; stopped without deleting either file')
+            request('/repos/' + REPO + '/releases/assets/' + str(previous['id']), {'name': backup_name, 'label': 'Previous 1.7.3 build'}, 'PATCH')
+            del existing[path.name]
+            print('Preserved previous asset:', backup_name)
         if path.name in existing:
             uploaded = existing[path.name]
         else:
@@ -62,7 +78,14 @@ if args.publish:
         if uploaded.get('digest') != expected or uploaded['size'] != path.stat().st_size:
             raise SystemExit('Asset differs; draft preserved without replacing files: ' + path.name)
         print('Verified upload:', path.name)
-    release = request('/repos/' + REPO + '/releases/' + str(release['id']), {'draft': False}, 'PATCH')
+    if args.replace_existing:
+        tag_path = '/repos/' + REPO + '/git/refs/tags/' + TAG
+        current_tag = request('/repos/' + REPO + '/git/ref/tags/' + TAG)
+        if current_tag['object']['sha'] != args.source_commit:
+            if current_tag['object']['sha'] != args.expected_previous_commit: raise SystemExit('Tag guard failed before update')
+            # The new main commit descends from the prior build; no forced branch push.
+            request(tag_path, {'sha': args.source_commit, 'force': False}, 'PATCH')
+    release = request('/repos/' + REPO + '/releases/' + str(release['id']), {'draft': False, 'body': notes, 'target_commitish': args.source_commit}, 'PATCH')
 if not release or release['draft']: raise SystemExit('Published release unavailable')
 tag = request('/repos/' + REPO + '/git/ref/tags/' + TAG)
 if tag['object']['sha'] != args.source_commit: raise SystemExit('Release tag does not match the source commit')

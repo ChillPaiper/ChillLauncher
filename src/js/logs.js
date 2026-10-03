@@ -1,3 +1,4 @@
+import { setText, setHTML } from './i18n.js';
 /**
  * logs.js — Game Console & Real-time Log Viewer
  */
@@ -60,14 +61,14 @@ export function onGameLaunchStarted(versionId, loader) {
   const statusPill = document.getElementById('logs-game-status');
   if (statusPill) {
     statusPill.className = 'logs-status running';
-    statusPill.textContent = 'В игре';
+    setText(statusPill, 'В игре');
   }
   appendLogLine(`[ChillLauncher] Запуск Minecraft ${versionId} (${loader || 'vanilla'})...`, 'log-system');
 }
 
 function escapeHtml(text) {
   const div = document.createElement('div');
-  div.textContent = text;
+  setText(div, text);
   return div.innerHTML;
 }
 
@@ -100,7 +101,7 @@ function appendLogLine(rawText, forceClass = null) {
     }
   }
 
-  lineEl.innerHTML = escapeHtml(bufferedText);
+  setHTML(lineEl, escapeHtml(bufferedText));
   terminal.appendChild(lineEl);
 
   // Keep max lines
@@ -155,7 +156,7 @@ export async function initLogs() {
     btnClearLogs.addEventListener('click', () => {
       logBuffer.splice(0, logBuffer.length);
       if (terminal) {
-        terminal.innerHTML = '<div class="log-line log-system">[ChillLauncher] Консоль очищена.</div>';
+        setHTML(terminal, '<div class="log-line log-system">[ChillLauncher] Консоль очищена.</div>');
       }
     });
   }
@@ -181,10 +182,10 @@ export async function initLogs() {
         if (statusPill) {
           if (success) {
             statusPill.className = 'logs-status finished';
-            statusPill.textContent = 'Завершена';
+            setText(statusPill, 'Завершена');
           } else {
             statusPill.className = 'logs-status crashed';
-            statusPill.textContent = `Ошибка (${code ?? -1})`;
+            setText(statusPill, `Ошибка (${code ?? -1})`);
           }
         }
 

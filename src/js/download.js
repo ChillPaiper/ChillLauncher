@@ -1,3 +1,4 @@
+import { setText } from './i18n.js';
 /**
  * download.js — Listen to Tauri download-progress and download-status events
  */
@@ -18,25 +19,25 @@ export function initDownload() {
     const pct = files_total > 0 ? Math.round((files_done / files_total) * 100) : 0;
 
     progressBar.style.width = `${pct}%`;
-    progressCount.textContent = `${files_done} / ${files_total}`;
-    progressFile.textContent = file;
+    setText(progressCount, `${files_done} / ${files_total}`);
+    setText(progressFile, file);
   });
 
   listen('download-status', ({ payload }) => {
     const status = payload.status || '';
-    progressStatus.textContent = status;
+    setText(progressStatus, status);
 
     if (status.includes('OptiFine')) {
       progressArea.classList.remove('hidden');
       progressBar.classList.add('is-indeterminate');
-      progressCount.textContent = '';
-      progressFile.textContent = '';
+      setText(progressCount, '');
+      setText(progressFile, '');
     }
 
     if (status === 'Download complete!') {
       progressBar.classList.remove('is-indeterminate');
       progressBar.style.width = '100%';
-      progressFile.textContent = '';
+      setText(progressFile, '');
     }
   });
 

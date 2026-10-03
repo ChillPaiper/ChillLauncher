@@ -1,0 +1,521 @@
+// Launcher-owned copy only. Placeholder values are kept as data, never HTML.
+export const english = Object.fromEntries(`
+. При первом запуске Paper может скачать серверные файлы Minecraft — установленная игра не затрагивается.|. On its first start, Paper may download Minecraft server files. Your installed game is unaffected.
+0 КБ|0 KB
+0 МБ|0 MB
+2 ГБ|2 GB
+4 ГБ|4 GB
+7 вариантов|7 themes
+8 ГБ|8 GB
+Email или логин|Email or username
+Java флаги|Java flags
+Minecraft {0} запущен!|Minecraft {0} launched!
+Minecraft завершился с кодом {0}. Подробности сохранены в консоли лаунчера.|Minecraft exited with code {0}. See the launcher console for details.
+Minecraft запущен. Нажмите, если хотите запустить ещё одну сессию.|Minecraft is running. Click to launch another session.
+Minecraft не хватило памяти. Уменьшите выделенную ОЗУ или закройте тяжёлые программы.|Minecraft ran out of memory. Reduce its memory allocation or close memory-intensive applications.
+Minecraft уже запущен|Minecraft is already running
+Spigot и CraftBukkit нужно собрать через официальный BuildTools, затем выбрать полученный JAR. Bukkit — API, его отдельного серверного JAR нет.|Build Spigot or CraftBukkit using the official BuildTools, then select the resulting JAR. Bukkit is an API and has no standalone server JAR.
+[ChillLauncher] ВНИМАНИЕ: Процесс Minecraft завершился с кодом ошибки {0}.|[ChillLauncher] WARNING: Minecraft exited with error code {0}.
+[ChillLauncher] Возможная причина: {0}|[ChillLauncher] Possible cause: {0}
+[ChillLauncher] Запуск Minecraft {0} ({1})...|[ChillLauncher] Launching Minecraft {0} ({1})...
+[ChillLauncher] Консоль запущена. Логи игры появятся здесь при старте...|[ChillLauncher] Console ready. Game logs will appear here when Minecraft starts...
+[ChillLauncher] Консоль очищена.|[ChillLauncher] Console cleared.
+[ChillLauncher] Процесс Minecraft успешно завершён (код {0}).|[ChillLauncher] Minecraft finished successfully (code {0}).
+{0} «{1}» удален|{0} “{1}” deleted
+{0} «{1}» успешно установлен!|{0} “{1}” installed successfully!
+{0} нельзя установить для {1}. Выберите Fabric, Forge или NeoForge в поле «Тип» слева.|{0} cannot be installed for {1}. Select Fabric, Forge or NeoForge under “TYPE” on the left.
+{0} • Версия: {1} • Загрузчик: {2}|{0} • Version: {1} • Loader: {2}
+{0}. Попроси хозяина открыть мир для сети и указать в комнате порт из чата Minecraft.|{0}. Ask the host to open the world to LAN and use the port shown in Minecraft chat for the room.
+АДРЕС ХОЗЯИНА В КОМНАТЕ|HOST ADDRESS IN THE ROOM
+АККАУНТ|ACCOUNT
+Автопрокрутка|Auto-scroll
+Автор|Author
+Автор разрешает загрузку только через CurseForge|The author only allows downloads through CurseForge
+Адрес подключения скопирован.|Connection address copied.
+Адрес хозяина в виртуальной сети комнаты. Если Minecraft уже открыт: Сетевая игра → Прямое подключение. Порт совпадает с портом мира у хозяина.|The host's address in the room's virtual network. If Minecraft is already open: Multiplayer → Direct Connection. The port matches the host's world port.
+Аккаунт не выбран|No account selected
+Аккаунт удалён (Выход выполнен)|Account removed. Signed out.
+Аккаунт:|Account:
+Аккаунты|Accounts
+Активна|Active
+Б|B
+Без названия|Untitled
+В ИГРЕ|IN GAME
+В ИГРЕ ({0})|IN GAME ({0})
+В игре|In game
+В старых версиях Minecraft порт выбирается автоматически. Если он отличается, выйди из комнаты и создай её снова с портом из чата игры.|Older Minecraft versions choose a port automatically. If it differs, leave the room and create it again using the port shown in game chat.
+ВЕРСИЯ|VERSION
+ВЫБРАНО ДЛЯ ЗАПУСКА|READY TO LAUNCH
+Введи код, который прислал друг.|Enter the code your friend sent you.
+Введи никнейм (от 3 до 16 символов). Аккаунт без авторизации — только для серверов без онлайн-режима.|Enter a nickname (3–16 characters). Offline accounts only work on servers with online mode disabled.
+Введи порт от 1 до 65535. Minecraft показывает порт открытого мира в чате.|Enter a port from 1 to 65535. Minecraft shows the LAN world's port in chat.
+Введите логин и пароль|Enter your username and password
+Версии не найдены|No versions found
+Версии недоступны|Versions unavailable
+Версия Minecraft|Minecraft version
+Версия {0} успешно удалена|Version {0} deleted successfully
+Версия игры и набор модов должны совпадать с версией друга.|Your game version and mods must match your friend's.
+Версия или тип игры изменились. Выберите мод или модпак ещё раз.|The game version or loader changed. Select the mod or modpack again.
+Версия: {0} • Текстуры|Version: {0} • Resource packs
+Версия: {0} • Шейдеры (OptiFine / Iris)|Version: {0} • Shaders (OptiFine / Iris)
+Весна|Spring
+Весь контент успешно отключен ({0} элементов)!|All content disabled successfully ({0} items)!
+Видеодрайвер не предоставляет нужную версию OpenGL. Обновите драйвер видеокарты и проверьте поддержку Minecraft вашим GPU.|Your graphics driver does not support the required OpenGL version. Update it and check whether your GPU supports Minecraft.
+Включить {0}|Enable {0}
+Включить все|Enable all
+Включить все элементы ({0})|Enable all items ({0})
+Включить или отключить все элементы в текущей вкладке|Enable or disable all items in this tab
+Внимание со скином|Skin notice
+Войдите через официальный аккаунт Microsoft / Mojang с лицензией Minecraft.|Sign in with your official Microsoft / Mojang account that owns Minecraft.
+Войти в аккаунт|Sign in
+Войти в комнату|Join a room
+Войти через браузер|Sign in with browser
+Восстанавливаем связь с сервером…|Reconnecting to the server…
+Вошёл как {0} (Ely.by)|Signed in as {0} (Ely.by)
+Вошёл как {0} (Microsoft)|Signed in as {0} (Microsoft)
+Вошёл как {0} (Offline)|Signed in as {0} (Offline)
+Время авторизации истекло. Попробуйте снова.|Sign-in timed out. Please try again.
+Все версии|All versions
+Встроена|Built in
+Вы действительно хотите отключить|Are you sure you want to disable
+Вы действительно хотите удалить {0}|Are you sure you want to delete {0}
+Вы действительно хотите удалить аккаунт|Are you sure you want to remove the account
+Вы уверены, что хотите запустить ещё одну копию игры?|Are you sure you want to launch another instance of the game?
+Вы уверены, что хотите удалить эту версию?|Are you sure you want to delete this version?
+Вы уверены?|Are you sure?
+Выбери версию сервера, чтобы увидеть плагины.|Select a server version to see plugins.
+Выбери версию сервера.|Select a server version.
+Выбери версию, собери свой стиль и отправляйся играть. Всё нужное уже под рукой.|Choose a version, make it your own and start playing. Everything you need is at hand.
+Выбери ядро и версию Minecraft. Плагины устанавливаются только в этот сервер.|Choose a server platform and Minecraft version. Plugins are installed only on this server.
+Выберите аккаунт для игры|Select an account to play
+Выберите версию|Select a version
+Выберите версию Minecraft|Select a Minecraft version
+Выбрана классическая модель Steve (4px)|Classic Steve model selected (4px)
+Выбрана несовместимая Java. Переустановите версию игры, чтобы лаунчер заново подготовил среду запуска.|The selected Java version is incompatible. Reinstall this game version so the launcher can prepare the correct runtime.
+Выбрана тонкая модель Alex (3px)|Slim Alex model selected (3px)
+Выбрать|Select
+Выбрать папку игры|Choose game folder
+Выбрать скин (.png)|Choose skin (.png)
+Выдели адрес и скопируй его вручную.|Select the address and copy it manually.
+Выдели код комнаты и скопируй его вручную.|Select the room code and copy it manually.
+Выйти|Sign out
+Выйти (Удалить)|Sign out (remove)
+Выйти из комнаты|Leave room
+ГБ|GB
+Для локального сервера укажи его порт.|For a local server, enter its port.
+Для этой версии нет плагина в формате JAR|No plugin JAR is available for this version
+Для этой версии сервера плагины не найдены.|No plugins found for this server version.
+Добавить|Add
+Дождись загрузки каталога совместимых сборок и выбери тип ещё раз|Wait for the compatible builds to load, then select the loader again
+Дополнительные аргументы JVM|Extra JVM arguments
+Доступные темы|Available themes
+Если Minecraft уже открыт: Сетевая игра → Прямое подключение. Адрес доступен участникам этой комнаты.|If Minecraft is already open: Multiplayer → Direct Connection. This address is available to members of this room.
+Если ваш скин не установился, самостоятельно выбирете его в наборах ресурсах, такое бывает если майнкрафт считает текстурпак неисправным или несовместимым|If your skin did not apply, select its resource pack in Minecraft. This can happen when the game considers the pack damaged or incompatible.
+ЗАГРУЗКА...|LOADING...
+ЗАПУСК...|LAUNCHING...
+Завершена|Finished
+Загрузка версий...|Loading versions...
+Загрузка...|Loading...
+Закрыть|Close
+Закрыть комнаты|Close rooms
+Запуск нескольких копий игры может сильно нагрузить систему и оперативную память (ОЗУ).|Running multiple instances can put a heavy load on your system and memory.
+Запуск сервера: {0}|Server launch: {0}
+Запусти Minecraft через лаунчер и войди в свой мир.|Launch Minecraft from the launcher and open your world.
+Запустить|Launch
+Запустить ещё одну|Launch another
+Запустить сервер|Start server
+Здесь хранятся миры, версии, моды и ресурсы Minecraft.|Minecraft worlds, versions, mods and resources are stored here.
+Зима|Winter
+Знакомый лесной стиль ChillLauncher.|The familiar ChillLauncher forest style.
+ИГРАЙТЕ ВМЕСТЕ|PLAY TOGETHER
+ИГРАТЬ|PLAY
+Играть с другом|Play with a friend
+Изоляция модов по версиям|Separate mods by version
+Импортировать JAR|Import JAR
+Источник контента|Content source
+Источники: ChillLauncher · Google Drive · Mojang · BMCLAPI|Sources: ChillLauncher · Google Drive · Mojang · BMCLAPI
+Ищем прямое соединение · сервер на подхвате|Looking for a direct connection · server relay ready
+КБ|KB
+КОД КОМНАТЫ|ROOM CODE
+КОМНАТЫ|ROOMS
+Как открыть одиночный мир|How to open a singleplayer world to LAN
+Карта|Map
+Карты|Maps
+Карты и сохранения миров|Maps and saved worlds
+Карты не найдены. Попробуйте изменить поисковый запрос.|No maps found. Try a different search.
+Каталог|Catalog
+Каталог Modrinth|Modrinth catalog
+Каталог {0}|{0} catalog
+Каталог относится к другой версии|The catalog belongs to a different version
+Категория|Category
+Классика|Classic
+Классика уже в лаунчере. Сезонные темы скачиваются по выбору; их можно удалить с компьютера в любой момент.|Classic is built in. Download seasonal themes when you want them and remove them from your computer at any time.
+Классическая|Classic
+Код из 6 символов|6-character code
+Код комнаты скопирован.|Room code copied.
+Код приглашения|Invite code
+Код скопирован!|Code copied!
+Комната готова. Поделись кодом с друзьями.|Room ready. Share the code with your friends.
+Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети с тем же портом.|The room works while the host's launcher is running and the world is open to LAN on the same port.
+Комната создана|Room created
+Комната создана. Поделись кодом с друзьями.|Room created. Share the code with your friends.
+Комнаты|Rooms
+Комнаты, игроков: {0}|Rooms, players: {0}
+Комнаты: подключение|Rooms: connecting
+Комнаты: требуется внимание|Rooms: attention needed
+Консоль|Console
+Консоль Minecraft|Minecraft console
+Контент: всего {0} (Моды: {1}, Шейдеры: {2}, Текстуры: {3}, Карты: {4}, Модпаки: {5})|Content: {0} total (Mods: {1}, Shaders: {2}, Resource packs: {3}, Maps: {4}, Modpacks: {5})
+Копировать|Copy
+Копировать адрес|Copy address
+Лето|Summer
+Логи скопированы в буфер обмена|Logs copied to clipboard
+МБ|MB
+МОДЫ & РЕСУРСЫ|MODS & RESOURCES
+Максимальный объём памяти для запущенной игры.|Maximum memory allocated to the running game.
+Мир начинается|Your world starts
+Мир не загрузился из-за несовместимого мода или датапака. Проверьте набор модов и папку datapacks этого мира.|The world could not load because of an incompatible mod or datapack. Check your mods and the world's datapacks folder.
+Мод|Mod
+Модпак|Modpack
+Модпаки|Modpacks
+Модпаки не найдены. Попробуйте изменить поисковый запрос.|No modpacks found. Try a different search.
+Моды|Mods
+Моды не найдены. Попробуйте изменить поисковый запрос или фильтры.|No mods found. Try a different search or filters.
+Моды, шейдеры, карты, модпаки и плагины|Mods, shaders, maps, modpacks and plugins
+Морозная синева и мягкий снег.|Frosty blues and soft snowfall.
+На CurseForge ↗|Open CurseForge ↗
+На сервере|Available to download
+Нажми Esc → «Открыть для сети». В новых версиях этот пункт может называться «Настройки сетевой игры».|Press Esc → “Open to LAN”. In newer versions this may be called “LAN Game Settings”.
+Настроить скин|Customize skin
+Настроить скин персонажа|Customize character skin
+Настройки|Settings
+Настройки аккаунта|Account settings
+Настройки сохранены|Settings saved
+Настройте скин для офлайн-игры и серверов|Customize your skin for offline play and servers
+Начать вход|Start sign-in
+Не найдена Java-библиотека или зависимость мода. Переустановите версию игры и проверьте зависимости модов.|A Java library or mod dependency is missing. Reinstall the game version and check your mod dependencies.
+Не найдено изображение темы|Theme image not found
+Не получается? Войти по логину и паролю|Having trouble? Sign in with username and password
+Не удалось войти в комнату: {0}|Could not join the room: {0}
+Не удалось выйти из комнаты: {0}|Could not leave the room: {0}
+Не удалось выполнить действие. Попробуй ещё раз.|Could not complete the action. Please try again.
+Не удалось загрузить аккаунты: {0}|Could not load accounts: {0}
+Не удалось загрузить версии {0}: {1}|Could not load {0} versions: {1}
+Не удалось загрузить версии: {0}|Could not load versions: {0}
+Не удалось изменить тему: {0}|Could not change the theme: {0}
+Не удалось открыть папку сервера: {0}|Could not open the server folder: {0}
+Не удалось получить адрес подключения к комнате.|Could not get the room's connection address.
+Не удалось скопировать: {0}|Could not copy: {0}
+Не удалось создать комнату: {0}|Could not create the room: {0}
+Не установлен|Not installed
+Не установлено|Not installed
+Неверное изображение темы|Invalid theme image
+Неверный файл темы|Invalid theme file
+Неизвестен|Unknown
+Нет аккаунта|No account
+Нет аккаунтов|No accounts
+Нет сети и установленных версий|No connection or installed versions
+Нет установленных версий на диске|No versions installed on disk
+Ник должен быть не короче 3 символов|Your nickname must be at least 3 characters long
+Никнейм|Nickname
+Ничего не найдено|Nothing found
+Новый год|New Year
+Обнаружен конфликт или несовместимая версия мода. Проверьте последние установленные моды и их зависимости.|A mod conflict or incompatible version was detected. Check recently installed mods and their dependencies.
+Обновление...|Updating...
+Ожидаем код…|Waiting for code…
+Ожидаем подтверждения в браузере…|Waiting for browser confirmation…
+Ожидание|Waiting
+Ожидание подтверждения...|Waiting for confirmation...
+Оперативная память|Memory
+Описание отсутствует.|No description available.
+Опционально|Optional
+Оригинальный скин (Steve)|Default skin (Steve)
+Осень|Autumn
+Отключить {0}|Disable {0}
+Отключить весь контент|Disable all content
+Отключить вообще все моды, шейдеры и текстуры сразу|Disable all mods, shaders and resource packs at once
+Отключить все|Disable all
+Отключить все элементы ({0})|Disable all items ({0})
+Отключить всё|Disable everything
+Отключить всё везде|Disable all content everywhere
+Открой мир для сети в Minecraft или запусти свой локальный сервер. Укажи его порт, затем поделись кодом комнаты.|Open your Minecraft world to LAN or start a local server. Enter its port, then share the room code.
+Откройте Ely.by в браузере и подтвердите вход. Пароль останется на сайте Ely.by.|Open Ely.by in your browser and confirm sign-in. Your password stays on the Ely.by website.
+Откройте ссылку Microsoft вручную.|Open the Microsoft link manually.
+Открыть Radmin VPN ↗|Open Radmin VPN ↗
+Открыть каталог модов, шейдеров и текстур|Open the mod, shader and resource pack catalog
+Открыть консоль игры|Open game console
+Открыть настройки аккаунта|Open account settings
+Открыть папку {0} в Проводнике|Open the {0} folder in File Explorer
+Открыть папку в Проводнике|Open folder in File Explorer
+Отмена|Cancel
+Отображать снапшоты|Show snapshots
+Отправь код друзьям. В Minecraft открой мир для сети и проверь, что его порт совпадает с портом комнаты {0}.|Send the code to your friends. Open your Minecraft world to LAN and make sure its port matches the room port: {0}.
+Официальный скин Ely.by|Official Ely.by skin
+Официальный скин Microsoft / Mojang|Official Microsoft / Mojang skin
+Оффлайн режим: загружены установленные версии|Offline mode: installed versions loaded
+Очистить|Clear
+Очистить консоль|Clear console
+Ошибка ({0})|Error ({0})
+Ошибка авторизации|Sign-in error
+Ошибка входа через браузер|Browser sign-in error
+Ошибка выбора папки|Could not choose folder
+Ошибка загрузки скина:|Skin upload error:
+Ошибка загрузки списка: {0}|Could not load the list: {0}
+Ошибка загрузки: {0}|Download error: {0}
+Ошибка изменения статуса: {0}|Could not change status: {0}
+Ошибка открытия папки: {0}|Could not open folder: {0}
+Ошибка переключения: {0}|Could not toggle: {0}
+Ошибка поиска: {0}|Search error: {0}
+Ошибка при отключении: {0}|Could not disable: {0}
+Ошибка при удалении версии: {0}|Could not delete version: {0}
+Ошибка при удалении: {0}|Could not delete: {0}
+Ошибка сброса скина:|Skin reset error:
+Ошибка создания аккаунта|Could not create account
+Ошибка установки: {0}|Installation error: {0}
+Ошибка экспорта:|Export error:
+Ошибка загрузки скина: {0}|Skin upload error: {0}
+Ошибка сброса скина: {0}|Skin reset error: {0}
+Ошибка экспорта: {0}|Export error: {0}
+Ошибка: {0}|Error: {0}
+Ошибка:|Error:
+Ошибка: {0}|Error: {0}
+ПОДГОТОВКА JAVA...|PREPARING JAVA...
+ПРИСОЕДИНИТЬСЯ|JOIN
+Память сервера|Server memory
+Папка Modpacks|Modpacks folder
+Папка Mods|Mods folder
+Папка Plugins|Plugins folder
+Папка Resourcepacks|Resourcepacks folder
+Папка Saves|Saves folder
+Папка Shaders|Shaders folder
+Папка plugins пуста. Выбери плагин в каталоге или добавь JAR вручную.|The plugins folder is empty. Choose a plugin from the catalog or add a JAR manually.
+Папка игры|Game folder
+Папка игры не настроена|Game folder is not configured
+Папка игры обновлена|Game folder updated
+Папка миров (saves) пуста. Установите карты из каталога Modrinth или добавьте папки в saves!|The saves folder is empty. Install maps from the Modrinth catalog or add world folders to saves.
+Папка модов пуста. Перейдите во вкладку «Каталог Modrinth» для установки или скопируйте файлы .jar вручную!|The mods folder is empty. Install mods from the Modrinth catalog or add .jar files manually.
+Папка модпаков пуста. Установите готовую сборку из каталога Modrinth или поместите файл .mrpack в папку modpacks!|The modpacks folder is empty. Install a pack from the Modrinth catalog or put an .mrpack file in the modpacks folder.
+Папка пуста. Перейдите во вкладку «Каталог Modrinth» для установки или скопируйте файлы вручную!|The folder is empty. Install content from the Modrinth catalog or add files manually.
+Папка сервера|Server folder
+Папка текстур-паков пуста. Выберите текстуры в каталоге Modrinth или скопируйте файлы в resourcepacks!|The resourcepacks folder is empty. Choose packs from the Modrinth catalog or add files to resourcepacks.
+Папка шейдеров пуста. Выберите шейдеры в каталоге Modrinth или скопируйте файлы в shaderpacks!|The shaderpacks folder is empty. Choose shaders from the Modrinth catalog or add files to shaderpacks.
+Папка, в которой хранятся файлы Minecraft|Folder containing Minecraft files
+Пароль|Password
+Перейди по ссылке и введи код:|Open the link and enter the code:
+Плагин|Plugin
+Плагины|Plugins
+Плагины • {0} {1}|Plugins • {0} {1}
+Подготавливаем виртуальную сеть…|Preparing the virtual network…
+Подготовка Java|Preparing Java
+Подготовка Java: {0}|Preparing Java: {0}
+Подготовка OptiFine|Preparing OptiFine
+Подготовка загрузки|Preparing download
+Подготовка...|Preparing...
+Подключаем комнату…|Connecting room…
+Подключаемся к комнате…|Joining room…
+Подождите...|Please wait...
+Подтвердить|Confirm
+Подтверждение|Confirmation
+Подходящий файл для версии {0} не найден на Modrinth|No compatible file for version {0} found on Modrinth
+Позвать друзей|Invite friends
+Поиск версии (1.20, 1.16, 24w...)|Search versions (1.20, 1.16, 24w...)
+Поиск версии...|Search versions...
+Поиск карт и миров на Modrinth (Parkour, Adventure, Survival, Escape, FNAF)...|Search maps and worlds on Modrinth (Parkour, Adventure, Survival, Escape, FNAF)...
+Поиск модов на Modrinth (Sodium, Iris, JEI, JourneyMap)...|Search mods on Modrinth (Sodium, Iris, JEI, JourneyMap)...
+Поиск модпаков на Modrinth (Fabulously Optimized, Cobblemon, Better MC)...|Search modpacks on Modrinth (Fabulously Optimized, Cobblemon, Better MC)...
+Поиск на Modrinth...|Searching Modrinth...
+Поиск на {0}...|Searching {0}...
+Поиск плагинов на Modrinth (EssentialsX, LuckPerms, WorldEdit)...|Search plugins on Modrinth (EssentialsX, LuckPerms, WorldEdit)...
+Поиск подходящего файла|Finding a compatible file
+Поиск обязательных зависимостей CurseForge|Finding required CurseForge dependencies
+Чтение состава модпака CurseForge|Reading the CurseForge modpack manifest
+Проверка и распаковка карты|Checking and extracting the map
+Проверка состава модпака|Checking modpack contents
+Скачивание карты|Downloading map
+Скачивание модпака|Downloading modpack
+Скачивание файлов модпака|Downloading modpack files
+Скачивание файла|Downloading file
+Скачивание мода и зависимостей|Downloading mod and dependencies
+Установка файла|Installing file
+Установка файлов модпака|Installing modpack files
+Установка мода и зависимостей|Installing mod and dependencies
+Карта установлена|Map installed
+Модпак установлен|Modpack installed
+Контент установлен|Content installed
+Мод и зависимости установлены|Mod and dependencies installed
+В модпаке нет manifest.json CurseForge|The modpack has no CurseForge manifest.json
+Слишком большой manifest.json|manifest.json is too large
+В архиве нет поддерживаемого манифеста модпака|The archive has no supported modpack manifest
+Поиск текстур-паков на Modrinth (Bare Bones, Faithful, Fresh Animations)...|Search resource packs on Modrinth (Bare Bones, Faithful, Fresh Animations)...
+Поиск файла...|Finding file...
+Поиск шейдеров на Modrinth (Complementary, BSL, Bliss, AstraLex)...|Search shaders on Modrinth (Complementary, BSL, Bliss, AstraLex)...
+Поиск модов на {0} (Sodium, Iris, JEI, JourneyMap)...|Search mods on {0} (Sodium, Iris, JEI, JourneyMap)...
+Поиск шейдеров на {0} (Complementary, BSL, Bliss, AstraLex)...|Search shaders on {0} (Complementary, BSL, Bliss, AstraLex)...
+Поиск текстур-паков на {0} (Bare Bones, Faithful, Fresh Animations)...|Search resource packs on {0} (Bare Bones, Faithful, Fresh Animations)...
+Поиск карт и миров на {0} (Parkour, Adventure, Survival, Escape, FNAF)...|Search maps and worlds on {0} (Parkour, Adventure, Survival, Escape, FNAF)...
+Поиск модпаков на {0} (Fabulously Optimized, Cobblemon, Better MC)...|Search modpacks on {0} (Fabulously Optimized, Cobblemon, Better MC)...
+Поиск плагинов на {0} (EssentialsX, LuckPerms, WorldEdit)...|Search plugins on {0} (EssentialsX, LuckPerms, WorldEdit)...
+Пока попробуйте Radmin VPN: хозяин и друзья входят в одну сеть Radmin, затем подключаются в Minecraft по адресу хозяина и порту открытого мира. Мы работаем над более удобным подключением.|Try Radmin VPN for now: the host and friends join the same Radmin network, then connect in Minecraft using the host's address and LAN world port. We are working on an easier connection.
+Показывать предварительные и экспериментальные версии в списке выбора|Include preview and experimental versions in the version list
+Получаем код комнаты. Игровое соединение настроится автоматически.|Getting the room code. The game connection will be configured automatically.
+Попроси у друга код комнаты. После подключения выбери ту же версию Minecraft и нажми «Играть».|Ask your friend for a room code. After joining, select the same Minecraft version and click “PLAY”.
+Порт Minecraft у хозяина: {0}|Host's Minecraft port: {0}
+Порт мира или сервера|World or server port
+После входа в мир: Пауза → Открыть для сети. Порт мира должен совпадать с портом комнаты.|After entering the world: Pause → Open to LAN. The world port must match the room port.
+При запуске Minecraft сразу откроется подключение к этому серверу.|Minecraft will connect to this server when launched.
+Прямое соединение|Direct connection
+Прямое соединение не получилось|Direct connection unavailable
+Прямое соединение: {0} · остальные через сервер|Direct connections: {0} · others use the relay
+Развернуть|Maximize
+Распаковка...|Extracting...
+Релизы|Releases
+Релизы ({0})|Releases ({0})
+── {0} ──|── {0} ──
+СКАЧАТЬ И ИГРАТЬ|DOWNLOAD & PLAY
+СКАЧИВАНИЕ OPTIFINE...|DOWNLOADING OPTIFINE...
+СКИН|SKIN
+СОЗДАТЬ|CREATE
+Сбой произошёл в нативной библиотеке или видеодрайвере. Обновите драйвер и временно отключите графические моды.|A native library or graphics driver crashed. Update your driver and temporarily disable graphics mods.
+Сбросить|Reset
+Сбросить на стандартный скин|Reset to default skin
+Свежая зелень и цветение.|Fresh greenery and blossoms.
+Свернуть|Minimize
+Свой|Custom
+Свой сервер|Your server
+Свой сервер Minecraft|Your Minecraft server
+Связь прервалась. Восстанавливаем ту же комнату: код, виртуальный адрес и порт Minecraft сохраняются.|Connection interrupted. Reconnecting to the same room: its code, virtual address and Minecraft port stay the same.
+Сервер вернул неверную тему|The server returned an invalid theme
+Сервер для прямого входа|Quick-connect server
+Сервер завершился с кодом {0}. Проверь логи в папке сервера.|The server exited with code {0}. Check the logs in the server folder.
+Сервер запущен в отдельном терминале|Server started in a separate terminal
+Сервер откроется в отдельном терминале. Там можно вводить команды; для остановки напиши|The server opens in a separate terminal. Enter commands there; to stop it, type
+Сервер работает|Server running
+Сервер работает в терминале|Server running in terminal
+Сервер установлен|Server installed
+Серверный JAR импортирован|Server JAR imported
+Сервис комнат вернул неполный ответ.|The room service returned an incomplete response.
+Сессия Minecraft завершена|Minecraft session finished
+Сессия Minecraft уже активна в данный момент.|A Minecraft session is already active.
+Скачана|Downloaded
+Скачанная тема повреждена|The downloaded theme is damaged
+Скачанные версии|Installed versions
+Скачанные версии ({0})|Installed versions ({0})
+Скачать и включить|Download & apply
+Скачивание {0}%|Downloading {0}%
+Скачивание из официального каталога. Используется стабильная сборка выбранной версии.|Downloaded from the official catalog. Uses a stable build of the selected version.
+Скачивание...|Downloading...
+Скачиваний|Downloads
+Скин персонажа|Character skin
+Скин сброшен на стандартный|Skin reset to default
+Скин успешно установлен!|Skin applied successfully!
+Скин экспортирован в: {0}|Skin exported to: {0}
+Скопировать|Copy
+Скопировать весь лог|Copy entire log
+Скопировать код комнаты|Copy room code
+Сменить аккаунт|Switch account
+Снапшоты|Snapshots
+Снапшоты ({0})|Snapshots ({0})
+Сначала выберите или создайте аккаунт|Select or create an account first
+Сначала прочитай и прими Minecraft EULA|Read and accept the Minecraft EULA first
+Сначала установи сервер выбранной версии|Install the selected server version first
+Соединение готово. Выбери ту же версию Minecraft, что у друга, и запускай игру.|Connection ready. Select the same Minecraft version as your friend and launch the game.
+Соединение готово. Запускай игру.|Connection ready. Launch the game.
+Соединение с комнатой завершено. Можно войти снова.|Room connection ended. You can join again.
+Соединение с комнатой завершено. Можно создать комнату или войти снова.|Room connection ended. You can create a room or join again.
+Соединение с сервером комнат не ответило за 30 секунд. Попробуй ещё раз.|The room server did not respond within 30 seconds. Please try again.
+Соединение через сервер|Server relay connection
+Создай виртуальную сеть и отправь друзьям код из 6 символов. До 14 участников могут играть вместе. Если прямое соединение недоступно, лаунчер подключится через сервер.|Create a virtual network and send your friends its 6-character code. Up to 14 players can join. If a direct connection is unavailable, the launcher uses a server relay.
+Создать комнату|Create room
+Солнце, луг и яркое небо.|Sunshine, meadows and a bright sky.
+Сохранить настройки|Save settings
+Сохранить скин на диск|Save skin to disk
+Страница проекта|Project page
+ТИП|TYPE
+ТИП МОДЕЛИ|MODEL TYPE
+Текстур-пак|Resource pack
+Текстур-паки|Resource packs
+Текстур-паки не найдены. Попробуйте изменить поисковый запрос.|No resource packs found. Try a different search.
+Текстуры|Resource packs
+Тема «{0}» скачана и включена|Theme “{0}” downloaded and applied
+Тема лаунчера|Launcher theme
+Тема удалена с компьютера|Theme removed from your computer
+Тонкая|Slim
+Ты в комнате друга|You are in your friend's room
+Ты в комнате. Теперь можно запускать игру.|You joined the room. You can launch the game now.
+Ты вышел из комнаты.|You left the room.
+Ты хозяин комнаты|You are the room host
+Тёмная ночь, тыквы и фиолетовые огни.|A dark night, pumpkins and purple lights.
+Тёплая листва, медь и янтарный свет.|Warm leaves, copper and amber light.
+УСТАНОВКА OPTIFINE...|INSTALLING OPTIFINE...
+Убедись, что порт в сообщении Minecraft совпал, и отправь друзьям код комнаты ниже.|Check that the port shown in Minecraft matches, then send your friends the room code below.
+Удаление аккаунта|Remove account
+Удаление версии|Delete version
+Удаление...|Deleting...
+Удаление: {0}|Delete: {0}
+Удалить|Delete
+Удалить {0}|Delete {0}
+Удалить версию|Delete version
+Удалить версию {0}|Delete version {0}
+Укажи свой желаемый порт и подтверди открытие мира.|Enter your preferred port and confirm opening the world.
+Укажите папку с игрой|Choose a game folder
+Установить|Install
+Установить сервер|Install server
+Установка|Installation
+Установка завершена|Installation complete
+Установка сервера: {0}|Server installation: {0}
+Установка...|Installing...
+Установлен|Installed
+Установленные (|Installed (
+Установленные версии на диске|Versions installed on disk
+Установлено|Installed
+Установлено: 0|Installed: 0
+Установлено: {0}|Installed: {0}
+Участников: {0}|Players: {0}
+Файлы {0}/{1}|Files {0}/{1}
+Файлы и версии|Files and versions
+Файлы модпака...|Modpack files...
+{0} Б|{0} B
+{0} КБ|{0} KB
+{0} МБ|{0} MB
+{0} ГБ|{0} GB
+Файлы сборщика отсутствуют на Modrinth|Loader files are not available on Modrinth
+Флаги сборщика мусора и параметры производительности Java-процесса.|Garbage collector flags and Java process performance options.
+Хвойный лес, гирлянды и праздничное золото.|Evergreens, fairy lights and festive gold.
+Хранить моды для каждой версии Minecraft в отдельной папке (.minecraft/version_mods/версия), предотвращая сбои лоадеров|Store mods for each Minecraft version in a separate folder (.minecraft/version_mods/version) to prevent loader conflicts
+Хэллоуин|Halloween
+Шейдер|Shader
+Шейдеры|Shaders
+Шейдеры не найдены. Попробуйте изменить поисковый запрос.|No shaders found. Try a different search.
+Экспорт|Export
+Эта установка уже выполняется|This installation is already in progress
+Я принимаю|I accept the
+Ядро|Server platform
+автор:|by:
+аккаунт|account
+включен|enabled
+включены|enabled
+все установленные моды, шейдеры, текстуры, карты и модпаки|all installed mods, shaders, resource packs, maps and modpacks
+для своего сервера|for your server
+здесь.|here.
+и освободить|and free up
+игры|game
+места на диске?|of disk space?
+например, mc.hypixel.net или 127.0.0.1:25565|e.g. mc.hypixel.net or 127.0.0.1:25565
+отключен|disabled
+отключены|disabled
+сразу?|at once?
+✓ Установлен|✓ Installed
+✓ Установлен собственный скин ({0})|✓ Custom skin applied ({0})
+Язык интерфейса|Interface language
+Язык меняется сразу и сохраняется для следующего запуска.|The language changes immediately and is remembered for your next launch.
+Удалить версию {0} и освободить {1} места на диске?|Delete version {0} and free up {1} of disk space?
+Downloading version manifest...|Downloading version manifest...
+Downloading libraries...|Downloading libraries...
+Downloading assets...|Downloading assets...
+Downloading client...|Downloading client...
+Download complete!|Download complete!
+`.trim().split('\n').map(line => {
+  const split = line.indexOf('|');
+  if (split < 1) throw new Error('Invalid locale entry');
+  return [line.slice(0, split), line.slice(split + 1)];
+}));

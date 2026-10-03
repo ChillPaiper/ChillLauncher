@@ -1,3 +1,4 @@
+import { setText } from './i18n.js';
 import { toast } from './toast.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -120,7 +121,7 @@ export function applyTheme(data = CLASSIC_THEME, artDataUrl = null) {
 function makeElement(tag, className, text) {
   const element = document.createElement(tag);
   element.className = className;
-  if (text != null) element.textContent = text;
+  if (text != null) setText(element, text);
   return element;
 }
 

@@ -120,8 +120,8 @@ export function initSeasonalWeather() {
 
   function drawBats() {
     const box = imageBox || { x: width * .52, y: height * .15, width: width * .45, height: height * .7 };
-    // Keep the two smaller bats; the large foreground bat has been removed.
-    for (let i = 1; i < 3; i++) {
+    // All three animated bats orbit the island; there is no static CSS bat.
+    for (let i = 0; i < 3; i++) {
       const angle = time * (.17 + i * .016) + i * 2.1;
       const x = box.x + box.width * (.49 + Math.cos(angle) * (.35 - i * .04));
       const y = box.y + box.height * (.22 + Math.sin(angle) * .09 + Math.sin(angle * 2) * .035);

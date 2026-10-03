@@ -1,3 +1,4 @@
+import { setText, setHTML, setAttr } from './i18n.js';
 import { setVersionSearchQuery } from './versions.js';
 
 export function setupCustomSelect(selectEl) {
@@ -25,7 +26,7 @@ export function setupCustomSelect(selectEl) {
 
   const arrow = document.createElement('div');
   arrow.className = 'select-arrow';
-  arrow.textContent = '▾';
+  setText(arrow, '▾');
 
   trigger.appendChild(valueSpan);
   trigger.appendChild(arrow);
@@ -45,16 +46,16 @@ export function setupCustomSelect(selectEl) {
     menu.classList.add('has-search');
     const searchWrap = document.createElement('div');
     searchWrap.className = 'custom-select-search-wrap';
-    searchWrap.innerHTML = `
+    setHTML(searchWrap, `
       <span class="custom-select-search-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg></span>
       <input type="text" class="custom-select-search-input" placeholder="Поиск версии (1.20, 1.16, 24w...)" spellcheck="false" autocomplete="off" />
       <button type="button" class="custom-select-search-clear" title="Очистить" style="display: none;">✕</button>
-    `;
+    `);
     menu.appendChild(searchWrap);
 
     searchInput = searchWrap.querySelector('.custom-select-search-input');
     clearBtn = searchWrap.querySelector('.custom-select-search-clear');
-    if (isServerVersionSearch) searchInput.placeholder = 'Поиск версии...';
+    if (isServerVersionSearch) setAttr(searchInput, 'placeholder', 'Поиск версии...');
 
     searchWrap.addEventListener('click', (e) => e.stopPropagation());
 
@@ -115,16 +116,16 @@ export function setupCustomSelect(selectEl) {
     const hasCheck = rawText.includes('✓');
     const cleanText = rawText.replace(/✓\s*/g, '').trim();
 
-    valueSpan.innerHTML = '';
+    setHTML(valueSpan, '');
     if (hasCheck) {
       const checkBadge = document.createElement('span');
       checkBadge.className = 'select-item-check';
-      checkBadge.textContent = '✓';
+      setText(checkBadge, '✓');
       valueSpan.appendChild(checkBadge);
     }
     const txtNode = document.createElement('span');
     txtNode.className = 'select-item-label';
-    txtNode.textContent = cleanText;
+    setText(txtNode, cleanText);
     valueSpan.appendChild(txtNode);
   };
 
@@ -141,13 +142,13 @@ export function setupCustomSelect(selectEl) {
     if (hasCheck) {
       const checkBadge = document.createElement('span');
       checkBadge.className = 'select-item-check';
-      checkBadge.textContent = '✓';
+      setText(checkBadge, '✓');
       item.appendChild(checkBadge);
     }
 
     const labelSpan = document.createElement('span');
     labelSpan.className = 'select-item-label';
-    labelSpan.textContent = cleanText;
+    setText(labelSpan, cleanText);
     item.appendChild(labelSpan);
 
     item.addEventListener('click', (e) => {
@@ -163,7 +164,7 @@ export function setupCustomSelect(selectEl) {
   };
 
   const renderMenu = () => {
-    itemsScroll.innerHTML = '';
+    setHTML(itemsScroll, '');
     const currentValue = selectEl.value;
 
     Array.from(selectEl.children).forEach(child => {
@@ -171,7 +172,7 @@ export function setupCustomSelect(selectEl) {
       if (tag === 'optgroup') {
         const grpTitle = document.createElement('div');
         grpTitle.className = 'custom-select-group';
-        grpTitle.textContent = child.label;
+        setText(grpTitle, child.label);
         itemsScroll.appendChild(grpTitle);
 
         Array.from(child.children).forEach(opt => appendOptionItem(opt, currentValue));
@@ -180,7 +181,7 @@ export function setupCustomSelect(selectEl) {
           const grpTitle = document.createElement('div');
           grpTitle.className = 'custom-select-group';
           const cleanGroup = child.textContent.replace(/^[─\s-]+|[─\s-]+$/g, '').trim();
-          grpTitle.textContent = cleanGroup;
+          setText(grpTitle, cleanGroup);
           itemsScroll.appendChild(grpTitle);
         } else {
           appendOptionItem(child, currentValue);
@@ -292,7 +293,11 @@ export function setupCustomSelect(selectEl) {
       renderMenu();
     }
   });
-  observer.observe(selectEl, { childList: true, subtree: true, attributes: true });
+  observer.observe(selectEl, { childList: true, subtree: true, attributes: true, characterData: true });
+  window.addEventListener('language-changed', () => {
+    updateTriggerText();
+    if (!menu.classList.contains('hidden')) renderMenu();
+  });
 
   selectEl.addEventListener('change', () => {
     updateTriggerText();

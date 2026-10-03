@@ -1,3 +1,4 @@
+import { setText, setAttr } from './i18n.js';
 import { toast } from './toast.js';
 import { getSelectedVersion } from './versions.js';
 
@@ -41,11 +42,11 @@ let lastStatusError = null;
 function updateTransport(status) {
   if (!transportLabel) return;
   const directCount = Number(status?.directPeers || 0);
-  transportLabel.textContent = status?.state === 'reconnecting' ? 'Восстанавливаем связь с сервером…'
+  setText(transportLabel, status?.state === 'reconnecting' ? 'Восстанавливаем связь с сервером…'
     : status?.state !== 'connected' ? 'Подготавливаем виртуальную сеть…'
     : status.transport === 'direct' ? 'Прямое соединение'
     : status.transport === 'mixed' ? `Прямое соединение: ${directCount} · остальные через сервер`
-    : 'Соединение через сервер';
+    : 'Соединение через сервер');
   transportLabel.classList.toggle('is-direct', status?.transport === 'direct');
   fallbackPanel?.classList.add('hidden');
 }
@@ -58,21 +59,21 @@ function updateSidebarIndicator() {
   sidebarState.classList.toggle('is-active', active);
   sidebarState.classList.toggle('is-error', hasError && !currentRoom);
   sidebarState.classList.toggle('hidden', participants === null && !hasError);
-  sidebarState.textContent = participants ?? (hasError ? '!' : '');
-  openButton.setAttribute('aria-label', hasError
+  setText(sidebarState, participants ?? (hasError ? '!' : ''));
+  setAttr(openButton, 'aria-label', hasError
     ? 'Комнаты: требуется внимание'
     : currentRoom ? `Комнаты, игроков: ${participants}` : connecting ? 'Комнаты: подключение' : 'Комнаты');
 }
 
 function showError(message, notifyWhenHidden = false) {
-  errorLabel.textContent = String(message || 'Не удалось выполнить действие. Попробуй ещё раз.');
+  setText(errorLabel, String(message || 'Не удалось выполнить действие. Попробуй ещё раз.'));
   errorLabel.classList.remove('hidden');
   updateSidebarIndicator();
   if (notifyWhenHidden && modal.classList.contains('hidden')) toast(errorLabel.textContent, 'error', 8000);
 }
 
 function clearError() {
-  errorLabel.textContent = '';
+  setText(errorLabel, '');
   errorLabel.classList.add('hidden');
   updateSidebarIndicator();
 }
@@ -151,13 +152,13 @@ function render(status) {
   activePanel.classList.toggle('hidden', !active);
   openButton.classList.toggle('is-active', active);
   if (!active) {
-    codeLabel.textContent = '—';
-    hostSettingsLabel.textContent = '';
+    setText(codeLabel, '—');
+    setText(hostSettingsLabel, '');
     hostSettingsLabel.classList.add('hidden');
     hostGuide.classList.add('hidden');
     copyButton.disabled = true;
     localConnectPanel.classList.add('hidden');
-    localAddressLabel.textContent = '';
+    setText(localAddressLabel, '');
     copyAddressButton.disabled = true;
     fallbackPanel?.classList.add('hidden');
     return;
@@ -165,33 +166,33 @@ function render(status) {
 
   const isHost = status.mode === 'host';
   hostSettingsLabel.classList.toggle('hidden', connecting);
-  hostSettingsLabel.textContent = !connecting
+  setText(hostSettingsLabel, !connecting
     ? `Порт Minecraft у хозяина: ${currentRoom.hostPort ?? '—'}`
-    : '';
+    : '');
   hostGuide.classList.toggle('hidden', !isHost || connecting);
   if (isHost && !connecting) {
     guideLegacy.classList.toggle('hidden', !usesRandomLanPort(getSelectedVersion()?.id));
   }
-  roleLabel.textContent = connecting ? 'Подключаем комнату…' : isHost ? 'Ты хозяин комнаты' : 'Ты в комнате друга';
-  participantLabel.textContent = connecting ? '' : participantText(currentRoom.participants);
+  setText(roleLabel, connecting ? 'Подключаем комнату…' : isHost ? 'Ты хозяин комнаты' : 'Ты в комнате друга');
+  setText(participantLabel, connecting ? '' : participantText(currentRoom.participants));
   participantLabel.classList.toggle('hidden', !participantLabel.textContent);
-  codeLabel.textContent = status.code ? formatInviteCode(status.code) : 'Ожидаем код…';
+  setText(codeLabel, status.code ? formatInviteCode(status.code) : 'Ожидаем код…');
   copyButton.disabled = connecting;
-  hintLabel.textContent = status.state === 'reconnecting'
+  setText(hintLabel, status.state === 'reconnecting'
     ? 'Связь прервалась. Восстанавливаем ту же комнату: код, виртуальный адрес и порт Minecraft сохраняются.'
     : connecting
     ? 'Получаем код комнаты. Игровое соединение настроится автоматически.'
     : isHost
     ? `Отправь код друзьям. В Minecraft открой мир для сети и проверь, что его порт совпадает с портом комнаты ${currentRoom.hostPort ?? '—'}.`
-    : 'Соединение готово. Выбери ту же версию Minecraft, что у друга, и запускай игру.';
+    : 'Соединение готово. Выбери ту же версию Minecraft, что у друга, и запускай игру.');
   playButton.classList.toggle('hidden', isHost || connecting);
   playButton.disabled = !currentRoom?.localAddress || status.state === 'reconnecting';
   fallbackPanel?.classList.add('hidden');
   const localAddress = !isHost && currentRoom?.localAddress;
   localConnectPanel.classList.toggle('hidden', !localAddress);
-  localAddressLabel.textContent = localAddress || '';
+  setText(localAddressLabel, localAddress || '');
   if (localAddressHint && localAddress) {
-    localAddressHint.textContent = 'Адрес хозяина в виртуальной сети комнаты. Если Minecraft уже открыт: Сетевая игра → Прямое подключение. Порт совпадает с портом мира у хозяина.';
+    setText(localAddressHint, 'Адрес хозяина в виртуальной сети комнаты. Если Minecraft уже открыт: Сетевая игра → Прямое подключение. Порт совпадает с портом мира у хозяина.');
   }
   copyAddressButton.disabled = !localAddress;
 }

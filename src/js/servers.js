@@ -1,3 +1,4 @@
+import { setText } from './i18n.js';
 import { toast } from './toast.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -31,14 +32,14 @@ function emitSelection() {
 function setStatus(status) {
   currentStatus = status;
   if (!status) {
-    stateLabel.textContent = 'Выберите версию';
+    setText(stateLabel, 'Выберите версию');
   } else {
-    stateLabel.textContent = status.running ? 'Сервер работает' : status.installed ? 'Установлен' : 'Не установлен';
+    setText(stateLabel, status.running ? 'Сервер работает' : status.installed ? 'Установлен' : 'Не установлен');
   }
   startButton.disabled = !status?.installed || !!status?.running;
-  startButton.textContent = status?.running ? 'Сервер работает в терминале' : 'Запустить сервер';
+  setText(startButton, status?.running ? 'Сервер работает в терминале' : 'Запустить сервер');
   installButton.disabled = !getSelectedServerId() || !!status?.installed || !!status?.running;
-  installButton.textContent = ['spigot', 'craftbukkit'].includes(getServerPlatform()) ? 'Импортировать JAR' : 'Установить сервер';
+  setText(installButton, ['spigot', 'craftbukkit'].includes(getServerPlatform()) ? 'Импортировать JAR' : 'Установить сервер');
   const eula = document.getElementById('server-eula-wrap');
   eula.classList.toggle('hidden', !status?.installed || !!status?.eulaAccepted);
   if (status?.eulaAccepted) document.getElementById('server-eula').checked = true;
@@ -51,7 +52,7 @@ export async function refreshServerStatus() {
     setStatus(await invoke('server_status', { gameDir: gameDir(), serverId: id }));
   } catch (error) {
     setStatus(null);
-    stateLabel.textContent = String(error);
+    setText(stateLabel, String(error));
   }
 }
 
@@ -61,7 +62,7 @@ async function loadVersions() {
   const previous = versionSelect.value || localStorage.getItem(`server_version_${platform}`) || document.getElementById('version-select')?.value;
   versionSelect.replaceChildren();
   const pending = document.createElement('option');
-  pending.textContent = 'Загрузка версий...';
+  setText(pending, 'Загрузка версий...');
   pending.value = '';
   versionSelect.appendChild(pending);
   let versions = [];
@@ -82,20 +83,20 @@ async function loadVersions() {
     if (!/^[A-Za-z0-9.]{1,40}$/.test(version)) continue;
     const option = document.createElement('option');
     option.value = version;
-    option.textContent = version;
+    setText(option, version);
     versionSelect.appendChild(option);
   }
   if (versionSelect.options.length === 0) {
     const empty = document.createElement('option');
     empty.value = '';
-    empty.textContent = 'Версии недоступны';
+    setText(empty, 'Версии недоступны');
     versionSelect.appendChild(empty);
   }
   if (previous && [...versionSelect.options].some(option => option.value === previous)) versionSelect.value = previous;
   if (!versionSelect.value && versionSelect.options.length) versionSelect.selectedIndex = 0;
-  document.getElementById('server-platform-note').textContent = ['spigot', 'craftbukkit'].includes(platform)
+  setText(document.getElementById('server-platform-note'), ['spigot', 'craftbukkit'].includes(platform)
     ? 'Spigot и CraftBukkit нужно собрать через официальный BuildTools, затем выбрать полученный JAR. Bukkit — API, его отдельного серверного JAR нет.'
-    : 'Скачивание из официального каталога. Используется стабильная сборка выбранной версии.';
+    : 'Скачивание из официального каталога. Используется стабильная сборка выбранной версии.');
   await refreshServerStatus();
   emitSelection();
 }
@@ -124,7 +125,7 @@ export function initServerPanel() {
     const serverId = getSelectedServerId();
     if (!serverId) return;
     installButton.disabled = true;
-    stateLabel.textContent = 'Установка...';
+    setText(stateLabel, 'Установка...');
     try {
       if (['spigot', 'craftbukkit'].includes(getServerPlatform())) {
         const imported = await invoke('server_import', { gameDir: gameDir(), serverId });

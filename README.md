@@ -12,6 +12,7 @@ The repository is private while the launcher is being polished. Downloads are se
 - Local Minecraft servers with their own interactive Windows terminal.
 - Rooms with six-character invitation codes and up to 14 participants. The bundled Go helper creates **ChillAdapter** in `10.10.0.0/28`, tries an encrypted direct UDP connection and falls back to an encrypted relay.
 - Classic and six downloadable seasonal themes, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
+- Russian and English interface languages, switched immediately under Settings and remembered between launches. Usernames, file paths and third-party content keep their original spelling.
 - Game download gateway, Google Drive storage through server-side rclone and additional upstream mirrors. Client downloads retain file integrity checks; OAuth credentials stay on the server.
 
 ## Rooms
@@ -45,10 +46,10 @@ python design/verify-release-173.py
 
 The build script compiles the Go helper before the launcher, then builds the uninstaller and embeds both binaries into the setup program. Adjust the tool paths near the top of the script for your machine. The signed Wintun library and its licence are bundled under `vpn-service/adapter/`.
 
-Targeted weather regression checks:
+Targeted language and weather regression checks:
 
 ```powershell
-node --test src/js/seasonal-weather-math.test.js
+node --test src/js/i18n.test.js src/js/locale-translate.test.js src/js/seasonal-weather-math.test.js
 ```
 
 Runtime credentials, caches, local automation files and compiled release executables are excluded from Git. Release binaries and checksums are attached to the matching GitHub release.

@@ -1,3 +1,4 @@
+import { setText, setAttr } from './i18n.js';
 /**
  * CraftLauncher — Main Application Entry
  * Orchestrates all modules and initializes the launcher.
@@ -17,6 +18,7 @@ import { initCustomSelects } from './custom-select.js';
 import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
 import { initRooms } from './rooms.js';
+import { initI18n } from './i18n.js';
 
 // ── Titlebar Controls ────────────────────────────────────────
 document.getElementById('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
@@ -34,7 +36,7 @@ const ramValue  = document.getElementById('ram-value');
 
 function updateRam(val) {
   ramSlider.value = val;
-  ramValue.textContent = val;
+  setText(ramValue, val);
   localStorage.setItem('ram_mb', val);
 }
 
@@ -65,7 +67,7 @@ function validateGameDirectory(path, showMessage = true) {
   const message = gameDirectoryError(path);
   gameDirInput.classList.toggle('input-error', Boolean(message));
   gameDirInput.setAttribute('aria-invalid', message ? 'true' : 'false');
-  gameDirInput.title = message || 'Папка, в которой хранятся файлы Minecraft';
+  setAttr(gameDirInput, 'title', message || 'Папка, в которой хранятся файлы Minecraft');
   if (message && showMessage) {
     toast(message, 'error');
     gameDirInput.focus();
@@ -173,12 +175,12 @@ function updatePlayButtonDisplay() {
   if (isLaunching) return;
   if (runningGameCount > 0) {
     btnPlay.classList.add('is-running');
-    playLabel.textContent = runningGameCount > 1 ? `В ИГРЕ (${runningGameCount})` : 'В ИГРЕ';
-    btnPlay.title = 'Minecraft запущен. Нажмите, если хотите запустить ещё одну сессию.';
+    setText(playLabel, runningGameCount > 1 ? `В ИГРЕ (${runningGameCount})` : 'В ИГРЕ');
+    setAttr(btnPlay, 'title', 'Minecraft запущен. Нажмите, если хотите запустить ещё одну сессию.');
   } else {
     btnPlay.classList.remove('is-running');
-    btnPlay.title = '';
-    playLabel.textContent = isCurrentCombinationInstalled() ? 'ИГРАТЬ' : 'СКАЧАТЬ И ИГРАТЬ';
+    setAttr(btnPlay, 'title', '');
+    setText(playLabel, isCurrentCombinationInstalled() ? 'ИГРАТЬ' : 'СКАЧАТЬ И ИГРАТЬ');
   }
 }
 
@@ -196,16 +198,16 @@ listen('java-runtime-progress', (event) => {
   if (!isLaunching || launchStage === 'optifine-patch') return;
   const payload = event.payload || {};
   const percent = Number.isFinite(payload.percent) ? payload.percent : 0;
-  playLabel.textContent = payload.total > 0 ? `JAVA ${percent}%` : 'ПОДГОТОВКА JAVA...';
-  btnPlay.title = payload.file ? `Подготовка Java: ${payload.file}` : 'Подготовка Java';
+  setText(playLabel, payload.total > 0 ? `JAVA ${percent}%` : 'ПОДГОТОВКА JAVA...');
+  setAttr(btnPlay, 'title', payload.file ? `Подготовка Java: ${payload.file}` : 'Подготовка Java');
 });
 
 listen('optifine-stage', (event) => {
   if (!isLaunching || launchStage !== 'optifine-download') return;
   if (event.payload?.stage === 'patching') {
     launchStage = 'optifine-patch';
-    playLabel.textContent = 'УСТАНОВКА OPTIFINE...';
-    btnPlay.title = 'Подготовка OptiFine';
+    setText(playLabel, 'УСТАНОВКА OPTIFINE...');
+    setAttr(btnPlay, 'title', 'Подготовка OptiFine');
   }
 });
 
@@ -273,7 +275,7 @@ async function launchSelectedGame(serverOverride = null) {
 
   isLaunching = true;
   launchStage = 'preparing';
-  playLabel.textContent = 'ЗАГРУЗКА...';
+  setText(playLabel, 'ЗАГРУЗКА...');
   btnPlay.disabled = true;
 
   try {
@@ -297,7 +299,7 @@ async function launchSelectedGame(serverOverride = null) {
       }
       if (loader === 'optifine') {
         launchStage = 'optifine-download';
-        playLabel.textContent = 'СКАЧИВАНИЕ OPTIFINE...';
+        setText(playLabel, 'СКАЧИВАНИЕ OPTIFINE...');
         await invoke('install_optifine', { gameDir, versionId: version.id });
       }
 
@@ -307,7 +309,7 @@ async function launchSelectedGame(serverOverride = null) {
 
     // Launch the game
     launchStage = 'game';
-    playLabel.textContent = 'ЗАПУСК...';
+    setText(playLabel, 'ЗАПУСК...');
     document.getElementById('progress-area').classList.add('hidden');
     onGameLaunchStarted(version.id, loader);
 
@@ -421,13 +423,14 @@ async function initRamMax() {
       ramSlider.max = maxAlloc;
     if (!localStorage.getItem('ram_mb')) {
       ramSlider.value = recommended;
-      ramValue.textContent = recommended;
+      setText(ramValue, recommended);
     }
   } catch (_) {}
 }
 
 // ── Boot ─────────────────────────────────────────────────────
 async function boot() {
+  initI18n();
   await initThemes();
   initSeasonalWeather();
   await initGameDir();
