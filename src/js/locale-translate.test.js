@@ -32,6 +32,15 @@ test('nested owned diagnostics translate without changing technical details', ()
   assert.equal(tr('Моды • Версия: 1.7.10 • Загрузчик: Forge', 'en'), 'Mods • Version: 1.7.10 • Loader: Forge');
 });
 
+test('mod toggle notifications and deletion prompts translate their category labels', () => {
+  assert.equal(tr('Мод «Моды» включен', 'en'), 'Mod “Моды” enabled');
+  assert.equal(tr('Шейдер «Настройки» отключен', 'en'), 'Shader “Настройки” disabled');
+  assert.equal(tr('Моды включены!', 'en'), 'Mods enabled!');
+  assert.equal(tr('Текстур-паки отключены!', 'en'), 'Resource packs disabled!');
+  assert.equal(tr('Вы действительно хотите удалить мод', 'en'), 'Are you sure you want to delete mod');
+  assert.equal(tr('── Релизы ──', 'en'), '── Releases ──');
+});
+
 test('every translation preserves the complete set of placeholders', () => {
   const slots = value => [...value.matchAll(/\{\d+\}/g)].map(match => match[0]).sort();
   for (const [source, target] of Object.entries(english)) {

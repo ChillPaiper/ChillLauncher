@@ -23,6 +23,10 @@ Spigot и CraftBukkit нужно собрать через официальны�
 [ChillLauncher] Процесс Minecraft успешно завершён (код {0}).|[ChillLauncher] Minecraft finished successfully (code {0}).
 {0} «{1}» удален|{0} “{1}” deleted
 {0} «{1}» успешно установлен!|{0} “{1}” installed successfully!
+{0} «{1}» включен|{0} “{1}” enabled
+{0} «{1}» отключен|{0} “{1}” disabled
+{0} включены!|{0} enabled!
+{0} отключены!|{0} disabled!
 {0} нельзя установить для {1}. Выберите Fabric, Forge или NeoForge в поле «Тип» слева.|{0} cannot be installed for {1}. Select Fabric, Forge or NeoForge under “TYPE” on the left.
 {0} • Версия: {1} • Загрузчик: {2}|{0} • Version: {1} • Loader: {2}
 {0}. Попроси хозяина открыть мир для сети и указать в комнате порт из чата Minecraft.|{0}. Ask the host to open the world to LAN and use the port shown in Minecraft chat for the room.
