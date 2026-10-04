@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"chilllauncher/vpn/broker"
+	"chilllauncher/vpn/internal/keepalive"
 	"chilllauncher/vpn/protocol"
 	"github.com/coder/websocket"
 )
@@ -377,8 +378,6 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 		}
 	}()
 	go func() {
-		ticker := time.NewTicker(15 * time.Second)
-		defer ticker.Stop()
 		for {
 			select {
 			case <-linkCtx.Done():
@@ -400,17 +399,10 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 					report(err)
 					return
 				}
-			case <-ticker.C:
-				pingCtx, done := context.WithTimeout(linkCtx, 8*time.Second)
-				err := conn.Ping(pingCtx)
-				done()
-				if err != nil {
-					report(err)
-					return
-				}
 			}
 		}
 	}()
+	go keepalive.Run(linkCtx, 15*time.Second, 8*time.Second, conn.Ping, report)
 	return failure
 }
 func (e *engine) members(members []broker.Member) error {

@@ -2619,6 +2619,93 @@ fn copy_mod_set(source: &Path, destination: &Path, include_disabled: bool) -> Re
     Ok(())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct ActiveModFile {
+    filename: String,
+    hash: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ActiveModSnapshot {
+    version: String,
+    files: HashMap<String, ActiveModFile>,
+}
+
+fn mod_file_states(directory: &Path) -> Result<HashMap<String, ActiveModFile>, String> {
+    let mut files = HashMap::new();
+    for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let filename = entry.file_name().to_string_lossy().to_string();
+        let key = filename
+            .strip_suffix(".disabled")
+            .unwrap_or(&filename)
+            .to_string();
+        if !entry.file_type().map_err(|e| e.to_string())?.is_file()
+            || !is_mod_filename(&filename)
+            || key == crate::version::forgeoptifine::MANAGED_MOD
+        {
+            continue;
+        }
+        let state = ActiveModFile {
+            filename,
+            hash: file_sha512(&entry.path())?,
+        };
+        // If both states exist, an enabled JAR is what the loader actually uses.
+        if !files.contains_key(&key) || state.filename.ends_with(".jar") {
+            files.insert(key, state);
+        }
+    }
+    Ok(files)
+}
+
+fn reconcile_active_mods(
+    active: &Path,
+    stored: &Path,
+    baseline: Option<&HashMap<String, ActiveModFile>>,
+    first_launch: bool,
+) -> Result<(), String> {
+    let current = mod_file_states(active)?;
+    let saved = mod_file_states(stored)?;
+    let empty = HashMap::new();
+    let keys: HashSet<_> = current
+        .keys()
+        .chain(baseline.unwrap_or(&empty).keys())
+        .collect();
+    for key in keys {
+        let live = current.get(key);
+        let library = saved.get(key);
+        let apply = if let Some(baseline) = baseline {
+            // Import manual changes only if the library has not changed since launch.
+            // A stale active copy must never undo a launcher toggle or deletion.
+            live != baseline.get(key) && library == baseline.get(key)
+        } else {
+            // Old builds have no snapshot: their isolated library is authoritative.
+            first_launch && library.is_none()
+        };
+        if !apply {
+            continue;
+        }
+        if let Some(live) = live {
+            copy_file_atomic(&active.join(&live.filename), &stored.join(&live.filename))?;
+        }
+        for name in [key.clone(), format!("{}.disabled", key)] {
+            if live.is_some_and(|state| state.filename == name) {
+                continue;
+            }
+            let path = stored.join(name);
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
+                    fs::remove_file(path).map_err(|e| e.to_string())?;
+                }
+                Ok(_) => return Err("Refusing to replace a non-regular mod file".into()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Synchronizes mods only immediately before launch. The active directory is
 /// snapshotted and the next version is fully staged before any active file is removed.
 pub fn sync_isolated_mods_for_launch(
@@ -2644,12 +2731,36 @@ pub fn sync_isolated_mods_for_launch(
     let version_mods_root = ensure_child_directory(game_path, &["version_mods"])?;
     let selected_mods = version_mods_root.join(ver_clean);
     let marker_file = base_mods.join(".active_version");
+    let snapshot_file = base_mods.join(".active_mods.json");
     ensure_child_directory(&version_mods_root, &[ver_clean])?;
 
     let previous_version = fs::read_to_string(&marker_file)
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| crate::version::installed::validate_version_id(value).is_ok());
+    let previous_snapshot = match fs::symlink_metadata(&snapshot_file) {
+        Ok(meta)
+            if meta.is_file() && !meta.file_type().is_symlink() && meta.len() <= 1024 * 1024 =>
+        {
+            Some(fs::read(&snapshot_file).map_err(|e| e.to_string())?)
+        }
+        Ok(_) => return Err("Invalid active mod snapshot".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    let baseline = previous_snapshot
+        .as_deref()
+        .and_then(|bytes| serde_json::from_slice::<ActiveModSnapshot>(bytes).ok())
+        .filter(|snapshot| {
+            previous_version.as_deref() == Some(snapshot.version.as_str())
+                && snapshot.files.iter().all(|(key, file)| {
+                    validate_filename(key, Some("mods")).is_ok()
+                        && key.ends_with(".jar")
+                        && (file.filename == *key || file.filename == format!("{}.disabled", key))
+                        && file.hash.len() == 128
+                        && file.hash.bytes().all(|c| c.is_ascii_hexdigit())
+                })
+        });
     let backup_mods = previous_version
         .as_deref()
         .map(|version| version_mods_root.join(version))
@@ -2676,39 +2787,23 @@ pub fn sync_isolated_mods_for_launch(
     let prepare_result = (|| -> Result<(), String> {
         copy_mod_set(&base_mods, &rollback_dir, true)?;
 
-        // Preserve manual changes from the active directory using content hashes.
-        let entries = fs::read_dir(&base_mods).map_err(|e| e.to_string())?;
-        for entry in entries {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let file_type = entry.file_type().map_err(|e| e.to_string())?;
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !file_type.is_file()
-                || !is_mod_filename(&name)
-                || name == crate::version::forgeoptifine::MANAGED_MOD
-            {
-                continue;
-            }
-            copy_file_atomic(&entry.path(), &backup_mods.join(&name))?;
-            let counterpart = if name.ends_with(".jar.disabled") {
-                name.strip_suffix(".disabled").map(str::to_string)
-            } else {
-                Some(format!("{}.disabled", name))
-            };
-            if let Some(counterpart) = counterpart {
-                let stale = backup_mods.join(counterpart);
-                if stale.is_file() {
-                    fs::remove_file(&stale).map_err(|e| {
-                        format!(
-                            "Failed to remove stale mod state {}: {}",
-                            stale.display(),
-                            e
-                        )
-                    })?;
-                }
-            }
-        }
+        reconcile_active_mods(
+            &base_mods,
+            &backup_mods,
+            baseline.as_ref().map(|snapshot| &snapshot.files),
+            previous_version.is_none(),
+        )?;
 
         copy_mod_set(&selected_mods, &next_dir, false)?;
+        let snapshot = ActiveModSnapshot {
+            version: ver_clean.to_string(),
+            files: mod_file_states(&next_dir)?,
+        };
+        fs::write(
+            staging_root.join("snapshot.json"),
+            serde_json::to_vec(&snapshot).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
         Ok(())
     })();
     if let Err(error) = prepare_result {
@@ -2733,17 +2828,28 @@ pub fn sync_isolated_mods_for_launch(
     }
 
     let marker_temp = base_mods.join(format!(".active_version.{}.tmp", unique));
-    if let Err(error) = fs::write(&marker_temp, ver_clean).and_then(|_| {
-        if marker_file.exists() {
-            fs::remove_file(&marker_file)?;
-        }
-        fs::rename(&marker_temp, &marker_file)
-    }) {
+    let metadata_result = (|| -> Result<(), String> {
+        copy_file_atomic(&staging_root.join("snapshot.json"), &snapshot_file)?;
+        fs::write(&marker_temp, ver_clean)
+            .and_then(|_| {
+                if marker_file.exists() {
+                    fs::remove_file(&marker_file)?;
+                }
+                fs::rename(&marker_temp, &marker_file)
+            })
+            .map_err(|e| e.to_string())
+    })();
+    if let Err(error) = metadata_result {
         let restore_error = restore().err();
         if let Some(previous) = previous_version.as_deref() {
             let _ = fs::write(&marker_file, previous);
         } else {
             let _ = fs::remove_file(&marker_file);
+        }
+        if let Some(bytes) = previous_snapshot.as_ref() {
+            let _ = fs::write(&snapshot_file, bytes);
+        } else {
+            let _ = fs::remove_file(&snapshot_file);
         }
         let _ = fs::remove_file(&marker_temp);
         let _ = fs::remove_dir_all(&staging_root);
@@ -2912,6 +3018,93 @@ mod tests {
 
         // Clean up
         let _ = fs::remove_dir_all(&test_dir);
+    }
+
+    #[tokio::test]
+    async fn isolated_toggle_and_delete_survive_relaunch_and_version_switch() {
+        let root = std::env::temp_dir().join(format!("chill_mod_state_{}", uuid::Uuid::new_v4()));
+        let game = root.to_str().unwrap().to_string();
+        let library = resolve_mods_dir(&game, Some("1.20.1")).unwrap();
+        fs::write(library.join("toggle.jar"), b"toggle mod").unwrap();
+        fs::write(library.join("delete.jar"), b"delete mod").unwrap();
+        sync_isolated_mods_for_launch(&game, Some("1.20.1"), true).unwrap();
+        assert!(!toggle_mod(
+            game.clone(),
+            "toggle.jar".into(),
+            Some("1.20.1".into()),
+            Some("mods".into())
+        )
+        .await
+        .unwrap());
+        delete_mod(
+            game.clone(),
+            "delete.jar".into(),
+            Some("1.20.1".into()),
+            Some("mods".into()),
+        )
+        .await
+        .unwrap();
+        for version in ["1.20.1", "1.21", "1.20.1"] {
+            sync_isolated_mods_for_launch(&game, Some(version), true).unwrap();
+            assert!(!root.join("mods/toggle.jar").exists());
+            assert!(!root.join("mods/delete.jar").exists());
+            assert!(library.join("toggle.jar.disabled").exists());
+            assert!(!library.join("delete.jar").exists());
+        }
+        toggle_mod(
+            game.clone(),
+            "toggle.jar.disabled".into(),
+            Some("1.20.1".into()),
+            Some("mods".into()),
+        )
+        .await
+        .unwrap();
+        sync_isolated_mods_for_launch(&game, Some("1.20.1"), true).unwrap();
+        assert!(root.join("mods/toggle.jar").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn legacy_active_copies_do_not_restore_library_changes() {
+        let root = std::env::temp_dir().join(format!("chill_mod_legacy_{}", uuid::Uuid::new_v4()));
+        let game = root.to_str().unwrap();
+        let library = resolve_mods_dir(game, Some("1.20.1")).unwrap();
+        let active = resolve_mods_dir(game, None).unwrap();
+        fs::write(active.join(".active_version"), "1.20.1").unwrap();
+        fs::write(active.join("disabled.jar"), b"old active").unwrap();
+        fs::write(active.join("deleted.jar"), b"old active").unwrap();
+        fs::write(library.join("disabled.jar.disabled"), b"old active").unwrap();
+        sync_isolated_mods_for_launch(game, Some("1.20.1"), true).unwrap();
+        assert!(library.join("disabled.jar.disabled").exists());
+        assert!(!library.join("disabled.jar").exists());
+        assert!(!library.join("deleted.jar").exists());
+        assert!(!active.join("disabled.jar").exists());
+        assert!(!active.join("deleted.jar").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn manual_active_toggles_and_deletions_are_imported() {
+        let root = std::env::temp_dir().join(format!("chill_mod_manual_{}", uuid::Uuid::new_v4()));
+        let game = root.to_str().unwrap();
+        let library = resolve_mods_dir(game, Some("1.20.1")).unwrap();
+        fs::write(library.join("toggle.jar"), b"mod").unwrap();
+        fs::write(library.join("delete.jar"), b"mod").unwrap();
+        sync_isolated_mods_for_launch(game, Some("1.20.1"), true).unwrap();
+        let active = root.join("mods");
+        fs::rename(
+            active.join("toggle.jar"),
+            active.join("toggle.jar.disabled"),
+        )
+        .unwrap();
+        fs::remove_file(active.join("delete.jar")).unwrap();
+        fs::write(active.join("manual.jar"), b"new mod").unwrap();
+        sync_isolated_mods_for_launch(game, Some("1.21"), true).unwrap();
+        assert!(library.join("toggle.jar.disabled").exists());
+        assert!(!library.join("toggle.jar").exists());
+        assert!(!library.join("delete.jar").exists());
+        assert_eq!(fs::read(library.join("manual.jar")).unwrap(), b"new mod");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

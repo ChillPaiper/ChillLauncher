@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"chilllauncher/vpn/internal/keepalive"
 	"chilllauncher/vpn/protocol"
 	"github.com/coder/websocket"
 )
@@ -438,8 +439,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	go func() {
-		ticker := time.NewTicker(20 * time.Second)
-		defer ticker.Stop()
 		defer cancel()
 		for {
 			select {
@@ -452,16 +451,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if e != nil {
 					return
 				}
-			case <-ticker.C:
-				pingCtx, end := context.WithTimeout(ctx, 10*time.Second)
-				e := conn.Ping(pingCtx)
-				end()
-				if e != nil {
-					return
-				}
 			}
 		}
 	}()
+	go keepalive.Run(ctx, 20*time.Second, 10*time.Second, conn.Ping, func(error) { cancel() })
 	for {
 		kind, data, e := conn.Read(ctx)
 		if e != nil {

@@ -347,7 +347,7 @@ export function initCustomSelects() {
   const loaderSelect = document.getElementById('loader-select');
   if (versionSelect) setupCustomSelect(versionSelect);
   if (loaderSelect) setupCustomSelect(loaderSelect);
-  ['server-platform', 'server-version', 'server-ram', 'language-select', 'download-source-select'].forEach(id => {
+  ['server-platform', 'server-version', 'server-ram', 'language-select', 'download-source-select', 'content-provider'].forEach(id => {
     setupCustomSelect(document.getElementById(id));
   });
 }

@@ -955,18 +955,23 @@ export async function refreshInstalledMods() {
       actions.appendChild(labelSwitch);
 
       toggle.addEventListener('change', async () => {
+        toggle.disabled = true;
+        delBtn.disabled = true;
         try {
           const nowEnabled = await invoke('toggle_mod', {
             gameDir,
             filename: item.filename,
             subfolder,
-            contentType: currentCategory,
+            contentType: requestedCategory,
           });
           toast(`${meta.label} «${item.name}» ${nowEnabled ? 'включен' : 'отключен'}`, 'info');
           await refreshInstalledMods();
         } catch (err) {
           toast(`Ошибка изменения статуса: ${err}`, 'error');
           toggle.checked = !toggle.checked;
+        } finally {
+          toggle.disabled = false;
+          delBtn.disabled = false;
         }
       });
 
@@ -981,6 +986,8 @@ export async function refreshInstalledMods() {
 
       // Delete button
       delBtn.addEventListener('click', async () => {
+        delBtn.disabled = true;
+        toggle.disabled = true;
         const ok = await showConfirm({
           title: `Удаление: ${meta.label}`,
           message: `Вы действительно хотите удалить ${meta.label.toLowerCase()} <b data-i18n-ignore style="color: var(--color-primary-light);">${escHtml(item.name)}</b> (${formatBytes(item.size)})?`,
@@ -989,14 +996,14 @@ export async function refreshInstalledMods() {
           danger: true,
         });
 
-        if (!ok) return;
+        if (!ok) { delBtn.disabled = false; toggle.disabled = false; return; }
 
         try {
           await invoke('delete_mod', {
             gameDir,
             filename: item.filename,
             subfolder,
-            contentType: currentCategory,
+            contentType: requestedCategory,
           });
           toast(`${meta.label} «${item.name}» удален`, 'success');
           await refreshInstalledMods();
@@ -1005,6 +1012,9 @@ export async function refreshInstalledMods() {
           }
         } catch (err) {
           toast(`Ошибка при удалении: ${err}`, 'error');
+        } finally {
+          delBtn.disabled = false;
+          toggle.disabled = false;
         }
       });
 

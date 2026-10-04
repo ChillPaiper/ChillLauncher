@@ -509,11 +509,14 @@
       <!-- Catalog Tab Panel -->
       <div class="mods-panel" id="panel-mods-catalog">
         <div class="mods-search-bar">
-          <label class="content-provider-label" for="content-provider">Каталог
-            <select id="content-provider" class="select-styled" aria-label="Источник контента">
-              <option value="modrinth">Modrinth</option><option value="curseforge">CurseForge</option>
-            </select>
-          </label>
+          <div class="content-provider-field">
+            <label id="content-provider-label" class="content-provider-label" for="content-provider">Каталог</label>
+            <div class="select-wrap content-provider-select">
+              <select id="content-provider" class="select-styled" aria-label="Источник контента">
+                <option value="modrinth">Modrinth</option><option value="curseforge">CurseForge</option>
+              </select>
+            </div>
+          </div>
           <div class="search-input-wrap">
             <span class="search-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg></span>
             <input type="text" id="mods-search-input" class="input-styled input-cyber" placeholder="Поиск модов на Modrinth (Sodium, Iris, JEI, JourneyMap)..." />
