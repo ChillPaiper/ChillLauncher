@@ -16,7 +16,7 @@ const HELPER: &[u8] = include_bytes!(concat!(
     "/embedded/chill-vpn-helper.exe"
 ));
 const ALPHABET: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const MAX_LINE: u64 = 8192;
+const MAX_LINE: u64 = 64 * 1024;
 struct Runtime {
     generation: u64,
     helper_id: u64,
@@ -62,7 +62,7 @@ fn private_folder() -> Result<PathBuf, String> {
         .ok_or("Не найдена папка данных Windows")?
         .data_local_dir()
         .to_path_buf();
-    crate::path_safety::child_directory(&local, &["ChillLauncher", "Network", "1.7.3"], true)
+    crate::path_safety::child_directory(&local, &["ChillLauncher", "Network", "1.7.6"], true)
         .map_err(|e| e.to_string())
 }
 fn prepare_helper() -> Result<PathBuf, String> {
@@ -277,11 +277,11 @@ async fn helper(app: &AppHandle) -> Result<mpsc::Sender<Value>, String> {
     });
     Ok(control)
 }
-async fn start(app: AppHandle, mode: &str, port: u16, code: String) -> Result<Value, String> {
+async fn start(app: AppHandle, mode: &str, code: String, profile: Value) -> Result<Value, String> {
     let (generation, status) = {
         let mut state = runtime().lock().await;
         state.generation += 1;
-        state.status = json!({"state":"connecting","mode":mode,"transport":"vpn","hostPort":port});
+        state.status = json!({"state":"connecting","mode":mode,"transport":"vpn"});
         (state.generation, state.status.clone())
     };
     let _ = app.emit("vpn-room-status", status.clone());
@@ -292,7 +292,7 @@ async fn start(app: AppHandle, mode: &str, port: u16, code: String) -> Result<Va
                 if runtime().lock().await.generation != generation {
                     return;
                 }
-                if control.send(json!({"type":"start","mode":mode,"port":port,"code":code,"generation":generation})).await.is_err(){status_if_current(&app,generation,json!({"state":"error","error":"Канал сетевого помощника недоступен"})).await;}
+                if control.send(json!({"type":"start","mode":mode,"code":code,"profile":profile,"generation":generation})).await.is_err(){status_if_current(&app,generation,json!({"state":"error","error":"Канал сетевого помощника недоступен"})).await;}
             }
             Err(error) => {
                 status_if_current(
@@ -306,16 +306,52 @@ async fn start(app: AppHandle, mode: &str, port: u16, code: String) -> Result<Va
     });
     Ok(status)
 }
-#[tauri::command]
-pub async fn vpn_room_create(app: AppHandle, port: u16) -> Result<Value, String> {
-    if port == 0 {
-        return Err("Укажи порт от 1 до 65535".into());
+fn room_profile(account_uuid: &str, avatar: Option<String>) -> Result<Value, String> {
+    let accounts =
+        crate::storage::accounts::AccountStorage::list_sanitized().map_err(|e| e.to_string())?;
+    let account = accounts
+        .as_array()
+        .and_then(|list| {
+            list.iter()
+                .find(|a| a["uuid"].as_str() == Some(account_uuid))
+        })
+        .ok_or("Выбери аккаунт перед входом в комнату")?;
+    let nickname = account["username"].as_str().ok_or("У аккаунта нет ника")?;
+    let provider = account["type"]
+        .as_str()
+        .ok_or("У аккаунта нет способа входа")?;
+    if nickname.is_empty()
+        || nickname.len() > 64
+        || nickname.chars().any(char::is_control)
+        || !matches!(provider, "microsoft" | "elyby" | "offline")
+    {
+        return Err("Некорректный профиль комнаты".into());
     }
-    start(app, "host", port, String::new()).await
+    let avatar = avatar.unwrap_or_default();
+    if avatar.len() > 2048 || (!avatar.is_empty() && !avatar.starts_with("data:image/png;base64,"))
+    {
+        return Err("Некорректное изображение скина".into());
+    }
+    Ok(json!({"nickname":nickname,"provider":provider,"avatar":avatar}))
 }
 #[tauri::command]
-pub async fn vpn_room_join(app: AppHandle, code: String) -> Result<Value, String> {
-    start(app, "guest", 0, normalize_code(&code)?).await
+pub async fn vpn_room_create(
+    app: AppHandle,
+    account_uuid: String,
+    avatar: Option<String>,
+) -> Result<Value, String> {
+    let profile = room_profile(&account_uuid, avatar)?;
+    start(app, "host", String::new(), profile).await
+}
+#[tauri::command]
+pub async fn vpn_room_join(
+    app: AppHandle,
+    code: String,
+    account_uuid: String,
+    avatar: Option<String>,
+) -> Result<Value, String> {
+    let profile = room_profile(&account_uuid, avatar)?;
+    start(app, "guest", normalize_code(&code)?, profile).await
 }
 #[tauri::command]
 pub async fn vpn_room_leave(app: AppHandle) -> Result<Value, String> {

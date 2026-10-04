@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"chilllauncher/vpn/adapter"
+	"chilllauncher/vpn/broker"
 	"chilllauncher/vpn/client"
 )
 
@@ -23,11 +24,12 @@ type bootstrap struct {
 	Token string `json:"token"`
 }
 type command struct {
-	Type       string `json:"type"`
-	Mode       string `json:"mode,omitempty"`
-	Code       string `json:"code,omitempty"`
-	Port       uint16 `json:"port,omitempty"`
-	Generation uint64 `json:"generation,omitempty"`
+	Type       string          `json:"type"`
+	Mode       string          `json:"mode,omitempty"`
+	Code       string          `json:"code,omitempty"`
+	Port       uint16          `json:"port,omitempty"`
+	Profile    *broker.Profile `json:"profile,omitempty"`
+	Generation uint64          `json:"generation,omitempty"`
 }
 
 func main() {
@@ -121,7 +123,7 @@ func serve(path string) error {
 			send(map[string]any{"type": "status", "state": "connecting", "mode": message.Mode, "generation": message.Generation})
 			go func(message command) {
 				defer close(completed)
-				err := client.Run(runCtx, client.Config{Mode: message.Mode, Code: message.Code, Port: message.Port, Factory: adapter.Create, OnStatus: func(status client.Status) {
+				err := client.Run(runCtx, client.Config{Mode: message.Mode, Code: message.Code, Port: message.Port, Profile: message.Profile, Factory: adapter.Create, OnStatus: func(status client.Status) {
 					bytes, _ := json.Marshal(status)
 					var value map[string]any
 					_ = json.Unmarshal(bytes, &value)

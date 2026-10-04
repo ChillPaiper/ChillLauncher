@@ -1,6 +1,7 @@
 import { setText, setAttr } from './i18n.js';
 import { toast } from './toast.js';
-import { getSelectedVersion } from './versions.js';
+import { getActiveAccount, fetchAvatarHtml } from './accounts.js';
+import { renderRoomMembers } from './room-members.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -11,7 +12,6 @@ const closeButton = document.getElementById('rooms-close');
 const sidebarState = document.getElementById('rooms-sidebar-state');
 const idlePanel = document.getElementById('rooms-idle');
 const activePanel = document.getElementById('rooms-active');
-const portInput = document.getElementById('room-port');
 const codeInput = document.getElementById('room-code-input');
 const createButton = document.getElementById('room-create');
 const joinButton = document.getElementById('room-join');
@@ -27,9 +27,7 @@ const roleLabel = document.getElementById('rooms-role');
 const participantLabel = document.getElementById('rooms-participants');
 const hintLabel = document.getElementById('rooms-active-hint');
 const transportLabel = document.getElementById('rooms-transport');
-const hostSettingsLabel = document.getElementById('rooms-host-settings');
 const hostGuide = document.getElementById('rooms-host-guide');
-const guideLegacy = document.getElementById('rooms-guide-legacy');
 const fallbackPanel = document.getElementById('rooms-radmin');
 const errorLabel = document.getElementById('rooms-error');
 
@@ -81,10 +79,7 @@ function clearError() {
 function syncStatusError(status) {
   const rawError = typeof status?.error === 'string' ? status.error.trim() : '';
   let message = rawError;
-  if (rawError && status.state === 'connected' && status.mode === 'guest'
-    && /Мир не открыт на порту|Мир не ответил на порту/i.test(rawError)) {
-    message = `${rawError}. Попроси хозяина открыть мир для сети и указать в комнате порт из чата Minecraft.`;
-  } else if (!rawError && (status?.state === 'error' || status?.state === 'disconnected')) {
+  if (!rawError && (status?.state === 'error' || status?.state === 'disconnected')) {
     message = 'Соединение с комнатой завершено. Можно войти снова.';
   }
 
@@ -104,7 +99,6 @@ function setBusy(value) {
   createButton.disabled = value;
   joinButton.disabled = value;
   leaveButton.disabled = value;
-  portInput.disabled = value;
   codeInput.disabled = value;
 }
 
@@ -116,7 +110,6 @@ function roomFromStatus(status) {
     code: status.code,
     participants: status.participants,
     localAddress: typeof status.localAddress === 'string' ? status.localAddress : null,
-    hostPort: Number.isInteger(status.hostPort) ? status.hostPort : null,
   };
 }
 
@@ -134,16 +127,9 @@ function formatInviteCode(code) {
   return code;
 }
 
-function usesRandomLanPort(versionId) {
-  const match = /^1\.(\d+)(?:\.(\d+))?$/.exec(versionId || '');
-  if (!match) return false;
-  const minor = Number(match[1]);
-  const patch = Number(match[2] || 0);
-  return minor < 19 || (minor === 19 && patch < 3);
-}
-
 function render(status) {
   currentRoom = roomFromStatus(status);
+  renderRoomMembers(document.getElementById('rooms-members'), status?.members);
   connecting = isConnecting(status);
   updateTransport(status);
   syncStatusError(status);
@@ -153,8 +139,6 @@ function render(status) {
   openButton.classList.toggle('is-active', active);
   if (!active) {
     setText(codeLabel, '—');
-    setText(hostSettingsLabel, '');
-    hostSettingsLabel.classList.add('hidden');
     hostGuide.classList.add('hidden');
     copyButton.disabled = true;
     localConnectPanel.classList.add('hidden');
@@ -165,34 +149,29 @@ function render(status) {
   }
 
   const isHost = status.mode === 'host';
-  hostSettingsLabel.classList.toggle('hidden', connecting);
-  setText(hostSettingsLabel, !connecting
-    ? `Порт Minecraft у хозяина: ${currentRoom.hostPort ?? '—'}`
-    : '');
   hostGuide.classList.toggle('hidden', !isHost || connecting);
-  if (isHost && !connecting) {
-    guideLegacy.classList.toggle('hidden', !usesRandomLanPort(getSelectedVersion()?.id));
-  }
   setText(roleLabel, connecting ? 'Подключаем комнату…' : isHost ? 'Ты хозяин комнаты' : 'Ты в комнате друга');
   setText(participantLabel, connecting ? '' : participantText(currentRoom.participants));
   participantLabel.classList.toggle('hidden', !participantLabel.textContent);
   setText(codeLabel, status.code ? formatInviteCode(status.code) : 'Ожидаем код…');
   copyButton.disabled = connecting;
   setText(hintLabel, status.state === 'reconnecting'
-    ? 'Связь прервалась. Восстанавливаем ту же комнату: код, виртуальный адрес и порт Minecraft сохраняются.'
+    ? 'Связь прервалась. Восстанавливаем ту же комнату: код и виртуальный адрес сохраняются.'
     : connecting
     ? 'Получаем код комнаты. Игровое соединение настроится автоматически.'
     : isHost
-    ? `Отправь код друзьям. В Minecraft открой мир для сети и проверь, что его порт совпадает с портом комнаты ${currentRoom.hostPort ?? '—'}.`
+    ? 'Отправь код друзьям. В Minecraft открой мир для сети или запусти локальный сервер. Лаунчер найдёт открытый мир автоматически.'
     : 'Соединение готово. Выбери ту же версию Minecraft, что у друга, и запускай игру.');
   playButton.classList.toggle('hidden', isHost || connecting);
   playButton.disabled = !currentRoom?.localAddress || status.state === 'reconnecting';
   fallbackPanel?.classList.add('hidden');
   const localAddress = !isHost && currentRoom?.localAddress;
+  const waitingForWorld = !isHost && currentRoom && !localAddress && !connecting;
+  if (waitingForWorld) setText(hintLabel, 'Ждём, пока хозяин откроет мир для сети или запустит сервер.');
   localConnectPanel.classList.toggle('hidden', !localAddress);
   setText(localAddressLabel, localAddress || '');
   if (localAddressHint && localAddress) {
-    setText(localAddressHint, 'Адрес хозяина в виртуальной сети комнаты. Если Minecraft уже открыт: Сетевая игра → Прямое подключение. Порт совпадает с портом мира у хозяина.');
+    setText(localAddressHint, 'Адрес открытого мира найден автоматически. Если Minecraft уже открыт: Сетевая игра → Прямое подключение.');
   }
   copyAddressButton.disabled = !localAddress;
 }
@@ -232,20 +211,38 @@ async function connectWithDeadline(command, args) {
   }
 }
 
+async function roomIdentity() {
+  const account = getActiveAccount();
+  if (!account) throw new Error('Выбери аккаунт перед входом в комнату');
+  let avatar = '';
+  try {
+    const html = await Promise.race([fetchAvatarHtml(account), new Promise(resolve => setTimeout(() => resolve(''), 4000))]);
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const source = template.content.querySelector('img')?.getAttribute('src');
+    if (source?.startsWith('data:image/png;base64,')) {
+      const img = new Image();
+      const loaded = new Promise(resolve => { img.onload = () => resolve(true); img.onerror = () => resolve(false); });
+      img.src = source;
+      if (await loaded) {
+        const canvas = document.createElement('canvas'); canvas.width = 8; canvas.height = 8;
+        const context = canvas.getContext('2d'); context.imageSmoothingEnabled = false;
+        context.drawImage(img, 0, 0, 8, 8); avatar = canvas.toDataURL('image/png');
+        if (avatar.length > 2048) avatar = '';
+      }
+    }
+  } catch (_) {}
+  return { accountUuid: account.uuid, avatar };
+}
+
 async function createRoom() {
   if (busy) return;
   statusReadGeneration += 1;
   const generation = statusReadGeneration;
   clearError();
-  const port = Number(portInput.value);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    showError('Введи порт от 1 до 65535. Minecraft показывает порт открытого мира в чате.');
-    portInput.focus();
-    return;
-  }
   setBusy(true);
   try {
-    const status = await connectWithDeadline('vpn_room_create', { port });
+    const status = await connectWithDeadline('vpn_room_create', await roomIdentity());
     if (generation !== statusReadGeneration) return;
     if (!roomFromStatus(status) && !isConnecting(status)) throw new Error('Сервис комнат вернул неполный ответ.');
     const wasConnected = Boolean(currentRoom);
@@ -272,7 +269,7 @@ async function joinRoom() {
   }
   setBusy(true);
   try {
-    const status = await connectWithDeadline('vpn_room_join', { code });
+    const status = await connectWithDeadline('vpn_room_join', { code, ...await roomIdentity() });
     if (generation !== statusReadGeneration) return;
     if ((!roomFromStatus(status) && !isConnecting(status)) || status.mode !== 'guest') {
       throw new Error('Не удалось получить адрес подключения к комнате.');
@@ -354,9 +351,6 @@ export function initRooms({ onPlay }) {
   copyAddressButton.addEventListener('click', copyLocalAddress);
   codeInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') joinRoom();
-  });
-  portInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') createRoom();
   });
   playButton.addEventListener('click', () => {
     if (!currentRoom?.localAddress || busy) return;

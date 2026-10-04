@@ -221,7 +221,7 @@ fn community_client() -> Result<&'static reqwest::Client, LauncherError> {
         return Ok(client);
     }
     let client = reqwest::Client::builder()
-        .user_agent("ChillLauncher/1.7.3")
+        .user_agent("ChillLauncher/1.7.6")
         .no_proxy()
         .dns_resolver(Arc::new(PublicDns))
         .connect_timeout(Duration::from_secs(8))
@@ -387,7 +387,7 @@ async fn gateway_loader_catalog(mc_version: &str) -> Result<serde_json::Value, S
         reqwest::Url::parse(&format!("{ORIGIN}/mirror/v1/loaders")).map_err(|e| e.to_string())?;
     url.query_pairs_mut().append_pair("version", mc_version);
     let client = reqwest::Client::builder()
-        .user_agent("ChillLauncher/1.7.3")
+        .user_agent("ChillLauncher/1.7.6")
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(60))
         .build()

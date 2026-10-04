@@ -38,7 +38,8 @@
 .rooms-sidebar-state.is-active { color: #e1ccff; background: #453950; border-color: #74618d; }
 .rooms-sidebar-state.is-error { color: #ffe0d7; background: #684039; border-color: #bd8078; }
 
-.rooms-modal-box { width: min(860px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: min(850px, calc(100dvh - 16px)); }
+#modal-rooms { padding-top: 40px; box-sizing: border-box; }
+.rooms-modal-box { width: min(860px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: min(850px, calc(100dvh - 56px)); }
 .rooms-modal-header { padding: 17px 22px; }
 .rooms-heading { display: flex; align-items: center; gap: 13px; min-width: 0; }
 .rooms-heading-mark { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 1px solid #718974; border-radius: 12px; background: #324338; color: #d4c5ff; }
@@ -104,6 +105,18 @@
 .rooms-active-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .rooms-active-actions .rooms-action-primary { margin: 0; min-width: 200px; }
 .rooms-error { margin: 15px 0 0; padding: 11px 13px; border: 1px solid #ad736e; border-radius: 9px; background: #46312f; color: #ffd3cc; font-size: 12px; line-height: 1.45; }
+.rooms-member-section { margin-top: 18px; }
+.rooms-member-section h3 { margin: 0 0 10px; font-size: 13px; color: var(--theme-text, #e6f2e2); }
+.rooms-members { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.room-member { display: flex; gap: 11px; align-items: center; padding: 12px; border: 1px solid var(--color-border, #617c68); border-radius: 12px; background: var(--color-surface, #26382c); color: var(--color-text, #e6f2e2); }
+.room-member-avatar { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 9px; overflow: hidden; background: rgba(255,255,255,.08); color: inherit; }
+.room-member-avatar img { width: 100%; height: 100%; image-rendering: pixelated; }
+.room-member-info { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 5px; }
+.room-member-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.room-member-provider { font-size: 10px; opacity: .75; line-height: 1.4; }
+.room-member-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 9px; }
+.room-member-badges span { border: 1px solid currentColor; border-radius: 6px; padding: 3px 5px; opacity: .75; }
+@media (max-width: 700px) { .rooms-members { grid-template-columns: 1fr; } }
 .rooms-footnote { display: flex; gap: 9px; margin-top: 17px; color: #cfdfce; font-size: 13px; line-height: 1.5; }
 .rooms-footnote > span:first-child { flex: none; color: #c9b8fa; font-size: 15px; line-height: 1; }
 .rooms-modal-box button:focus-visible, .btn-rooms-sidebar:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }

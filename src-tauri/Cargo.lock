@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "craft-launcher"
-version = "1.7.3"
+version = "1.7.6"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

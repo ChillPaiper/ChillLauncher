@@ -123,7 +123,7 @@
       <!-- Main stage -->
       <div id="main-banner">
         <div class="hero-copy">
-          <span class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> CHILLLAUNCHER 1.7.3</span>
+          <span class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> CHILLLAUNCHER 1.7.6</span>
           <div class="banner-title">
             <h1 class="hero-title">Мир начинается<br><span class="hero-title-accent">здесь.</span></h1>
             <p>Выбери версию, собери свой стиль и отправляйся играть. Всё нужное уже под рукой.</p>
@@ -711,9 +711,8 @@
           <section class="rooms-choice rooms-choice-host" aria-labelledby="rooms-host-title">
             <div class="rooms-choice-number">01 <span>СОЗДАТЬ</span></div>
             <h3 id="rooms-host-title">Позвать друзей</h3>
-            <p>Открой мир для сети в Minecraft или запусти свой локальный сервер. Укажи его порт, затем поделись кодом комнаты.</p>
-            <div class="rooms-field"><label for="room-port">Порт мира или сервера</label><input id="room-port" class="input-styled" type="number" min="1" max="65535" value="25565" inputmode="numeric" /></div>
-            <p class="rooms-field-hint">После входа в мир: Пауза → Открыть для сети. Порт мира должен совпадать с портом комнаты.</p>
+            <p>Создай комнату и поделись кодом с друзьями. Открой мир для сети в Minecraft или запусти свой локальный сервер.</p>
+            <p class="rooms-field-hint">После входа в мир: Пауза → Открыть для сети. Подключение настроится автоматически.</p>
             <button id="room-create" class="rooms-action rooms-action-primary" type="button">Создать комнату <span aria-hidden="true">↗</span></button>
           </section>
           <section class="rooms-choice rooms-choice-guest" aria-labelledby="rooms-guest-title">
@@ -729,17 +728,14 @@
         <section id="rooms-active" class="rooms-active hidden" aria-live="polite">
           <div class="rooms-active-heading"><span class="rooms-live-dot" aria-hidden="true"></span><span id="rooms-role">Комната создана</span><span id="rooms-participants" class="rooms-participants"></span></div>
           <div id="rooms-transport" class="rooms-transport" aria-live="polite">Ищем прямое соединение · сервер на подхвате</div>
-          <p id="rooms-host-settings" class="rooms-host-settings hidden"></p>
           <div id="rooms-host-guide" class="rooms-host-guide hidden">
             <strong>Как открыть одиночный мир</strong>
             <ol>
               <li>Запусти Minecraft через лаунчер и войди в свой мир.</li>
               <li>Нажми Esc → «Открыть для сети». В новых версиях этот пункт может называться «Настройки сетевой игры».</li>
-              <li>Укажи свой желаемый порт и подтверди открытие мира.</li>
-              <li>Убедись, что порт в сообщении Minecraft совпал, и отправь друзьям код комнаты ниже.</li>
+              <li>Подтверди открытие мира и отправь друзьям код комнаты ниже.</li>
             </ol>
-            <p id="rooms-guide-legacy" class="hidden">В старых версиях Minecraft порт выбирается автоматически. Если он отличается, выйди из комнаты и создай её снова с портом из чата игры.</p>
-            <p>Для локального сервера укажи его порт.</p>
+            <p>Открытый мир или локальный сервер определяется автоматически.</p>
           </div>
           <div class="rooms-code-card"><span class="rooms-code-label">КОД КОМНАТЫ</span><div class="rooms-code-row"><strong id="rooms-code" class="rooms-code">—</strong><button id="room-copy" class="rooms-copy" type="button" title="Скопировать код комнаты" aria-label="Скопировать код комнаты">Копировать</button></div><span id="rooms-active-hint" class="rooms-active-hint"></span></div>
           <div id="rooms-local-connect" class="rooms-local-connect hidden">
@@ -752,10 +748,11 @@
             <p>Пока попробуйте Radmin VPN: хозяин и друзья входят в одну сеть Radmin, затем подключаются в Minecraft по адресу хозяина и порту открытого мира. Мы работаем над более удобным подключением.</p>
             <a href="https://www.radmin-vpn.com/" target="_blank" rel="noopener noreferrer">Открыть Radmin VPN ↗</a>
           </div>
+          <div class="rooms-member-section"><h3>Участники комнаты</h3><div id="rooms-members" class="rooms-members" role="list"></div></div>
           <div class="rooms-active-actions"><button id="room-play" class="rooms-action rooms-action-primary hidden" type="button">Играть с другом <span aria-hidden="true">↗</span></button><button id="room-leave" class="rooms-action rooms-action-exit" type="button">Выйти из комнаты</button></div>
         </section>
         <p id="rooms-error" class="rooms-error hidden" role="alert"></p>
-        <div class="rooms-footnote"><span aria-hidden="true">ⓘ</span><span>Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети с тем же портом.</span></div>
+        <div class="rooms-footnote"><span aria-hidden="true">ⓘ</span><span>Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети или локальный сервер работает.</span></div>
       </div>
     </div>
   </div>

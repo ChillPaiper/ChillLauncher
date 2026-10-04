@@ -67,6 +67,11 @@ func TestRoomHasSixCharactersFourteenUniqueAddressesAndReleasesCode(t *testing.T
 		t.Fatal("incorrect participant limit")
 	}
 	s.mu.Unlock()
+	leaveCtx, leaveCancel := context.WithTimeout(context.Background(), time.Second)
+	if err := host.Write(leaveCtx, websocket.MessageText, []byte(`{"type":"leave"}`)); err != nil {
+		t.Fatal(err)
+	}
+	leaveCancel()
 	host.CloseNow()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
@@ -84,6 +89,45 @@ func TestRoomHasSixCharactersFourteenUniqueAddressesAndReleasesCode(t *testing.T
 	_, again := connection(t, url, Join{Type: "create", Port: 1212, Public: pub(t)})
 	if again.Code != "ABCDEF" || again.Room == w.Room {
 		t.Fatal("reused code retained encryption identity")
+	}
+}
+
+func TestPortlessRoomSharesPublicProfilesAndActualWorld(t *testing.T) {
+	_, url := service(t)
+	hostProfile := &Profile{Nickname: "HostPlayer", Provider: "microsoft"}
+	host, w := connection(t, url, Join{Type: "create", Public: pub(t), Profile: hostProfile})
+	if w.Port != 0 || w.Members[0].Profile.Nickname != "HostPlayer" {
+		t.Fatal("portless host profile missing")
+	}
+	guest, joined := connection(t, url, Join{Type: "join", Code: w.Code, Public: pub(t), Profile: &Profile{Nickname: "GuestPlayer", Provider: "elyby"}})
+	if len(joined.Members) != 2 || joined.Members[1].Profile.Provider != "elyby" {
+		t.Fatal("guest profile missing")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := host.Write(ctx, websocket.MessageText, []byte(`{"type":"world","port":1488}`)); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		_, data, err := guest.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var update Update
+		_ = json.Unmarshal(data, &update)
+		if update.WorldPort == 1488 {
+			break
+		}
+	}
+	// A guest cannot advertise a fake host-world address.
+	if err := guest.Write(ctx, websocket.MessageText, []byte(`{"type":"world","port":1212}`)); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		_, _, err := guest.Read(ctx)
+		if err != nil {
+			break
+		}
 	}
 }
 func TestCollisionRetriesWithoutReplacingRoom(t *testing.T) {

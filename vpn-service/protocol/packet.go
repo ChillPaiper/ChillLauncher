@@ -126,7 +126,7 @@ func (c *Cipher) Open(frame []byte) (byte, []byte, error) {
 }
 
 // Allow only IPv4 traffic within 10.10.0.0/28. ICMP is available for ping;
-// Minecraft TCP is restricted to the advertised host port. The helper has no
+// TCP goes only between guests and the host. Legacy rooms retain their port policy. The helper has no
 // default route and never forwards unrelated LAN or internet packets.
 func ValidateIP(packet []byte, source, destination byte, hostPort uint16) error {
 	if source < 1 || source > Participants || destination < 1 || destination > Participants || len(packet) < 20 || len(packet) > MTU || packet[0]>>4 != 4 {
@@ -151,13 +151,20 @@ func ValidateIP(packet []byte, source, destination byte, hostPort uint16) error 
 		}
 		return nil
 	}
-	if packet[9] != 6 || len(packet) < header+20 || hostPort == 0 {
+	if packet[9] != 6 || len(packet) < header+20 {
 		return errors.New("only Minecraft TCP and ICMP permitted")
 	}
 	// All Minecraft connections go to the host at slot 1. The reverse direction
 	// must originate from that same port; other Windows services stay inaccessible.
 	from := binary.BigEndian.Uint16(packet[header : header+2])
 	to := binary.BigEndian.Uint16(packet[header+2 : header+4])
+	if hostPort == 0 {
+		gamePort := to
+		if source == 1 { gamePort = from }
+		if source != 1 && destination != 1 { return errors.New("TCP must connect to room host") }
+		switch gamePort { case 0, 135, 139, 445, 3389, 5985, 5986: return errors.New("Windows service is outside room policy") }
+		return nil
+	}
 	if (destination == 1 && to == hostPort) || (source == 1 && from == hostPort) {
 		return nil
 	}

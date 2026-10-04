@@ -7,7 +7,7 @@ const ORIGIN: &str = "https://download.chillpaiper.ru/mirror/v1/curseforge";
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("ChillLauncher/1.7.3")
+        .user_agent("ChillLauncher/1.7.6")
         .timeout(Duration::from_secs(300))
         .redirect(reqwest::redirect::Policy::none())
         .build()

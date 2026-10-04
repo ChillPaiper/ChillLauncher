@@ -535,6 +535,30 @@ Downloading libraries...|Downloading libraries...
 Downloading assets...|Downloading assets...
 Downloading client...|Downloading client...
 Download complete!|Download complete!
+Не удалось восстановить связь с сервером комнат. Проверь интернет и войди в комнату снова. Виртуальный адрес не изменялся.|Could not reconnect to the room server. Check your connection and rejoin the room. The virtual address has not changed.
+Создай комнату и поделись кодом с друзьями. Открой мир для сети в Minecraft или запусти свой локальный сервер.|Create a room and share its code with friends. Open your Minecraft world to LAN or start your local server.
+После входа в мир: Пауза → Открыть для сети. Подключение настроится автоматически.|After entering your world: Pause → Open to LAN. The connection is configured automatically.
+Подтверди открытие мира и отправь друзьям код комнаты ниже.|Open the world to LAN and send your friends the room code below.
+Открытый мир или локальный сервер определяется автоматически.|The open world or local server is detected automatically.
+Участники комнаты|Room members
+Вход через Microsoft|Signed in with Microsoft
+Вход через Ely.by|Signed in with Ely.by
+Вход без авторизации|Offline account
+Старая версия лаунчера|Older launcher version
+Хозяин|Host
+Ты|You
+Восстанавливает связь|Reconnecting
+Участник {0}|Member {0}
+Выбери аккаунт перед входом в комнату|Choose an account before entering a room
+У аккаунта нет ника|The account has no nickname
+У аккаунта нет способа входа|The account has no sign-in provider
+Некорректный профиль комнаты|Invalid room profile
+Некорректное изображение скина|Invalid skin image
+Связь прервалась. Восстанавливаем ту же комнату: код и виртуальный адрес сохраняются.|Connection interrupted. Reconnecting to the same room: the code and virtual address stay the same.
+Отправь код друзьям. В Minecraft открой мир для сети или запусти локальный сервер. Лаунчер найдёт открытый мир автоматически.|Share the code with friends. Open your Minecraft world to LAN or start a local server. The launcher will detect the open world automatically.
+Ждём, пока хозяин откроет мир для сети или запустит сервер.|Waiting for the host to open a world to LAN or start a server.
+Адрес открытого мира найден автоматически. Если Minecraft уже открыт: Сетевая игра → Прямое подключение.|The open world's address was detected automatically. If Minecraft is already running: Multiplayer → Direct Connection.
+Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети или локальный сервер работает.|The room works while the host's launcher is running and their world is open to LAN or their local server is running.
 `.trim().split('\n').map(line => {
   const split = line.indexOf('|');
   if (split < 1) throw new Error('Invalid locale entry');

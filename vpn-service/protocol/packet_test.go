@@ -92,3 +92,29 @@ func TestRoomPolicyBlocksInternetOtherServicesAndSpoofing(t *testing.T) {
 		t.Fatal("internet traffic permitted")
 	}
 }
+
+func TestPortlessRoomAllowsActualGamePortAndBlocksSystemServices(t *testing.T) {
+	p := make([]byte, 40)
+	p[0] = 0x45
+	p[9] = 6
+	binary.BigEndian.PutUint16(p[2:4], 40)
+	copy(p[12:20], []byte{10, 10, 0, 2, 10, 10, 0, 1})
+	binary.BigEndian.PutUint16(p[20:22], 40000)
+	for _, port := range []uint16{1212, 1488, 25565, 51004} {
+		binary.BigEndian.PutUint16(p[22:24], port)
+		if err := ValidateIP(p, 2, 1, 0); err != nil {
+			t.Fatal(port, err)
+		}
+	}
+	for _, port := range []uint16{0, 135, 139, 445, 3389, 5985, 5986} {
+		binary.BigEndian.PutUint16(p[22:24], port)
+		if ValidateIP(p, 2, 1, 0) == nil {
+			t.Fatal("system service exposed", port)
+		}
+	}
+	p[19] = 3
+	binary.BigEndian.PutUint16(p[22:24], 1488)
+	if ValidateIP(p, 2, 3, 0) == nil {
+		t.Fatal("guest service exposed")
+	}
+}

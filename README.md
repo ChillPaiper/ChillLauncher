@@ -1,6 +1,6 @@
 # ChillLauncher
 
-Minecraft Java launcher for Windows 10/11 x64. Current release: **1.7.3**.
+Minecraft Java launcher for Windows 10/11 x64. Current release: **1.7.6**.
 
 The repository is private while the launcher is being polished. Downloads are served from [download.chillpaiper.ru](https://download.chillpaiper.ru/).
 
@@ -18,9 +18,9 @@ The repository is private while the launcher is being polished. Downloads are se
 
 ## Rooms
 
-The host opens a Minecraft world to LAN or starts a local server, then uses the same port in the launcher room. Older Minecraft versions choose a LAN port automatically: use the port shown in the game chat. Guests use the displayed virtual address, usually `10.10.0.1:<host-port>`.
+The host creates a room, opens a Minecraft world to LAN or starts a local Java server, then shares the room code. Minecraft LAN announcements and listening Java servers supply the actual connection address automatically. There is no manual port setting. Members show their selected account nickname, skin head and sign-in provider.
 
-Keep both launchers and the host world running. The first adapter setup requests Windows administrator permission. The room forwards Minecraft TCP on its selected port and ICMP echo within the room; it does not replace the system's default network connection. Other VPN routes can conflict with this subnet.
+Keep both launchers and the host world running. The first adapter setup requests Windows administrator permission. Room TCP is limited to the host and the isolated subnet, with Java-specific Windows firewall rules and blocked system-service ports; it does not replace the system's default network connection. Other VPN routes can conflict with this subnet.
 
 ## Source layout
 
@@ -36,13 +36,13 @@ Keep both launchers and the host world running. The first adapter setup requests
 | `download-site-beta/` | Download site and downloadable theme assets |
 | `design/` | Release preparation, build and deployment scripts |
 
-## Build 1.7.3
+## Build 1.7.6
 
 Requirements: Node.js, Rust, Go 1.24+, Windows C++ build tools and WebView2/Tauri build prerequisites. Install npm dependencies with `npm ci`.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File design/build-release-173.ps1
-python design/verify-release-173.py
+powershell -ExecutionPolicy Bypass -File design/build-release-176.ps1
+python design/verify-release-176.py
 ```
 
 The build script compiles the Go helper before the launcher, then builds the uninstaller and embeds both binaries into the setup program. Adjust the tool paths near the top of the script for your machine. The signed Wintun library and its licence are bundled under `vpn-service/adapter/`.

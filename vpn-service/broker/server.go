@@ -28,32 +28,37 @@ const Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 var CodePattern = regexp.MustCompile(`^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$`)
 
 type Join struct {
-	Type   string `json:"type"`
-	Code   string `json:"code,omitempty"`
-	Port   uint16 `json:"port,omitempty"`
-	Public string `json:"public"`
-	Token  string `json:"token,omitempty"`
+	Type    string   `json:"type"`
+	Code    string   `json:"code,omitempty"`
+	Port    uint16   `json:"port,omitempty"`
+	Public  string   `json:"public"`
+	Token   string   `json:"token,omitempty"`
+	Profile *Profile `json:"profile,omitempty"`
 }
 type Member struct {
-	Slot     byte   `json:"slot"`
-	Public   string `json:"public"`
-	Endpoint string `json:"endpoint,omitempty"`
+	Slot      byte     `json:"slot"`
+	Public    string   `json:"public"`
+	Endpoint  string   `json:"endpoint,omitempty"`
+	Profile   *Profile `json:"profile,omitempty"`
+	Connected bool     `json:"connected"`
 }
 type Welcome struct {
-	Type    string   `json:"type"`
-	Code    string   `json:"code"`
-	Room    string   `json:"room"`
-	Slot    byte     `json:"slot"`
-	Port    uint16   `json:"port"`
-	Token   string   `json:"token"`
-	UDPKey  string   `json:"udpKey"`
-	UDPPort int      `json:"udpPort"`
-	UDPHost string   `json:"udpHost,omitempty"`
-	Members []Member `json:"members"`
+	Type      string   `json:"type"`
+	Code      string   `json:"code"`
+	Room      string   `json:"room"`
+	Slot      byte     `json:"slot"`
+	Port      uint16   `json:"port"`
+	Token     string   `json:"token"`
+	UDPKey    string   `json:"udpKey"`
+	UDPPort   int      `json:"udpPort"`
+	UDPHost   string   `json:"udpHost,omitempty"`
+	Members   []Member `json:"members"`
+	WorldPort uint16   `json:"worldPort,omitempty"`
 }
 type Update struct {
-	Type    string   `json:"type"`
-	Members []Member `json:"members"`
+	Type      string   `json:"type"`
+	Members   []Member `json:"members"`
+	WorldPort uint16   `json:"worldPort,omitempty"`
 }
 type outgoing struct {
 	kind websocket.MessageType
@@ -64,6 +69,7 @@ type peer struct {
 	room          *room
 	slot          byte
 	public, token string
+	profile       *Profile
 	udpKey        []byte
 	udpCounter    uint64
 	endpoint      string
@@ -75,10 +81,11 @@ type peer struct {
 	connected     bool
 }
 type room struct {
-	code, id string
-	port     uint16
-	members  map[byte]*peer
-	created  time.Time
+	code, id  string
+	port      uint16
+	worldPort uint16
+	members   map[byte]*peer
+	created   time.Time
 }
 type budget struct {
 	at       time.Time
@@ -140,7 +147,7 @@ func members(r *room) []Member {
 	out := make([]Member, 0, len(r.members))
 	for i := byte(1); i <= protocol.Participants; i++ {
 		if p := r.members[i]; p != nil {
-			out = append(out, Member{Slot: i, Public: p.public, Endpoint: p.endpoint})
+			out = append(out, Member{Slot: i, Public: p.public, Endpoint: p.endpoint, Profile: p.profile, Connected: p.connected})
 		}
 	}
 	return out
@@ -159,7 +166,7 @@ func enqueue(p *peer, v any) bool {
 	}
 }
 func (s *Server) broadcast(r *room) {
-	value := Update{Type: "members", Members: members(r)}
+	value := Update{Type: "members", Members: members(r), WorldPort: r.worldPort}
 	for _, p := range r.members {
 		if p.connected {
 			enqueue(p, value)
@@ -167,6 +174,9 @@ func (s *Server) broadcast(r *room) {
 	}
 }
 func (s *Server) join(p *peer, message Join) (Welcome, error) {
+	if err := ValidateProfile(message.Profile); err != nil {
+		return Welcome{}, err
+	}
 	key, e := base64.StdEncoding.DecodeString(message.Public)
 	if e != nil || len(key) != 32 {
 		return Welcome{}, errors.New("invalid public key")
@@ -196,13 +206,11 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 		}
 		r = old.room
 		p.slot, token, udpKey = old.slot, old.token, old.udpKey
+		p.profile = old.profile
 		p.udpCounter, p.endpoint, p.lastBind = old.udpCounter, old.endpoint, old.lastBind
 		old.room = nil // A late close from the old connection cannot remove its replacement.
 		old.cancel()
 	} else if message.Type == "create" {
-		if message.Port == 0 {
-			return Welcome{}, errors.New("invalid Minecraft port")
-		}
 		if len(s.rooms) >= 200 {
 			return Welcome{}, errors.New("room capacity reached")
 		}
@@ -239,12 +247,15 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 	}
 	p.room = r
 	p.public = message.Public
+	if message.Type != "resume" {
+		p.profile = message.Profile
+	}
 	p.token = token
 	p.udpKey = udpKey
 	p.connected = true
 	r.members[p.slot] = p
 	s.tokens[token] = p
-	welcome := Welcome{Type: "welcome", Code: r.code, Room: r.id, Slot: p.slot, Port: r.port, Token: token, UDPKey: base64.StdEncoding.EncodeToString(udpKey), UDPPort: s.udpPort, UDPHost: s.UDPHost, Members: members(r)}
+	welcome := Welcome{Type: "welcome", Code: r.code, Room: r.id, Slot: p.slot, Port: r.port, Token: token, UDPKey: base64.StdEncoding.EncodeToString(udpKey), UDPPort: s.udpPort, UDPHost: s.UDPHost, Members: members(r), WorldPort: r.worldPort}
 	return welcome, nil
 }
 func (s *Server) detach(p *peer) {
@@ -254,6 +265,7 @@ func (s *Server) detach(p *peer) {
 		return
 	}
 	p.connected = false
+	s.broadcast(p.room)
 	s.mu.Unlock()
 	time.AfterFunc(ResumeGrace, func() {
 		s.mu.Lock()
@@ -396,7 +408,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
-	conn.SetReadLimit(protocol.MaxFrame + 4096)
+	conn.SetReadLimit(64 << 10)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 	defer cancel()
 	p := &peer{conn: conn, queue: make(chan outgoing, 64), cancel: cancel}
@@ -404,7 +416,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	initCtx, initCancel := context.WithTimeout(ctx, 10*time.Second)
 	kind, data, e := conn.Read(initCtx)
 	initCancel()
-	if e != nil || kind != websocket.MessageText || len(data) > 2048 {
+	if e != nil || kind != websocket.MessageText || len(data) > 4096 {
 		return
 	}
 	var message Join
@@ -459,6 +471,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if string(data) == `{"type":"leave"}` {
 				s.remove(p)
 				return
+			}
+			var world struct {
+				Type string `json:"type"`
+				Port uint16 `json:"port"`
+			}
+			if len(data) <= 128 && json.Unmarshal(data, &world) == nil && world.Type == "world" {
+				s.mu.Lock()
+				allowed := p.room != nil && p.slot == 1 && p.room.port == 0
+				if allowed {
+					p.room.worldPort = world.Port
+					s.broadcast(p.room)
+				}
+				s.mu.Unlock()
+				if allowed {
+					continue
+				}
 			}
 			conn.Close(websocket.StatusPolicyViolation, "unexpected control message")
 			return

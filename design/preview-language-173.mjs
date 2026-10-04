@@ -34,7 +34,8 @@ import{toast}from'/js/toast.js';import{showConfirm}from'/js/confirm.js';
 import{initVersions}from'/js/versions.js';
 const controls=document.createElement('div');controls.style='position:fixed;right:12px;top:50px;z-index:9999;display:flex;gap:6px';
 for(const [label,action]of[
-['Preview: room',()=>{for(const cb of fixtureListeners.get('vpn-room-status')||[])cb({payload:{state:'connected',mode:'guest',code:'ABC123',participants:2,hostPort:25565,localAddress:'10.10.0.1:25565',transport:'relay'}});document.getElementById('btn-rooms').click()}],
+['Preview: room',()=>{for(const cb of fixtureListeners.get('vpn-room-status')||[])cb({payload:{state:'connected',mode:'guest',code:'ABCDEF',participants:3,localAddress:'10.10.0.1:1488',transport:'relay',members:[{slot:1,host:true,connected:true,profile:{nickname:'HostPlayer',provider:'microsoft'}},{slot:2,self:true,connected:true,profile:{nickname:'ElyPlayer',provider:'elyby'}},{slot:3,connected:false,profile:{nickname:'OfflinePlayer',provider:'offline'}}]}});document.getElementById('btn-rooms').click()}],
+['Preview: host',()=>{for(const cb of fixtureListeners.get('vpn-room-status')||[])cb({payload:{state:'connected',mode:'host',code:'ABCDEF',participants:14,transport:'relay',members:Array.from({length:14},(_,i)=>({slot:i+1,host:i===0,self:i===0,connected:true,profile:{nickname:'Player_'+(i+1),provider:['microsoft','elyby','offline'][i%3]}}))}});document.getElementById('btn-rooms').click()}],
 ['Preview: notice',()=>toast('Не удалось войти в комнату: HTTP 503','error',60000)],
 ['Preview: confirm',()=>showConfirm({title:'Удаление версии',message:'Удалить версию <b>1.21.1</b> и освободить <b>128.7 МБ</b> места на диске?',confirmText:'Удалить',cancelText:'Отмена'})]
  ,['Preview: bundled catalog',()=>{fixtureManifestMode='bundled';return initVersions()}]

@@ -35,13 +35,14 @@ var driver []byte
 var driverLicense []byte
 
 type Device struct {
-	mu      sync.RWMutex
-	adapter *wintun.Adapter
-	session wintun.Session
-	lock    *os.File
-	closed  bool
-	started bool
-	closing chan struct{}
+	mu       sync.RWMutex
+	adapter  *wintun.Adapter
+	session  wintun.Session
+	lock     *os.File
+	closed   bool
+	started  bool
+	closing  chan struct{}
+	javaDone chan struct{}
 }
 
 func ensureDriver() (*os.File, error) {
@@ -152,8 +153,13 @@ func checkConflict(ownAllowed bool) error {
 	}
 	return nil
 }
+func roomJavaRules() error {
+	return command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+		"$ErrorActionPreference='Stop'; $paths=@(Get-Process java,javaw -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique); foreach($path in $paths){ if(!$path){continue}; $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($path))).Replace('-','').Substring(0,16); $name='ChillLauncherRoomJava-'+$hash; if(!(Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue)){ New-NetFirewallRule -Name $name -DisplayName 'ChillLauncher Minecraft room' -Group 'ChillLauncherRoomJava' -Direction Inbound -Action Allow -Protocol TCP -Program $path -LocalAddress 10.10.0.1 -RemoteAddress 10.10.0.0/28 -Profile Any | Out-Null } }")
+}
+
 func Create(slot byte, port uint16) (client.Device, error) {
-	if slot < 1 || slot > protocol.Participants || port == 0 {
+	if slot < 1 || slot > protocol.Participants {
 		return nil, errors.New("invalid room address")
 	}
 	if e := checkConflict(false); e != nil {
@@ -206,10 +212,31 @@ func Create(slot byte, port uint16) (client.Device, error) {
 	// Rules are restricted to this adapter and room subnet, never 'allow all'.
 	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomMinecraft")
 	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomPing")
-	if slot == 1 {
+	if slot == 1 && port != 0 {
 		if e = command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name=ChillLauncherRoomMinecraft", "dir=in", "action=allow", "protocol=TCP", fmt.Sprintf("localport=%d", port), "localip=10.10.0.1", "remoteip=10.10.0.0/28", "profile=any", "enable=yes"); e != nil {
 			return nil, e
 		}
+	}
+	if slot == 1 && port == 0 {
+		// Only Java programs receive inbound TCP on our isolated room address.
+		// Refresh while the room is active so a game started later also works.
+		if e = roomJavaRules(); e != nil {
+			return nil, e
+		}
+		device.javaDone = make(chan struct{})
+		go func() {
+			defer close(device.javaDone)
+			ticker := time.NewTicker(8 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-device.closing:
+					return
+				case <-ticker.C:
+					_ = roomJavaRules()
+				}
+			}
+		}()
 	}
 	if e = command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name=ChillLauncherRoomPing", "dir=in", "action=allow", "protocol=icmpv4:8,any", fmt.Sprintf("localip=10.10.0.%d", slot), "remoteip=10.10.0.0/28", "profile=any", "enable=yes"); e != nil {
 		return nil, e
@@ -283,6 +310,10 @@ func (d *Device) Close() error {
 	d.adapter.Close()
 	d.lock.Close()
 	d.mu.Unlock()
+	if d.javaDone != nil {
+		<-d.javaDone
+	}
+	_ = command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-NetFirewallRule -Group 'ChillLauncherRoomJava' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue")
 	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomMinecraft")
 	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomPing")
 	return nil

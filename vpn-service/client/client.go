@@ -30,22 +30,31 @@ type Device interface {
 	Close() error
 }
 type Factory func(byte, uint16) (Device, error)
+type Participant struct {
+	Slot      byte            `json:"slot"`
+	Host      bool            `json:"host"`
+	Self      bool            `json:"self"`
+	VirtualIP string          `json:"virtualIp"`
+	Profile   *broker.Profile `json:"profile,omitempty"`
+	Connected bool            `json:"connected"`
+}
 type Status struct {
-	State        string `json:"state"`
-	Code         string `json:"code"`
-	Mode         string `json:"mode"`
-	Participants int    `json:"participants"`
-	HostPort     uint16 `json:"hostPort"`
-	LocalAddress string `json:"localAddress"`
-	VirtualIP    string `json:"virtualIp"`
-	DirectPeers  int    `json:"directPeers"`
-	Transport    string `json:"transport"`
-	Error        string `json:"error,omitempty"`
+	State        string        `json:"state"`
+	Code         string        `json:"code"`
+	Mode         string        `json:"mode"`
+	Participants int           `json:"participants"`
+	Members      []Participant `json:"members"`
+	LocalAddress string        `json:"localAddress"`
+	VirtualIP    string        `json:"virtualIp"`
+	DirectPeers  int           `json:"directPeers"`
+	Transport    string        `json:"transport"`
+	Error        string        `json:"error,omitempty"`
 }
 type Config struct {
 	Mode       string
 	Code       string
 	Port       uint16
+	Profile    *broker.Profile
 	DisableUDP bool
 	Factory    Factory
 	OnStatus   func(Status)
@@ -67,11 +76,14 @@ type engine struct {
 	privatePublic string
 	makeCipher    func([]byte, byte) (*protocol.Cipher, error)
 	reconnecting  bool
+	membership    []broker.Member
+	worldPort     uint16
+	controls      chan uint16
 }
 
 func Run(ctx context.Context, cfg Config) error { return run(ctx, Endpoint, cfg) }
 func run(ctx context.Context, url string, cfg Config) error {
-	if cfg.Factory == nil || cfg.OnStatus == nil || (cfg.Mode != "host" && cfg.Mode != "guest") || (cfg.Mode == "host" && cfg.Port == 0) || (cfg.Mode == "guest" && !broker.CodePattern.MatchString(cfg.Code)) {
+	if cfg.Factory == nil || cfg.OnStatus == nil || (cfg.Mode != "host" && cfg.Mode != "guest") || (cfg.Mode == "guest" && !broker.CodePattern.MatchString(cfg.Code)) {
 		return errors.New("invalid room settings")
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -81,7 +93,7 @@ func run(ctx context.Context, url string, cfg Config) error {
 		return e
 	}
 	public := base64.StdEncoding.EncodeToString(private.PublicKey().Bytes())
-	message := broker.Join{Type: "join", Code: cfg.Code, Public: public}
+	message := broker.Join{Type: "join", Code: cfg.Code, Public: public, Profile: cfg.Profile}
 	if cfg.Mode == "host" {
 		message.Type = "create"
 		message.Port = cfg.Port
@@ -109,7 +121,7 @@ func run(ctx context.Context, url string, cfg Config) error {
 		}
 		leaveRoom(url, broker.Join{Code: welcome.Code, Token: welcome.Token, Public: public})
 	}()
-	if !broker.CodePattern.MatchString(welcome.Code) || welcome.Slot < 1 || welcome.Slot > 14 || welcome.Port == 0 || len(welcome.Room) != 32 || (cfg.Mode == "host" && welcome.Slot != 1) || (cfg.Mode == "guest" && welcome.Slot == 1) {
+	if !broker.CodePattern.MatchString(welcome.Code) || welcome.Slot < 1 || welcome.Slot > 14 || len(welcome.Room) != 32 || (cfg.Mode == "host" && welcome.Slot != 1) || (cfg.Mode == "guest" && welcome.Slot == 1) {
 		return errors.New("invalid room assignment")
 	}
 	device, e := cfg.Factory(welcome.Slot, welcome.Port)
@@ -117,7 +129,7 @@ func run(ctx context.Context, url string, cfg Config) error {
 		return e
 	}
 	defer device.Close()
-	engine := &engine{cfg: cfg, welcome: welcome, links: map[byte]*link{}, device: device, relay: make(chan []byte, 128), privatePublic: public}
+	engine := &engine{cfg: cfg, welcome: welcome, links: map[byte]*link{}, device: device, relay: make(chan []byte, 128), privatePublic: public, worldPort: welcome.WorldPort, controls: make(chan uint16, 1)}
 	engine.makeCipher = func(bytes []byte, slot byte) (*protocol.Cipher, error) {
 		return protocol.NewCipher(private, bytes, welcome.Room, welcome.Slot, slot)
 	}
@@ -159,6 +171,9 @@ func run(ctx context.Context, url string, cfg Config) error {
 		go engine.readUDP(ctx)
 		go engine.traverse(ctx)
 	}
+	if cfg.Mode == "host" && welcome.Port == 0 {
+		go engine.discoverWorld(ctx)
+	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	engine.status()
@@ -191,7 +206,7 @@ func run(ctx context.Context, url string, cfg Config) error {
 					return ctx.Err()
 				}
 				if time.Now().After(deadline) {
-					return errors.New("Не удалось восстановить связь с сервером комнат. Проверь интернет и войди в комнату снова. Порт Minecraft не изменялся.")
+					return errors.New("Не удалось восстановить связь с сервером комнат. Проверь интернет и войди в комнату снова. Виртуальный адрес не изменялся.")
 				}
 				// Alternate a direct TLS connection to our VPS and the normal DNS path.
 				// Both verify the certificate for rooms.chillpaiper.ru.
@@ -207,6 +222,7 @@ func run(ctx context.Context, url string, cfg Config) error {
 					}
 					engine.mu.Lock()
 					engine.reconnecting = false
+					engine.worldPort = next.WorldPort
 					engine.mu.Unlock()
 					engine.status()
 					connectionFailure = engine.connection(ctx, conn)
@@ -301,7 +317,7 @@ func handshake(ctx context.Context, endpoint string, message broker.Join, origin
 	if err != nil {
 		return nil, broker.Welcome{}, err
 	}
-	conn.SetReadLimit(8192)
+	conn.SetReadLimit(64 << 10)
 	data, _ := json.Marshal(message)
 	if err = conn.Write(dialCtx, websocket.MessageText, data); err == nil {
 		var kind websocket.MessageType
@@ -351,6 +367,9 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 				report(errors.New("invalid coordinator update"))
 				return
 			}
+			e.mu.Lock()
+			e.worldPort = update.WorldPort
+			e.mu.Unlock()
 			if err = e.members(update.Members); err != nil {
 				report(err)
 				return
@@ -364,6 +383,15 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 			select {
 			case <-linkCtx.Done():
 				return
+			case port := <-e.controls:
+				writeCtx, done := context.WithTimeout(linkCtx, 10*time.Second)
+				data, _ := json.Marshal(map[string]any{"type": "world", "port": port})
+				err := conn.Write(writeCtx, websocket.MessageText, data)
+				done()
+				if err != nil {
+					report(err)
+					return
+				}
 			case data := <-e.relay:
 				writeCtx, done := context.WithTimeout(linkCtx, 10*time.Second)
 				err := conn.Write(writeCtx, websocket.MessageBinary, data)
@@ -400,6 +428,9 @@ func (e *engine) members(members []broker.Member) error {
 			return errors.New("invalid member identity")
 		}
 		seen[member.Slot] = true
+		if err := broker.ValidateProfile(member.Profile); err != nil {
+			return err
+		}
 		key, err := base64.StdEncoding.DecodeString(member.Public)
 		if err != nil || len(key) != 32 {
 			return errors.New("invalid peer public key")
@@ -439,6 +470,7 @@ func (e *engine) members(members []broker.Member) error {
 		return errors.New("room membership incomplete")
 	}
 	e.links = next
+	e.membership = append([]broker.Member(nil), members...)
 	return nil
 }
 func (e *engine) status() {
@@ -459,7 +491,20 @@ func (e *engine) status() {
 	} else if direct > 0 {
 		transport = "mixed"
 	}
-	value := Status{State: "connected", Code: e.welcome.Code, Mode: e.cfg.Mode, Participants: len(e.links) + 1, HostPort: e.welcome.Port, LocalAddress: fmt.Sprintf("10.10.0.1:%d", e.welcome.Port), VirtualIP: fmt.Sprintf("10.10.0.%d", e.welcome.Slot), DirectPeers: direct, Transport: transport}
+	address := ""
+	port := e.worldPort
+	if e.welcome.Port != 0 {
+		port = e.welcome.Port
+	}
+	if port != 0 {
+		address = fmt.Sprintf("10.10.0.1:%d", port)
+	}
+	people := make([]Participant, 0, len(e.membership))
+	for _, member := range e.membership {
+		person := Participant{Slot: member.Slot, Host: member.Slot == 1, Self: member.Slot == e.welcome.Slot, VirtualIP: fmt.Sprintf("10.10.0.%d", member.Slot), Profile: member.Profile, Connected: member.Connected}
+		people = append(people, person)
+	}
+	value := Status{State: "connected", Code: e.welcome.Code, Mode: e.cfg.Mode, Participants: len(people), Members: people, LocalAddress: address, VirtualIP: fmt.Sprintf("10.10.0.%d", e.welcome.Slot), DirectPeers: direct, Transport: transport}
 	if e.reconnecting {
 		value.State = "reconnecting"
 	}
