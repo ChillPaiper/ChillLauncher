@@ -1,5 +1,4 @@
 use crate::error::LauncherError;
-use futures::StreamExt;
 
 pub mod fabric;
 pub mod forge;
@@ -74,35 +73,7 @@ pub(crate) async fn fetch_json_limited(
         }))
         .build()?;
 
-    let response = client.get(mirror::transport_url(parsed.as_str())?).send().await?;
-    if !response.status().is_success() {
-        return Err(LauncherError::Download(format!(
-            "Metadata request failed with HTTP {}",
-            response.status()
-        )));
-    }
-    if response
-        .content_length()
-        .is_some_and(|length| length > max_size)
-    {
-        return Err(LauncherError::Download(
-            "Metadata response is too large".to_string(),
-        ));
-    }
-
-    let mut body = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk?;
-        if body.len() as u64 + chunk.len() as u64 > max_size {
-            return Err(LauncherError::Download(
-                "Metadata response is too large".to_string(),
-            ));
-        }
-        body.extend_from_slice(&chunk);
-    }
-
-    Ok(serde_json::from_slice(&body)?)
+    mirror::fetch_json(&client, parsed.as_str(), max_size).await
 }
 
 #[cfg(test)]

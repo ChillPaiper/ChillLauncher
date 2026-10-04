@@ -15,6 +15,7 @@ let latestNeoForgeVersion = null; // auto-selected, not shown to user
 let loaderRequestGeneration = 0;
 let availableLoaders = {};
 let requestedLoader = 'vanilla';
+let manifestRequestGeneration = 0;
 
 export function getSelectedVersion()         { return selectedVersion; }
 export function getSelectedFabricLoader()    { return latestFabricLoader; }
@@ -242,13 +243,17 @@ export function updateLoaderOptions() {
 }
 
 export async function initVersions() {
-  setHTML(versionSelect, '<option value="">Загрузка...</option>');
+  const request = ++manifestRequestGeneration;
+  const catalogStatus = document.getElementById('version-catalog-status');
+  if (catalogStatus) setText(catalogStatus, 'Обновление каталога версий...');
+  if (!versions.length) setHTML(versionSelect, '<option value="">Загрузка...</option>');
 
   const gameDirInput = document.getElementById('game-dir-input');
   const gameDir = gameDirInput?.value?.trim() || localStorage.getItem('game_dir') || await invoke('get_game_dir');
   if (gameDir) {
     try {
       const res = await invoke('get_installed_versions', { gameDir });
+      if (request !== manifestRequestGeneration) return;
       installedMap = (typeof res === 'object' && res !== null) ? res : {};
     } catch (e) {
       console.warn('Could not check installed versions:', e);
@@ -257,7 +262,14 @@ export async function initVersions() {
 
   try {
     const manifest = await invoke('fetch_version_manifest');
-    versions = manifest.versions || [];
+    if (request !== manifestRequestGeneration) return;
+    if (!Array.isArray(manifest.versions) || !manifest.versions.length) throw Error('Version catalog is empty');
+    versions = manifest.versions;
+    if (catalogStatus) setText(catalogStatus, manifest._catalog_source === 'cache'
+      ? 'Сеть недоступна: показан сохранённый каталог. Для загрузки выбери доступное зеркало.'
+      : manifest._catalog_source === 'bundled'
+        ? 'Сеть недоступна: показан каталог из сборки. Для загрузки выбери доступное зеркало.'
+        : 'Каталог версий обновлён.');
 
     renderVersionOptions();
 
@@ -270,7 +282,16 @@ export async function initVersions() {
     onVersionChange();
 
   } catch (err) {
+    if (request !== manifestRequestGeneration) return;
     console.warn('Network manifest fetch failed, falling back to offline installed versions:', err);
+    // Keep the full catalog and its download URLs when a refresh fails.
+    if (versions.some(v => v.url)) {
+      renderVersionOptions();
+      onVersionChange();
+      if (catalogStatus) setText(catalogStatus, 'Не удалось обновить каталог. Сохранён предыдущий список версий.');
+      return;
+    }
+    if (catalogStatus) setText(catalogStatus, 'Каталог недоступен. Выбери другое зеркало и обнови список версий.');
     const installedIds = Object.keys(installedMap).filter(id => installedMap[id]?.installed);
     if (installedIds.length > 0) {
       versions = installedIds.map(id => ({ id, type: 'release', url: '' }));

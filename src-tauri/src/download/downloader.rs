@@ -170,6 +170,9 @@ impl Drop for TemporaryDownload {
 pub struct Downloader;
 
 impl Downloader {
+    pub(crate) fn is_installing() -> bool {
+        ACTIVE_INSTALLS.get().is_some_and(|installs| installs.lock().map_or(true, |active| !active.is_empty()))
+    }
     fn read_process_output_tail<R: Read>(
         mut reader: R,
         maximum: usize,
@@ -1368,10 +1371,7 @@ impl Downloader {
             Err(error) => return Err(error.into()),
         };
 
-        let resp = client
-            .get(crate::version::mirror::transport_url(url)?)
-            .send()
-            .await?;
+        let resp = crate::version::mirror::send(client, url).await?;
         let file_name = Path::new(local_path)
             .file_name()
             .and_then(|n| n.to_str())
@@ -1545,10 +1545,7 @@ impl Downloader {
                 "Untrusted NeoForge installer URL".to_string(),
             ));
         }
-        let response = client
-            .get(crate::version::mirror::transport_url(&url)?)
-            .send()
-            .await?;
+        let response = crate::version::mirror::send(client, &url).await?;
         let bytes_vec =
             Self::response_bytes_bounded(response, MAX_LOADER_INSTALLER_SIZE, "NeoForge installer")
                 .await?;
@@ -1732,10 +1729,7 @@ impl Downloader {
                     "Untrusted Forge installer URL".into(),
                 ));
             }
-            let response = client
-                .get(crate::version::mirror::transport_url(&url)?)
-                .send()
-                .await?;
+            let response = crate::version::mirror::send(client, &url).await?;
             if response.status() == reqwest::StatusCode::NOT_FOUND {
                 continue;
             }
@@ -2066,40 +2060,7 @@ impl Downloader {
                 url
             )));
         }
-        let response = client
-            .get(crate::version::mirror::transport_url(url)?)
-            .send()
-            .await?;
-        if !response.status().is_success() {
-            return Err(LauncherError::Download(format!(
-                "HTTP {} while downloading metadata",
-                response.status()
-            )));
-        }
-        if response
-            .content_length()
-            .is_some_and(|length| length > limit)
-        {
-            return Err(LauncherError::Download(
-                "Metadata response is too large".to_string(),
-            ));
-        }
-
-        let mut body = Vec::new();
-        let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk?;
-            let next_len = (body.len() as u64)
-                .checked_add(chunk.len() as u64)
-                .ok_or_else(|| LauncherError::Download("Metadata size overflow".to_string()))?;
-            if next_len > limit {
-                return Err(LauncherError::Download(
-                    "Metadata response is too large".to_string(),
-                ));
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Ok(serde_json::from_slice(&body)?)
+        crate::version::mirror::fetch_json(client, url, limit).await
     }
 
     /// Check OS rules for a library entry — public alias for use in launch::builder

@@ -18,6 +18,11 @@
 .server-field { display: grid; align-content: start; gap: 7px; min-width: 0; }
 .server-field > label { font-size: 11px; font-weight: 650; color: #c1d0bf; }
 .server-select-wrap { position: relative; min-width: 0; }
+.settings-select-wrap { position: relative; min-width: 0; }
+.settings-select-wrap .custom-select-trigger { width: 100%; }
+.settings-select-wrap .custom-select-item { min-height: 38px; }
+.setting-card:has(.custom-select-trigger.open) { z-index: 10000; }
+.custom-select-trigger[aria-disabled="true"] { opacity: .55; cursor: wait; }
 .server-panel-fields .custom-select-trigger { min-height: 44px; padding: 10px 34px 10px 13px; font: 600 13px/1.3 var(--font-sans); }
 .server-panel-fields .custom-select-menu { text-align: left; }
 .server-panel-fields .custom-select-item[hidden] { display: none; }

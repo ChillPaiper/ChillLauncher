@@ -1,5 +1,22 @@
 // Launcher-owned copy only. Placeholder values are kept as data, never HTML.
 export const english = Object.fromEntries(`
+Источник загрузки Minecraft|Minecraft download source
+Автоматически (рекомендуется)|Automatic (recommended)
+Выбранный источник используется первым. Если он недоступен, лаунчер пробует остальные зеркала. Выбор сохраняется.|The selected source is tried first. If it is unavailable, the launcher tries other mirrors. Your choice is saved.
+Автоматический выбор: наш сервер, официальные сайты, BMCLAPI и Google Drive.|Automatic selection: our server, official websites, BMCLAPI and Google Drive.
+Прямая загрузка с официальных сайтов Minecraft и загрузчиков модов.|Download directly from the official Minecraft and mod loader websites.
+Файлы из Google Drive передаются через наш сервер. Вход в Google не требуется.|Google Drive files are delivered through our server. No Google sign-in is needed.
+Наш сервер использует свой кеш, Google Drive и проверенные зеркала.|Our server uses its cache, Google Drive and verified mirrors.
+Зеркало BMCLAPI для Minecraft, библиотек и поддерживаемых загрузчиков. Остальные файлы загружаются через резервные источники.|BMCLAPI mirrors Minecraft, libraries and supported loaders. Other files use fallback sources.
+Обновить список версий|Refresh version list
+Обновление каталога версий...|Refreshing version catalog...
+Каталог версий обновлён.|Version catalog updated.
+Сеть недоступна: показан сохранённый каталог. Для загрузки выбери доступное зеркало.|Network unavailable: showing the saved catalog. Select a reachable mirror to download.
+Сеть недоступна: показан каталог из сборки. Для загрузки выбери доступное зеркало.|Network unavailable: showing the bundled catalog. Select a reachable mirror to download.
+Не удалось обновить каталог. Сохранён предыдущий список версий.|Could not refresh the catalog. The previous version list has been kept.
+Каталог недоступен. Выбери другое зеркало и обнови список версий.|Catalog unavailable. Select another mirror and refresh the version list.
+Не удалось выбрать источник загрузки: {0}|Could not select the download source: {0}
+Дождись окончания установки Minecraft перед сменой источника|Wait for Minecraft installation to finish before changing the source
 . При первом запуске Paper может скачать серверные файлы Minecraft — установленная игра не затрагивается.|. On its first start, Paper may download Minecraft server files. Your installed game is unaffected.
 0 КБ|0 KB
 0 МБ|0 MB

@@ -1,7 +1,6 @@
 /// Fetches and parses the per-version metadata JSON from Mojang.
 /// This JSON contains download links for client.jar, libraries, and assets.
 use crate::error::LauncherError;
-use futures::StreamExt;
 
 const MAX_VERSION_METADATA_SIZE: u64 = 16 * 1024 * 1024;
 
@@ -41,25 +40,8 @@ impl VersionMeta {
                 }
             }))
             .build()?;
-        let response = client.get(super::mirror::transport_url(parsed.as_str())?).send().await?;
-        if !response.status().is_success() {
-            return Err(LauncherError::Download(format!(
-                "Version metadata request failed with HTTP {}",
-                response.status()
-            )));
-        }
-        let mut body = Vec::new();
-        let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk?;
-            if body.len() as u64 + chunk.len() as u64 > MAX_VERSION_METADATA_SIZE {
-                return Err(LauncherError::Download(
-                    "Version metadata is too large".to_string(),
-                ));
-            }
-            body.extend_from_slice(&chunk);
-        }
-        let metadata: serde_json::Value = serde_json::from_slice(&body)?;
+        let metadata =
+            super::mirror::fetch_json(&client, parsed.as_str(), MAX_VERSION_METADATA_SIZE).await?;
         if metadata.get("id").and_then(|id| id.as_str()) != Some(version_id) {
             return Err(LauncherError::Download(
                 "Version metadata ID does not match the requested version".to_string(),

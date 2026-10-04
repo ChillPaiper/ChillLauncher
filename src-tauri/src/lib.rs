@@ -412,6 +412,7 @@ pub fn run() {
             export_account_skin,
             // Versions
             fetch_version_manifest,
+            crate::version::mirror::set_download_source,
             fetch_version_meta,
             fetch_fabric_versions,
             fetch_forge_versions,

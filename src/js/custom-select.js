@@ -20,9 +20,13 @@ export function setupCustomSelect(selectEl) {
   trigger.className = 'custom-select-trigger select-styled';
   trigger.tabIndex = 0;
   trigger.setAttribute('role', 'button');
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.setAttribute('aria-labelledby', selectEl.labels?.[0]?.id || selectEl.id + '-value');
 
   const valueSpan = document.createElement('span');
   valueSpan.className = 'custom-select-value';
+  valueSpan.id = selectEl.id + '-value';
 
   const arrow = document.createElement('div');
   arrow.className = 'select-arrow';
@@ -35,6 +39,9 @@ export function setupCustomSelect(selectEl) {
   // Create dropdown menu container
   const menu = document.createElement('div');
   menu.className = 'custom-select-menu hidden';
+  menu.setAttribute('role', 'listbox');
+  menu.id = selectEl.id + '-menu';
+  trigger.setAttribute('aria-controls', menu.id);
   wrap.appendChild(menu);
 
   let searchInput = null;
@@ -101,6 +108,8 @@ export function setupCustomSelect(selectEl) {
   };
 
   const updateTriggerText = () => {
+    trigger.setAttribute('aria-disabled', String(selectEl.disabled));
+    trigger.tabIndex = selectEl.disabled ? -1 : 0;
     let selectedOpt = null;
     if (selectEl.value) {
       selectedOpt = Array.from(selectEl.options).find(o => o.value === selectEl.value && !o.disabled);
@@ -134,6 +143,9 @@ export function setupCustomSelect(selectEl) {
     const isSelected = opt.value === currentValue;
     item.className = 'custom-select-item' + (isSelected ? ' selected' : '');
     item.dataset.value = opt.value;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(isSelected));
+    item.tabIndex = -1;
 
     const rawText = opt.textContent || '';
     const hasCheck = rawText.includes('✓');
@@ -154,6 +166,7 @@ export function setupCustomSelect(selectEl) {
     item.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (selectEl.disabled) return;
       selectEl.value = opt.value;
       updateTriggerText();
       selectEl.dispatchEvent(new Event('change', { bubbles: true }));
@@ -192,11 +205,13 @@ export function setupCustomSelect(selectEl) {
   };
 
   const openMenu = () => {
+    if (selectEl.disabled) return;
     // Close other open custom dropdowns
     document.querySelectorAll('.custom-select-menu:not(.hidden)').forEach(m => {
       if (m !== menu) {
         m.classList.add('hidden');
         m.previousElementSibling?.classList.remove('open');
+        m.previousElementSibling?.setAttribute('aria-expanded', 'false');
         if (m.parentElement) m.parentElement.style.zIndex = '';
       }
     });
@@ -214,6 +229,7 @@ export function setupCustomSelect(selectEl) {
     menu.style.maxHeight = `${Math.max(110, Math.min(wanted, openUp ? above : below))}px`;
     menu.classList.remove('hidden');
     trigger.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
     wrap.style.zIndex = '9999';
 
     if (searchInput) {
@@ -233,6 +249,7 @@ export function setupCustomSelect(selectEl) {
   const closeMenu = () => {
     menu.classList.add('hidden');
     trigger.classList.remove('open');
+    trigger.setAttribute('aria-expanded', 'false');
     wrap.style.zIndex = '';
     if (searchInput && searchInput.value) {
       searchInput.value = '';
@@ -260,8 +277,26 @@ export function setupCustomSelect(selectEl) {
         closeMenu();
       }
     } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       closeMenu();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (menu.classList.contains('hidden')) openMenu();
+      const items = [...itemsScroll.querySelectorAll('.custom-select-item:not([hidden])')];
+      (e.key === 'ArrowDown' ? items[0] : items.at(-1))?.focus();
     }
+  });
+
+  menu.addEventListener('keydown', (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'Enter', ' ', 'Escape'].includes(e.key) || e.target === searchInput) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const items = [...itemsScroll.querySelectorAll('.custom-select-item:not([hidden])')];
+    const index = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { closeMenu(); trigger.focus(); }
+    else if (e.key === 'Enter' || e.key === ' ') { items[index]?.click(); trigger.focus(); }
+    else items[(index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
   });
 
   // Close on outside click
@@ -289,6 +324,7 @@ export function setupCustomSelect(selectEl) {
   // Observe select element for DOM option changes from JS
   const observer = new MutationObserver(() => {
     updateTriggerText();
+    if (selectEl.disabled) closeMenu();
     if (!menu.classList.contains('hidden')) {
       renderMenu();
     }
@@ -311,7 +347,7 @@ export function initCustomSelects() {
   const loaderSelect = document.getElementById('loader-select');
   if (versionSelect) setupCustomSelect(versionSelect);
   if (loaderSelect) setupCustomSelect(loaderSelect);
-  ['server-platform', 'server-version', 'server-ram'].forEach(id => {
+  ['server-platform', 'server-version', 'server-ram', 'language-select', 'download-source-select'].forEach(id => {
     setupCustomSelect(document.getElementById(id));
   });
 }

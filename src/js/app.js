@@ -19,6 +19,7 @@ import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
 import { initRooms } from './rooms.js';
 import { initI18n } from './i18n.js';
+import { initDownloadSources } from './download-sources.js';
 
 // ── Titlebar Controls ────────────────────────────────────────
 document.getElementById('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
@@ -431,6 +432,8 @@ async function initRamMax() {
 // ── Boot ─────────────────────────────────────────────────────
 async function boot() {
   initI18n();
+  initCustomSelects();
+  await initDownloadSources();
   await initThemes();
   initSeasonalWeather();
   await initGameDir();
@@ -444,7 +447,6 @@ async function boot() {
   await initVersions();
   initRooms({ onPlay: launchSelectedGame });
   initModsManager();
-  initCustomSelects();
   await updateAllContentCounts();
 }
 

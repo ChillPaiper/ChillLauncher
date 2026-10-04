@@ -346,10 +346,7 @@ async fn fetch_runtime_bytes(
             "Java runtime URL is not trusted".to_string(),
         ));
     }
-    let response = client
-        .get(crate::version::mirror::transport_url(url)?)
-        .send()
-        .await?
+    let response = crate::version::mirror::send(client, url).await?
         .error_for_status()?;
     if response
         .content_length()
@@ -445,10 +442,7 @@ async fn download_runtime_file(
         .write(true)
         .create_new(true)
         .open(destination)?;
-    let response = client
-        .get(crate::version::mirror::transport_url(url)?)
-        .send()
-        .await?
+    let response = crate::version::mirror::send(client, url).await?
         .error_for_status()?;
     if response
         .content_length()

@@ -81,11 +81,7 @@ fn download_token(html: &str, filename: &str) -> Result<String, String> {
 }
 
 async fn official_page(client: &reqwest::Client, url: &str) -> Result<String, String> {
-    let response = client
-        .get(super::mirror::transport_url(url).map_err(|e| e.to_string())?)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let response = super::mirror::send(client, url).await.map_err(|e| e.to_string())?;
     if !response.status().is_success()
         || response
             .content_length()
@@ -131,11 +127,7 @@ pub(super) async fn download_installer(
     let landing = official_page(&client, &landing_url).await?;
     let token = download_token(&landing, &filename)?;
     let file_url = format!("https://optifine.net/downloadx?f={filename}&x={token}");
-    let mut response = client
-        .get(super::mirror::transport_url(&file_url).map_err(|e| e.to_string())?)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut response = super::mirror::send(&client, &file_url).await.map_err(|e| e.to_string())?;
     if !response.status().is_success()
         || response
             .content_length()
@@ -432,8 +424,7 @@ pub async fn install_optifine(
         if !destination.exists() {
             let url = "https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar";
             let response =
-                reqwest::get(super::mirror::transport_url(url).map_err(|e| e.to_string())?)
-                    .await
+                super::mirror::send(&reqwest::Client::new(), url).await
                     .map_err(|e| e.to_string())?;
             if !response.status().is_success()
                 || response

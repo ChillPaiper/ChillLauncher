@@ -14,6 +14,7 @@ The repository is private while the launcher is being polished. Downloads are se
 - Classic and six downloadable seasonal themes, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
 - Russian and English interface languages, switched immediately under Settings and remembered between launches. Usernames, file paths and third-party content keep their original spelling.
 - Game download gateway, Google Drive storage through server-side rclone and additional upstream mirrors. Client downloads retain file integrity checks; OAuth credentials stay on the server.
+- Settings use the same dropdowns as version selection, including interface language and download source. Automatic, Microsoft/Mojang, Google Drive, ChillLauncher VPS and BMCLAPI preferences are remembered locally. Catalogs use independent bounded requests, a validated local cache and a bundled full manifest for blocked/offline starts; a failed refresh preserves existing entries and download URLs.
 
 ## Rooms
 
