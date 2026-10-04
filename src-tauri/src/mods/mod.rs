@@ -2787,6 +2787,24 @@ pub fn sync_isolated_mods_for_launch(
     let prepare_result = (|| -> Result<(), String> {
         copy_mod_set(&base_mods, &rollback_dir, true)?;
 
+        // An older build cannot tell a stale cache from a manually edited JAR.
+        // Preserve that cache once for recovery, outside every loader's mods path.
+        if previous_version.is_some()
+            && baseline.is_none()
+            && !mod_file_states(&rollback_dir)?.is_empty()
+        {
+            let backups = ensure_child_directory(game_path, &[".chilllauncher-mod-backups"])?;
+            let recovery = ensure_child_directory(
+                &backups,
+                &[&format!(
+                    "{}-{}",
+                    previous_version.as_deref().unwrap(),
+                    unique
+                )],
+            )?;
+            copy_mod_set(&rollback_dir, &recovery, true)?;
+        }
+
         reconcile_active_mods(
             &base_mods,
             &backup_mods,
@@ -3080,6 +3098,24 @@ mod tests {
         assert!(!library.join("deleted.jar").exists());
         assert!(!active.join("disabled.jar").exists());
         assert!(!active.join("deleted.jar").exists());
+        let recovery = fs::read_dir(root.join(".chilllauncher-mod-backups"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert_eq!(
+            fs::read(recovery.join("deleted.jar")).unwrap(),
+            b"old active"
+        );
+        // The snapshot makes migration one-shot; subsequent launches add no backups.
+        sync_isolated_mods_for_launch(game, Some("1.20.1"), true).unwrap();
+        assert_eq!(
+            fs::read_dir(root.join(".chilllauncher-mod-backups"))
+                .unwrap()
+                .count(),
+            1
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
