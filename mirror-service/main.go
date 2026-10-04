@@ -173,6 +173,16 @@ func (c *cache) permitted(u *url.URL) bool {
 	return true
 }
 func (c *cache) evict(required int64) error {
+	return c.evictWithSpace(required, freeSpace)
+}
+
+// The filesystem is shared with site releases and the prewarm cache. A cache
+// below its own byte limit may still need eviction to maintain the disk reserve.
+func (c *cache) evictWithSpace(required int64, available func(string) (int64, error)) error {
+	free, e := available(c.root)
+	if e != nil {
+		return e
+	}
 	var total int64
 	type candidate struct {
 		key string
@@ -187,7 +197,7 @@ func (c *cache) evict(required int64) error {
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].v.Updated.Before(list[j].v.Updated) })
 	for _, x := range list {
-		if total+c.reserved+required <= c.limit {
+		if total+c.reserved+required <= c.limit && free-required-c.reserved >= 1<<30 {
 			break
 		}
 		if e := os.Remove(c.path(x.key)); e != nil && !errors.Is(e, os.ErrNotExist) {
@@ -196,13 +206,13 @@ func (c *cache) evict(required int64) error {
 		_ = os.Remove(filepath.Join(c.root, x.key+".json"))
 		delete(c.entries, x.key)
 		total -= x.v.Size
+		free, e = available(c.root)
+		if e != nil {
+			return e
+		}
 	}
 	if total+c.reserved+required > c.limit {
 		return errors.New("cache capacity reached")
-	}
-	free, e := freeSpace(c.root)
-	if e != nil {
-		return e
 	}
 	if free-required-c.reserved < 1<<30 {
 		return errors.New("less than 1 GiB reserve disk space")

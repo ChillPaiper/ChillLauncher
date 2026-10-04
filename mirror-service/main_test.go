@@ -165,6 +165,42 @@ func TestCacheHasSingleProcessOwner(t *testing.T) {
 	}
 }
 
+func TestDiskReserveEvictsIdleCacheEvenBelowCacheLimit(t *testing.T) {
+	c, e := newCache(t.TempDir(), 64<<20)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { c.lock.Close() })
+	for _, key := range []string{"idle", "pinned", "active"} {
+		if e := os.WriteFile(c.path(key), []byte("data"), 0600); e != nil {
+			t.Fatal(e)
+		}
+		c.entries[key] = entry{Size: 4}
+	}
+	c.pinned["pinned"] = 1
+	c.active["active"] = make(chan struct{})
+	space := func(string) (int64, error) {
+		if _, e := os.Stat(c.path("idle")); os.IsNotExist(e) {
+			return (1 << 30) + 4, nil
+		}
+		return (1 << 30) - 1, nil
+	}
+	if e := c.evictWithSpace(1, space); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := os.Stat(c.path("idle")); !os.IsNotExist(e) {
+		t.Fatal("idle cache did not release disk space")
+	}
+	for _, key := range []string{"pinned", "active"} {
+		if _, e := os.Stat(c.path(key)); e != nil {
+			t.Fatal("in-use cache was removed", key, e)
+		}
+	}
+	if e := c.evictWithSpace(1, func(string) (int64, error) { return (1 << 30) - 1, nil }); e == nil {
+		t.Fatal("disk reserve bypassed with only in-use entries")
+	}
+}
+
 func TestPrewarmChecksWholeListBeforeFetching(t *testing.T) {
 	c, e := newCache(t.TempDir(), 64<<20)
 	if e != nil {
