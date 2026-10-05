@@ -98,3 +98,21 @@ test('an invalid palette is rejected before changing the active theme', () => {
   assert.equal(getActiveTheme().id, 'autumn');
   assert.equal(document.documentElement.style.getPropertyValue('--theme-accent'), autumn.palette.accent);
 });
+
+test('the End theme restores cached artwork and its palette after restart', async () => {
+  const end = JSON.parse(await readFile(new URL('../../download-site-beta/themes/v2/end.json', import.meta.url)));
+  storage.set('chill_theme', 'end');
+  invokeImpl = async (command, args) => {
+    if (command === 'list_theme_cache') return ['end'];
+    if (command === 'read_theme' && args.id === 'end') return end;
+    if (command === 'read_theme_art' && args.id === 'end') return autumnArt;
+    if (command === 'refresh_theme') return false;
+    throw new Error(`unexpected command: ${command}`);
+  };
+  await initThemes();
+  assert.equal(getActiveTheme().id, 'end');
+  assert.equal(document.documentElement.dataset.theme, 'end');
+  assert.equal(properties.get('--color-primary'), end.palette.accent);
+  assert.equal(hero.src, autumnArt);
+  applyTheme();
+});

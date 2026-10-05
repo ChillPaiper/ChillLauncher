@@ -847,7 +847,6 @@ export async function refreshInstalledMods() {
     // Update toolbar counter & toggle-all button state
     const toolbarCount = document.getElementById('installed-toolbar-count');
     const btnToggleAllText = document.getElementById('btn-toggle-all-category-text');
-    const btnToggleAllIcon = document.getElementById('btn-toggle-all-category-icon');
     const btnToggleAll = document.getElementById('btn-toggle-all-category');
 
     if (toolbarCount) {
@@ -859,11 +858,9 @@ export async function refreshInstalledMods() {
       btnToggleAll.disabled = list.length === 0;
       if (hasEnabled) {
         if (btnToggleAllText) setText(btnToggleAllText, `Отключить все`);
-        if (btnToggleAllIcon) btnToggleAllIcon.classList.remove('is-enable');
         setAttr(btnToggleAll, 'title', `Отключить все элементы (${list.length})`);
       } else {
         if (btnToggleAllText) setText(btnToggleAllText, `Включить все`);
-        if (btnToggleAllIcon) btnToggleAllIcon.classList.add('is-enable');
         setAttr(btnToggleAll, 'title', `Включить все элементы (${list.length})`);
       }
     }
@@ -892,11 +889,6 @@ export async function refreshInstalledMods() {
 
       const left = document.createElement('div');
       left.className = 'installed-mod-left';
-
-      const iconSpan = document.createElement('span');
-      iconSpan.className = `installed-mod-icon ${meta.iconClass}`;
-      iconSpan.setAttribute('aria-hidden', 'true');
-      left.appendChild(iconSpan);
 
       const info = document.createElement('div');
       info.className = 'installed-mod-info';
@@ -974,11 +966,11 @@ export async function refreshInstalledMods() {
         }
       });
 
-      // Dedicated ChillLauncher delete sticker.
+      // Text actions keep every content category consistent.
       const delBtn = document.createElement('button');
       delBtn.className = 'btn-delete-mod';
       setAttr(delBtn, 'title', `Удалить ${meta.label.toLowerCase()}`);
-      setHTML(delBtn, `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span>`);
+      setText(delBtn, 'Удалить');
       actions.appendChild(delBtn);
 
       row.appendChild(actions);

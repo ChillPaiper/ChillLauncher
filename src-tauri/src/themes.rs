@@ -10,13 +10,14 @@ use std::time::Duration;
 use tauri::Manager;
 
 const THEME_ORIGIN: &str = "https://download.chillpaiper.ru/themes/v2";
-const THEME_IDS: [&str; 6] = [
+const THEME_IDS: [&str; 7] = [
     "autumn",
     "halloween",
     "winter",
     "new-year",
     "spring",
     "summer",
+    "end",
 ];
 const MAX_THEME_BYTES: usize = 16 * 1024;
 const MAX_ART_BYTES: usize = 8 * 1024 * 1024;
@@ -463,6 +464,7 @@ mod tests {
     fn allows_only_known_theme_ids() {
         assert!(valid_id("autumn"));
         assert!(valid_id("new-year"));
+        assert!(valid_id("end"));
         assert!(!valid_id("classic"));
         assert!(!valid_id("../settings"));
     }
@@ -509,6 +511,10 @@ mod tests {
     fn validates_every_published_theme_payload() {
         for (id, bytes) in [
             (
+                "end",
+                include_bytes!("../../download-site-beta/themes/v2/end.json").as_slice(),
+            ),
+            (
                 "autumn",
                 include_bytes!("../../download-site-beta/themes/v1/autumn.json").as_slice(),
             ),
@@ -540,6 +546,10 @@ mod tests {
     #[test]
     fn validates_every_published_seasonal_illustration() {
         for (id, bytes) in [
+            (
+                "end",
+                include_bytes!("../../download-site-beta/themes/v2/end.png").as_slice(),
+            ),
             (
                 "autumn",
                 include_bytes!("../../download-site-beta/themes/v1/autumn.png").as_slice(),

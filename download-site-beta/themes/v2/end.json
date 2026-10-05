@@ -1,0 +1,26 @@
+{
+  "id": "end",
+  "name": "Энд",
+  "description": "Эндерняк, обсидиан и дракон над пустотой.",
+  "version": 1,
+  "revision": 1,
+  "palette": {
+    "bg": "#13101B",
+    "frame": "#1B1725",
+    "sidebar": "#201B2C",
+    "panel": "#2B2439",
+    "panelAlt": "#332A43",
+    "border": "#756687",
+    "text": "#F7F4E5",
+    "muted": "#C8BCD2",
+    "accent": "#DFDAB1",
+    "accentLight": "#F4F0D0",
+    "accentInk": "#211D2B",
+    "accentShadow": "#A39B71",
+    "highlight": "#CCA6F0",
+    "glow": "#9567C2",
+    "hero1": "#282036",
+    "hero2": "#55445C",
+    "hero3": "#5A5840"
+  }
+}

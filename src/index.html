@@ -120,7 +120,7 @@
       <!-- Main stage -->
       <div id="main-banner">
         <div class="hero-copy">
-          <span class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> CHILLLAUNCHER 1.7.8</span>
+          <span class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> CHILLLAUNCHER 1.8.0</span>
           <div class="banner-title">
             <h1 class="hero-title">Мир начинается<br><span class="hero-title-accent">здесь.</span></h1>
             <p>Выбери версию, собери свой стиль и отправляйся играть. Всё нужное уже под рукой.</p>
@@ -219,8 +219,8 @@
               <details class="ely-legacy-login">
                 <summary>Не получается? Войти по логину и паролю</summary>
                 <div class="offline-form">
-                  <input type="text" id="ely-email" class="input-styled" placeholder="Email или логин" />
-                  <input type="password" id="ely-password" class="input-styled" placeholder="Пароль" />
+                  <input autocomplete="off" type="text" id="ely-email" class="input-styled" placeholder="Email или логин" />
+                  <input autocomplete="off" type="password" id="ely-password" class="input-styled" placeholder="Пароль" />
                   <button class="btn-primary btn-elyby" id="btn-ely-login">Войти в аккаунт</button>
                 </div>
               </details>
@@ -231,7 +231,7 @@
         <div class="auth-panel" id="panel-offline">
           <p class="auth-hint">Введи никнейм (от 3 до 16 символов). Аккаунт без авторизации — только для серверов без онлайн-режима.</p>
           <div class="offline-form">
-            <input type="text" id="offline-nick" class="input-styled" placeholder="Никнейм" maxlength="16" />
+            <input autocomplete="off" type="text" id="offline-nick" class="input-styled" placeholder="Никнейм" maxlength="16" />
             <button class="btn-primary" id="btn-offline-add">Добавить</button>
           </div>
           <div id="offline-error" class="auth-error hidden"></div>
@@ -300,9 +300,9 @@
         <section class="setting-card settings-theme-section" aria-labelledby="settings-theme-heading">
           <div class="setting-field-header">
             <span class="setting-title" id="settings-theme-heading">Тема лаунчера</span>
-            <span class="setting-badge-subtle">7 вариантов</span>
+            <span class="setting-badge-subtle">8 вариантов</span>
           </div>
-          <p class="setting-desc">Классика уже в лаунчере. Сезонные темы скачиваются по выбору; их можно удалить с компьютера в любой момент.</p>
+          <p class="setting-desc">Классика уже в лаунчере. Дополнительные темы скачиваются по выбору; их можно удалить с компьютера в любой момент.</p>
           <div id="theme-gallery" class="theme-gallery" aria-label="Доступные темы"></div>
         </section>
 
@@ -334,12 +334,12 @@
               <span class="setting-badge-subtle">Файлы и версии</span>
             </div>
             <div class="gamedir-wrap settings-gamedir-wrap">
-              <input type="text" id="game-dir-input" class="input-styled input-cyber" placeholder=".minecraft" />
+              <input autocomplete="off" type="text" id="game-dir-input" class="input-styled input-cyber" placeholder=".minecraft" />
               <button class="btn-icon" id="btn-browse-dir" title="Выбрать папку игры">
                 <span class="neo-icon neo-icon-folder" aria-hidden="true"></span>
               </button>
-              <button class="btn-icon" id="btn-open-dir" title="Открыть папку в Проводнике">
-                <span class="neo-icon neo-icon-external" aria-hidden="true"></span>
+              <button class="btn-secondary btn-sm directory-open" id="btn-open-dir" title="Открыть папку в Проводнике">
+                <span>Открыть</span>
               </button>
             </div>
             <span class="setting-desc">Здесь хранятся миры, версии, моды и ресурсы Minecraft.</span>
@@ -380,7 +380,7 @@
             <span class="setting-title">Сервер для прямого входа</span>
             <span class="setting-badge-subtle">Опционально</span>
           </div>
-          <input type="text" id="quick-server-input" class="input-styled input-cyber" placeholder="например, mc.hypixel.net или 127.0.0.1:25565" />
+          <input autocomplete="off" type="text" id="quick-server-input" class="input-styled input-cyber" placeholder="например, mc.hypixel.net или 127.0.0.1:25565" />
           <span class="setting-desc">При запуске Minecraft сразу откроется подключение к этому серверу.</span>
         </div>
 
@@ -390,7 +390,7 @@
             <span class="setting-title">Дополнительные аргументы JVM</span>
             <span class="setting-badge-subtle">Java флаги</span>
           </div>
-          <input type="text" id="extra-jvm-args" class="input-styled input-cyber" placeholder="-XX:+UseG1GC" />
+          <input autocomplete="off" type="text" id="extra-jvm-args" class="input-styled input-cyber" placeholder="-XX:+UseG1GC" />
           <span class="setting-desc">Флаги сборщика мусора и параметры производительности Java-процесса.</span>
         </div>
 
@@ -407,7 +407,7 @@
         <section class="setting-card" aria-labelledby="settings-update-heading">
           <div class="setting-field-header">
             <span class="setting-title" id="settings-update-heading">Обновление лаунчера</span>
-            <span class="setting-badge-subtle" id="launcher-current-version">1.7.8</span>
+            <span class="setting-badge-subtle" id="launcher-current-version">1.8.0</span>
           </div>
           <div class="settings-row-toggle">
             <div class="toggle-info">
@@ -542,7 +542,7 @@
           </div>
           <div class="search-input-wrap">
             <span class="search-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg></span>
-            <input type="text" id="mods-search-input" class="input-styled input-cyber" placeholder="Поиск модов на Modrinth (Sodium, Iris, JEI, JourneyMap)..." />
+            <input autocomplete="off" type="text" id="mods-search-input" class="input-styled input-cyber" placeholder="Поиск модов на Modrinth (Sodium, Iris, JEI, JourneyMap)..." />
           </div>
         </div>
         <div class="mods-content-scroll">
@@ -565,11 +565,9 @@
           </div>
           <div class="installed-toolbar-actions">
             <button type="button" class="btn-secondary btn-sm" id="btn-toggle-all-category" title="Включить или отключить все элементы в текущей вкладке">
-              <span id="btn-toggle-all-category-icon" class="toggle-all-icon" aria-hidden="true"></span>
               <span id="btn-toggle-all-category-text">Отключить все</span>
             </button>
             <button type="button" class="btn-secondary btn-sm btn-danger-hover" id="btn-disable-all-global" title="Отключить вообще все моды, шейдеры и текстуры сразу">
-              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M5 5l10 10"/></svg>
               <span>Отключить всё везде</span>
             </button>
           </div>
@@ -589,7 +587,6 @@
     <div class="modal-box modal-logs-box">
       <div class="modal-header">
         <div class="logs-header-title">
-          <span class="neo-icon neo-icon-console modal-title-icon" aria-hidden="true"></span>
           <h2>Консоль Minecraft</h2>
           <span id="logs-game-status" class="logs-status idle">Ожидание</span>
         </div>
@@ -598,9 +595,8 @@
             <input type="checkbox" id="logs-autoscroll" checked />
             Автопрокрутка
           </label>
-          <button class="btn-secondary btn-sm" id="btn-copy-logs" title="Скопировать весь лог"><span class="action-sticker action-sticker-export" aria-hidden="true"></span><span>Копировать</span></button>
+          <button class="btn-secondary btn-sm" id="btn-copy-logs" title="Скопировать весь лог"><span>Копировать</span></button>
           <button class="btn-secondary btn-sm" id="btn-clear-logs" title="Очистить консоль">
-            <span class="action-sticker action-sticker-delete" aria-hidden="true"></span>
             <span>Очистить</span>
           </button>
           <button class="modal-close" id="modal-logs-close" title="Закрыть">
@@ -609,9 +605,7 @@
         </div>
       </div>
       <div class="logs-terminal-wrap">
-        <div id="logs-output" class="logs-terminal">
-          <div class="log-line log-system">[ChillLauncher] Консоль запущена. Логи игры появятся здесь при старте...</div>
-        </div>
+        <div id="logs-output" class="logs-terminal"><div class="log-line log-system">[ChillLauncher] Консоль запущена. Логи игры появятся здесь при старте...</div></div>
       </div>
     </div>
   </div>
@@ -722,14 +716,12 @@
     <div class="modal-box rooms-modal-box">
       <div class="modal-header rooms-modal-header">
         <div class="rooms-heading">
-          <span class="rooms-heading-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/></svg></span>
           <span><span class="rooms-eyebrow">ИГРАЙТЕ ВМЕСТЕ</span><h2 id="rooms-title">Комнаты</h2></span>
         </div>
         <button id="rooms-close" class="modal-close" type="button" aria-label="Закрыть комнаты"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
       </div>
       <div class="rooms-content">
         <div class="rooms-lede">
-          <span class="rooms-lede-icon" aria-hidden="true">✦</span>
           <p>Создай виртуальную сеть и отправь друзьям код из 6 символов. До 14 участников могут играть вместе. Если прямое соединение недоступно, лаунчер подключится через сервер.</p>
         </div>
 
@@ -739,15 +731,15 @@
             <h3 id="rooms-host-title">Позвать друзей</h3>
             <p>Создай комнату и поделись кодом с друзьями. Открой мир для сети в Minecraft или запусти свой локальный сервер.</p>
             <p class="rooms-field-hint">После входа в мир: Пауза → Открыть для сети. Подключение настроится автоматически.</p>
-            <button id="room-create" class="rooms-action rooms-action-primary" type="button">Создать комнату <span aria-hidden="true">↗</span></button>
+            <button id="room-create" class="rooms-action rooms-action-primary" type="button">Создать комнату</button>
           </section>
           <section class="rooms-choice rooms-choice-guest" aria-labelledby="rooms-guest-title">
             <div class="rooms-choice-number">02 <span>ПРИСОЕДИНИТЬСЯ</span></div>
             <h3 id="rooms-guest-title">Играть с другом</h3>
             <p>Попроси у друга код комнаты. После подключения выбери ту же версию Minecraft и нажми «Играть».</p>
-            <div class="rooms-field"><label for="room-code-input">Код приглашения</label><input id="room-code-input" class="input-styled" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Код из 6 символов" /></div>
+            <div class="rooms-field"><label for="room-code-input">Код приглашения</label><input autocomplete="off" id="room-code-input" class="input-styled" type="text" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="Код из 6 символов" /></div>
             <p class="rooms-field-hint">Версия игры и набор модов должны совпадать с версией друга.</p>
-            <button id="room-join" class="rooms-action rooms-action-secondary" type="button">Войти в комнату <span aria-hidden="true">→</span></button>
+            <button id="room-join" class="rooms-action rooms-action-secondary" type="button">Войти в комнату</button>
           </section>
         </div>
 
@@ -775,10 +767,10 @@
             <a href="https://www.radmin-vpn.com/" target="_blank" rel="noopener noreferrer">Открыть Radmin VPN ↗</a>
           </div>
           <div class="rooms-member-section"><h3>Участники комнаты</h3><div id="rooms-members" class="rooms-members" role="list"></div></div>
-          <div class="rooms-active-actions"><button id="room-play" class="rooms-action rooms-action-primary hidden" type="button">Играть с другом <span aria-hidden="true">↗</span></button><button id="room-leave" class="rooms-action rooms-action-exit" type="button">Выйти из комнаты</button></div>
+          <div class="rooms-active-actions"><button id="room-play" class="rooms-action rooms-action-primary hidden" type="button">Играть с другом</button><button id="room-leave" class="rooms-action rooms-action-exit" type="button">Выйти из комнаты</button></div>
         </section>
         <p id="rooms-error" class="rooms-error hidden" role="alert"></p>
-        <div class="rooms-footnote"><span aria-hidden="true">ⓘ</span><span>Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети или локальный сервер работает.</span></div>
+        <div class="rooms-footnote">Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети или локальный сервер работает.</div>
       </div>
     </div>
   </div>

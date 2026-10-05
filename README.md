@@ -1,6 +1,6 @@
 # ChillLauncher
 
-Minecraft Java launcher for Windows 10/11 x64. Current release: **1.7.8**.
+Minecraft Java launcher for Windows 10/11 x64. Current release: **1.8.0**.
 
 The repository is private while the launcher is being polished. Downloads are served from [download.chillpaiper.ru](https://download.chillpaiper.ru/).
 
@@ -11,7 +11,7 @@ The repository is private while the launcher is being polished. Downloads are se
 - Mods, shaders, textures, maps, modpacks and server plugins through Modrinth. CurseForge integration is prepared and awaits its API key.
 - Local Minecraft servers with their own interactive Windows terminal.
 - Rooms with six-character invitation codes and up to 14 participants. The bundled Go helper creates **ChillAdapter** in `10.10.0.0/28`, tries an encrypted direct UDP connection and falls back to an encrypted relay.
-- Classic and six downloadable seasonal themes, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
+- Classic and seven downloadable themes, including the End with an obsidian pillar and Ender Dragon, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
 - Russian and English interface languages, applied after saving Settings and remembered between launches. Usernames, file paths and third-party content keep their original spelling.
 - Game download gateway, Google Drive storage through server-side rclone and additional upstream mirrors. Client downloads retain file integrity checks; OAuth credentials stay on the server.
 - Launcher update checks on every start, optional update notices and a manual check at the end of Settings. Installers download from the ChillLauncher server and must match the release size and SHA-256.
@@ -38,13 +38,13 @@ Keep both launchers and the host world running. The first adapter setup requests
 | `download-site-beta/` | Download site and downloadable theme assets |
 | `design/` | Release preparation, build and deployment scripts |
 
-## Build 1.7.8
+## Build 1.8.0
 
 Requirements: Node.js, Rust, Go 1.24+, Windows C++ build tools and WebView2/Tauri build prerequisites. Install npm dependencies with `npm ci`.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File design/build-release-178.ps1
-python design/verify-release-178.py
+powershell -ExecutionPolicy Bypass -File design/build-release-180.ps1
+python design/verify-release-180.py
 ```
 
 The build script compiles the Go helper before the launcher, then builds the uninstaller and embeds both binaries into the setup program. Adjust the tool paths near the top of the script for your machine. The signed Wintun library and its licence are bundled under `vpn-service/adapter/`.

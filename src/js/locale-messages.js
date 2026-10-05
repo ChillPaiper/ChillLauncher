@@ -48,7 +48,7 @@ export const english = Object.fromEntries(`
 0 МБ|0 MB
 2 ГБ|2 GB
 4 ГБ|4 GB
-7 вариантов|7 themes
+8 вариантов|8 themes
 8 ГБ|8 GB
 Email или логин|Email or username
 Java флаги|Java flags
@@ -196,7 +196,7 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Каталог относится к другой версии|The catalog belongs to a different version
 Категория|Category
 Классика|Classic
-Классика уже в лаунчере. Сезонные темы скачиваются по выбору; их можно удалить с компьютера в любой момент.|Classic is built in. Download seasonal themes when you want them and remove them from your computer at any time.
+Классика уже в лаунчере. Дополнительные темы скачиваются по выбору; их можно удалить с компьютера в любой момент.|Classic is built in. Download extra themes when you want them and remove them from your computer at any time.
 Классическая|Classic
 Код из 6 символов|6-character code
 Код комнаты скопирован.|Room code copied.
@@ -216,6 +216,8 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Копировать|Copy
 Копировать адрес|Copy address
 Лето|Summer
+Энд|The End
+Эндерняк, обсидиан и дракон над пустотой.|End stone, obsidian and a dragon above the void.
 Логи скопированы в буфер обмена|Logs copied to clipboard
 МБ|MB
 МОДЫ & РЕСУРСЫ|MODS & RESOURCES

@@ -4,7 +4,7 @@ import { toast } from './toast.js';
 const { invoke } = window.__TAURI__.core;
 const STORAGE_KEY = 'chill_theme';
 const CLASSIC_ART = 'assets/hero-island-v130.png';
-const ART_THEME_IDS = new Set(['autumn', 'halloween', 'winter', 'new-year', 'spring', 'summer']);
+const ART_THEME_IDS = new Set(['autumn', 'halloween', 'winter', 'new-year', 'spring', 'summer', 'end']);
 const PALETTE_KEYS = [
   'bg', 'frame', 'sidebar', 'panel', 'panelAlt', 'border', 'text', 'muted',
   'accent', 'accentLight', 'accentInk', 'accentShadow', 'highlight', 'glow',
@@ -35,6 +35,7 @@ export const THEME_CATALOG = [
   { id: 'new-year', name: 'Новый год', description: 'Хвойный лес, гирлянды и праздничное золото.' },
   { id: 'spring', name: 'Весна', description: 'Свежая зелень и цветение.' },
   { id: 'summer', name: 'Лето', description: 'Солнце, луг и яркое небо.' },
+  { id: 'end', name: 'Энд', description: 'Эндерняк, обсидиан и дракон над пустотой.' },
 ];
 
 let activeTheme = CLASSIC_THEME;
