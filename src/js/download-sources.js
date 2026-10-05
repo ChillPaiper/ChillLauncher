@@ -13,6 +13,17 @@ const notes = {
   bmclapi: 'Зеркало BMCLAPI для Minecraft, библиотек и поддерживаемых загрузчиков. Остальные файлы загружаются через резервные источники.',
 };
 
+export function renderDownloadSourceNote() {
+  const select = document.getElementById('download-source-select');
+  setText(document.getElementById('download-source-note'), notes[normalizeSource(select.value)]);
+}
+
+export async function applyDownloadSource(value) {
+  const source = normalizeSource(value);
+  await window.__TAURI__.core.invoke('set_download_source', { source });
+  return source;
+}
+
 export async function initDownloadSources() {
   const { invoke } = window.__TAURI__.core;
   const select = document.getElementById('download-source-select');
@@ -32,25 +43,7 @@ export async function initDownloadSources() {
   }
   update();
   select?.addEventListener('change', async () => {
-    if (busy) return;
-    const next = normalizeSource(select.value);
-    busy = true;
-    select.disabled = true;
-    if (refresh) refresh.disabled = true;
-    try {
-      await invoke('set_download_source', { source: next });
-      source = next;
-      localStorage.setItem(storageKey, source);
-      update();
-      await initVersions();
-    } catch (error) {
-      update();
-      toast(`Не удалось выбрать источник загрузки: ${error}`, 'error');
-    } finally {
-      busy = false;
-      select.disabled = false;
-      if (refresh) refresh.disabled = false;
-    }
+    renderDownloadSourceNote();
   });
   refresh?.addEventListener('click', async () => {
     if (busy) return;

@@ -12,6 +12,7 @@ mod rooms;
 mod server;
 mod storage;
 mod themes;
+mod updates;
 pub mod version;
 mod vpn_rooms;
 
@@ -351,6 +352,13 @@ fn open_game_folder(game_dir: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn validate_game_directory(game_dir: String) -> Result<(), String> {
+    crate::path_safety::game_directory(&game_dir, true)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn is_game_running() -> bool {
     crate::launch::builder::get_running_game_count() > 0
 }
@@ -411,6 +419,9 @@ pub fn run() {
             delete_account_skin,
             export_account_skin,
             // Versions
+            updates::check_launcher_update,
+            validate_game_directory,
+            updates::install_launcher_update,
             fetch_version_manifest,
             crate::version::mirror::set_download_source,
             fetch_version_meta,

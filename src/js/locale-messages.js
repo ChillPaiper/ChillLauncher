@@ -1,5 +1,31 @@
 // Launcher-owned copy only. Placeholder values are kept as data, never HTML.
 export const english = Object.fromEntries(`
+Изменения применяются после нажатия «Сохранить настройки».|Changes apply after you click “Save settings”.
+Обновление лаунчера|Launcher update
+Показывать новые обновления|Show new updates
+Проверять версию при запуске и предлагать обновление.|Check the launcher version on startup and offer updates.
+Проверить обновление|Check for updates
+Скачать обновление|Download update
+Проверка...|Checking...
+Доступно обновление|Update available
+Обновление загрузится с сервера ChillLauncher. Затем откроется установщик.|The update will download from the ChillLauncher server, then the installer will open.
+Больше не показывать|Don't show again
+Позже|Later
+Обновиться|Update now
+Не удалось проверить обновления. Попробуйте позже.|Could not check for updates. Please try again later.
+Установлена последняя версия.|You have the latest version.
+Загрузка обновления...|Downloading update...
+Не удалось установить обновление. Проверьте соединение и попробуйте снова.|Could not install the update. Check your connection and try again.
+Доступна версия {0}|Version {0} is available
+Загрузка обновления: {0}%|Downloading update: {0}%
+Ваша версия: {0}. Доступна новая версия: {1}. Рекомендуем обновиться.|Your version: {0}. A new version is available: {1}. We recommend updating.
+Ошибка обновления: {0}|Update error: {0}
+Сохранение...|Saving...
+Не удалось сохранить настройки: {0}|Could not save settings: {0}
+Дождитесь загрузки темы|Wait for the theme to finish downloading
+Выбрана|Selected
+Будет удалена|Will be removed
+Скачать и выбрать|Download and select
 Источник загрузки Minecraft|Minecraft download source
 Автоматически (рекомендуется)|Automatic (recommended)
 Выбранный источник используется первым. Если он недоступен, лаунчер пробует остальные зеркала. Выбор сохраняется.|The selected source is tried first. If it is unavailable, the launcher tries other mirrors. Your choice is saved.

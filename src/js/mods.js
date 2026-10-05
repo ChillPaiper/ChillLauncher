@@ -174,8 +174,7 @@ function formatBytes(bytes) {
 }
 
 function getGameDir() {
-  const input = document.getElementById('game-dir-input');
-  return input?.value?.trim() || localStorage.getItem('game_dir') || '';
+  return localStorage.getItem('game_dir') || '';
 }
 
 export function isModIsolationEnabled() {
@@ -1272,7 +1271,6 @@ export function initModsManager() {
   // Re-run search/installed check on version/loader change
   const verSelect = document.getElementById('version-select');
   const loaderSelect = document.getElementById('loader-select');
-  const gameDirInput = document.getElementById('game-dir-input');
 
   const onEnvironmentChanged = async () => {
     updateCategoryUI();
@@ -1293,9 +1291,7 @@ export function initModsManager() {
   if (loaderSelect) {
     loaderSelect.addEventListener('change', onEnvironmentChanged);
   }
-  if (gameDirInput) {
-    gameDirInput.addEventListener('change', onEnvironmentChanged);
-  }
+  window.addEventListener('settings-saved', onEnvironmentChanged);
 
   // Initial UI state & content check
   updateCategoryUI();

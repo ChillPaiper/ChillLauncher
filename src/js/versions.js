@@ -46,7 +46,7 @@ const installStatus      = document.getElementById('install-status');
 export async function refreshInstalledVersions() {
   try {
     const gameDirInput = document.getElementById('game-dir-input');
-    const gameDir = gameDirInput?.value?.trim() || localStorage.getItem('game_dir') || await invoke('get_game_dir');
+    const gameDir = localStorage.getItem('game_dir') || await invoke('get_game_dir');
     if (!gameDir) return;
 
     const res = await invoke('get_installed_versions', { gameDir });
@@ -249,7 +249,7 @@ export async function initVersions() {
   if (!versions.length) setHTML(versionSelect, '<option value="">Загрузка...</option>');
 
   const gameDirInput = document.getElementById('game-dir-input');
-  const gameDir = gameDirInput?.value?.trim() || localStorage.getItem('game_dir') || await invoke('get_game_dir');
+  const gameDir = localStorage.getItem('game_dir') || await invoke('get_game_dir');
   if (gameDir) {
     try {
       const res = await invoke('get_installed_versions', { gameDir });

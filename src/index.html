@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="styles/v140.css" />
   <link rel="stylesheet" href="styles/rooms.css" />
   <link rel="stylesheet" href="styles/themes.css" />
+  <link rel="stylesheet" href="styles/refinements.css" />
 </head>
 <body>
   <!-- Custom Title Bar -->
@@ -90,7 +91,6 @@
 
       <button id="btn-mods-manager" class="btn-mods-sidebar" title="Открыть каталог модов, шейдеров и текстур">
           <div class="btn-mods-sidebar-left">
-            <span class="neo-icon neo-icon-mods" aria-hidden="true"></span>
             <span>МОДЫ &amp; РЕСУРСЫ</span>
           </div>
           <span id="sidebar-mods-count" class="mods-badge">0</span>
@@ -98,7 +98,6 @@
 
       <button id="btn-rooms" class="btn-rooms-sidebar" type="button" aria-haspopup="dialog" aria-controls="modal-rooms">
         <span class="btn-rooms-sidebar-main">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/></svg>
           <span>КОМНАТЫ</span>
         </span>
         <span id="rooms-sidebar-state" class="rooms-sidebar-state hidden" aria-hidden="true"></span>
@@ -108,11 +107,9 @@
 
       <div class="sidebar-bottom-actions">
         <button class="btn-settings" id="btn-open-logs" title="Открыть консоль игры">
-          <span class="neo-icon neo-icon-console" aria-hidden="true"></span>
           Консоль
         </button>
         <button class="btn-settings" id="btn-settings" title="Настройки">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06-.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           Настройки
         </button>
       </div>
@@ -123,7 +120,7 @@
       <!-- Main stage -->
       <div id="main-banner">
         <div class="hero-copy">
-          <span class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> CHILLLAUNCHER 1.7.6</span>
+          <span class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> CHILLLAUNCHER 1.7.8</span>
           <div class="banner-title">
             <h1 class="hero-title">Мир начинается<br><span class="hero-title-accent">здесь.</span></h1>
             <p>Выбери версию, собери свой стиль и отправляйся играть. Всё нужное уже под рукой.</p>
@@ -243,6 +240,19 @@
     </div>
   </div>
 
+  <div id="modal-launcher-update" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="launcher-update-title">
+    <div class="modal-box launcher-update-box">
+      <div class="modal-header"><h2 id="launcher-update-title">Доступно обновление</h2><button class="modal-close" id="launcher-update-close" title="Закрыть">×</button></div>
+      <div class="launcher-update-content">
+        <p id="launcher-update-message"></p>
+        <p class="setting-desc">Обновление загрузится с сервера ChillLauncher. Затем откроется установщик.</p>
+        <label class="update-dismiss"><input type="checkbox" id="launcher-update-dismiss" /><span>Больше не показывать</span></label>
+        <p id="launcher-update-progress" class="setting-desc" role="status" aria-live="polite"></p>
+      </div>
+      <div class="modal-footer"><button class="btn-secondary" id="launcher-update-later">Позже</button><button class="btn-primary" id="launcher-update-install">Обновиться</button></div>
+    </div>
+  </div>
+
   <!-- Settings Modal -->
   <div id="modal-settings" class="modal-overlay hidden">
     <div class="modal-box modal-box-wide">
@@ -267,7 +277,7 @@
               <option value="en" lang="en">English</option>
             </select>
           </div>
-          <p class="setting-desc">Язык меняется сразу и сохраняется для следующего запуска.</p>
+          <p class="setting-desc">Изменения применяются после нажатия «Сохранить настройки».</p>
         </section>
         <section class="setting-card" aria-labelledby="settings-download-heading">
           <div class="setting-field-header">
@@ -394,6 +404,21 @@
             <div class="installed-empty-msg">Загрузка версий...</div>
           </div>
         </div>
+        <section class="setting-card" aria-labelledby="settings-update-heading">
+          <div class="setting-field-header">
+            <span class="setting-title" id="settings-update-heading">Обновление лаунчера</span>
+            <span class="setting-badge-subtle" id="launcher-current-version">1.7.8</span>
+          </div>
+          <div class="settings-row-toggle">
+            <div class="toggle-info">
+              <span class="setting-title">Показывать новые обновления</span>
+              <span class="setting-desc">Проверять версию при запуске и предлагать обновление.</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="toggle-launcher-updates" checked /><span class="slider-round"></span></label>
+          </div>
+          <div class="setting-actions"><button class="btn-secondary" id="btn-check-launcher-update" type="button">Проверить обновление</button></div>
+          <p class="setting-desc" id="launcher-update-status" role="status" aria-live="polite"></p>
+        </section>
       </div>
 
       <div class="modal-footer">
@@ -454,11 +479,9 @@
 
         <div class="mods-tabs">
           <button class="mods-tab active" id="tab-mods-catalog">
-            <span class="mini-sticker mini-sticker-catalog" aria-hidden="true"></span>
             <span id="catalog-provider-label">Каталог Modrinth</span>
           </button>
           <button class="mods-tab" id="tab-mods-installed">
-            <span class="mini-sticker mini-sticker-installed" aria-hidden="true"></span>
             <span>Установленные (<span id="installed-mods-count">0</span>)</span>
           </button>
         </div>

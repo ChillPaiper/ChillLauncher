@@ -1,0 +1,60 @@
+/* Consistent spacing and palette for the 1.7.8 interface. */
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) body,
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) :is(button, input, select, textarea, label, p, h2, h3,
+  .setting-title, .account-name, .account-type, .mods-catalog-info-badge,
+  .custom-select-item, .installed-version-name, .theme-card-title) {
+  letter-spacing: .045em;
+}
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) :is(.hero-title, .banner-title h1) { letter-spacing: .035em; line-height: 1.18; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) :is(.sidebar-label, .launch-meta-label) { letter-spacing: .1em; }
+
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) :is(.account-card-mini, .btn-skin-sidebar, .btn-mods-sidebar,
+  .btn-rooms-sidebar, .btn-settings, .custom-select-trigger, .theme-card,
+  .setting-card, .installed-version-item):hover,
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .theme-card.is-active {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  transform: none;
+}
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) :is(button, input, select, textarea, [role="button"]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .theme-action:hover:not(:disabled) { background: var(--color-primary-light); }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .theme-action-secondary:hover:not(:disabled) { background: var(--color-surface-hover); }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .account-card-mini:hover .account-avatar { border-color: var(--color-primary); }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .custom-select-search-wrap:focus-within { border-color: var(--color-primary); }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .setting-card:hover { box-shadow: none; }
+
+.setting-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
+#btn-refresh-versions { margin-top: 12px; }
+#version-catalog-status { margin-top: 10px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .setting-field-header { align-items: flex-start; gap: 16px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .setting-field-header :is(.installed-size-badge, .setting-badge-subtle) { flex: none; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .installed-version-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 18px;
+  padding: 12px 14px; min-height: 58px;
+}
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .installed-version-left { flex-wrap: wrap; min-width: 0; gap: 8px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .installed-version-name { min-width: 72px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .installed-version-right { gap: 14px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .installed-version-size { min-width: 68px; text-align: right; white-space: nowrap; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .btn-delete-version { min-width: 100px; justify-content: center; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .sidebar-bottom-actions { gap: 12px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .sidebar-bottom-actions .btn-settings { justify-content: center; padding-inline: 10px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .mods-tabs { gap: 12px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .mods-tab { justify-content: center; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .mods-search-bar { gap: 14px 20px; padding-block: 14px; }
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .content-provider-select { width: 188px; }
+
+.launcher-update-box { max-width: 560px; }
+#modal-launcher-update { z-index: 1500; }
+.launcher-update-content { padding: 24px; display: grid; gap: 16px; line-height: 1.6; }
+.update-dismiss { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.update-dismiss input { width: 18px; height: 18px; accent-color: var(--color-primary); }
+.launcher-update-box .modal-footer { gap: 12px; }
+
+@media (max-width: 620px) {
+  html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .installed-version-item { grid-template-columns: 1fr; }
+  html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .installed-version-right { justify-content: flex-end; }
+}

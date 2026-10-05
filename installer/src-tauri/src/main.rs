@@ -251,6 +251,17 @@ fn check_system_java() -> JavaCheckResult {
 
 #[tauri::command]
 fn get_default_install_dir() -> String {
+    let mut args = std::env::args_os();
+    while let Some(arg) = args.next() {
+        if arg == "--update-dir" {
+            if let Some(path) = args.next() {
+                if let Some(path) = path.to_str() {
+                    if validate_install_dir(path).is_ok() { return path.to_string(); }
+                }
+            }
+            break;
+        }
+    }
     if let Some(dirs) = directories::BaseDirs::new() {
         dirs.data_local_dir()
             .join("Programs")

@@ -12,7 +12,7 @@ let selectionGeneration = 0;
 let currentStatus = null;
 
 function gameDir() {
-  return document.getElementById('game-dir-input')?.value?.trim() || localStorage.getItem('game_dir') || '';
+  return localStorage.getItem('game_dir') || '';
 }
 
 export function getServerPlatform() { return platformSelect?.value || 'paper'; }
@@ -114,7 +114,7 @@ export function initServerPanel() {
     await refreshServerStatus();
     emitSelection();
   });
-  document.getElementById('game-dir-input')?.addEventListener('change', refreshServerStatus);
+  window.addEventListener('settings-saved', refreshServerStatus);
   document.getElementById('server-open-folder')?.addEventListener('click', async () => {
     const serverId = getSelectedServerId();
     if (!serverId) return;

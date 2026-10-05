@@ -20,6 +20,7 @@ import { toast } from './toast.js';
 import { initRooms } from './rooms.js';
 import { initI18n } from './i18n.js';
 import { initDownloadSources } from './download-sources.js';
+import { initLauncherUpdates } from './updates.js';
 
 // ── Titlebar Controls ────────────────────────────────────────
 document.getElementById('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
@@ -38,7 +39,6 @@ const ramValue  = document.getElementById('ram-value');
 function updateRam(val) {
   ramSlider.value = val;
   setText(ramValue, val);
-  localStorage.setItem('ram_mb', val);
 }
 
 ramSlider.addEventListener('input', () => {
@@ -102,12 +102,6 @@ async function initGameDir() {
   validateGameDirectory(gameDirInput.value.trim(), false);
 }
 
-gameDirInput.addEventListener('change', () => {
-  const dir = gameDirInput.value.trim();
-  if (!validateGameDirectory(dir)) return;
-  localStorage.setItem('game_dir', dir);
-  refreshInstalledVersions();
-});
 
 // Close the topmost launcher overlay with Escape. Individual components still
 // handle Escape first when they have a nested popup (for example a select).
@@ -115,7 +109,8 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return;
 
   const visibleOverlays = [...document.querySelectorAll('.modal-overlay:not(.hidden)')]
-    .filter((overlay) => getComputedStyle(overlay).display !== 'none');
+    .filter((overlay) => getComputedStyle(overlay).display !== 'none')
+    .sort((a, b) => (parseInt(getComputedStyle(a).zIndex, 10) || 0) - (parseInt(getComputedStyle(b).zIndex, 10) || 0));
   const overlay = visibleOverlays.at(-1);
   if (!overlay) return;
 
@@ -126,12 +121,6 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-gameDirInput.addEventListener('input', () => {
-  const dir = gameDirInput.value.trim();
-  if (!validateGameDirectory(dir, false)) return;
-  localStorage.setItem('game_dir', dir);
-  refreshInstalledVersions();
-});
 
 // Open game directory directly in Windows Explorer
 document.getElementById('btn-open-dir').addEventListener('click', async () => {
@@ -154,9 +143,7 @@ if (btnBrowseDir) {
       if (selected) {
         gameDirInput.value = selected;
         if (!validateGameDirectory(selected)) return;
-        localStorage.setItem('game_dir', selected);
-        refreshInstalledVersions();
-        toast('Папка игры обновлена', 'info');
+        toast('Изменения применяются после нажатия «Сохранить настройки».', 'info');
       }
     } catch (e) {
       toast('Ошибка выбора папки', 'error');
@@ -246,7 +233,7 @@ async function launchSelectedGame(serverOverride = null) {
     return;
   }
 
-  const gameDir = gameDirInput.value.trim();
+  const gameDir = localStorage.getItem('game_dir') || '';
   if (!validateGameDirectory(gameDir)) return;
 
   // Warning if Minecraft is already running
@@ -267,7 +254,7 @@ async function launchSelectedGame(serverOverride = null) {
     if (!proceed) return;
   }
 
-  const ramMb = parseInt(ramSlider.value, 10);
+  const ramMb = parseInt(localStorage.getItem('ram_mb') || ramSlider.value, 10);
   const loaderSelect     = document.getElementById('loader-select');
   const loader           = loaderSelect.value;
   const fabricLoader     = loader === 'fabric'    ? getSelectedFabricLoader()    : null;
@@ -425,6 +412,7 @@ async function initRamMax() {
     if (!localStorage.getItem('ram_mb')) {
       ramSlider.value = recommended;
       setText(ramValue, recommended);
+      localStorage.setItem('ram_mb', recommended);
     }
   } catch (_) {}
 }
@@ -440,6 +428,7 @@ async function boot() {
   await initRamMax();
   initDownload();
   initSettings();
+  initLauncherUpdates();
   await initLogs();
   await initAccounts();
   initSkinManager();

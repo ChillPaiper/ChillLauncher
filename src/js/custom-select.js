@@ -334,6 +334,10 @@ export function setupCustomSelect(selectEl) {
     updateTriggerText();
     if (!menu.classList.contains('hidden')) renderMenu();
   });
+  window.addEventListener('settings-form-restored', () => {
+    closeMenu();
+    updateTriggerText();
+  });
 
   selectEl.addEventListener('change', () => {
     updateTriggerText();

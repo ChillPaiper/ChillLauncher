@@ -100,6 +100,5 @@ export function initI18n() {
   const select = document.getElementById('language-select');
   if (select) {
     select.value = language;
-    select.addEventListener('change', () => setLanguage(select.value));
   }
 }

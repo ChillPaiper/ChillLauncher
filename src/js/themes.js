@@ -45,6 +45,57 @@ let upgradingThemeId = null;
 const checkedThemes = new Map();
 const UPDATE_INTERVAL = 15 * 60 * 1000;
 const refreshes = new Map();
+let draft = null;
+let saving = false;
+
+export function beginThemeSettings() {
+  draft = { id: activeTheme.id, deleted: new Set() };
+  renderThemeGallery();
+}
+
+export function discardThemeSettings() {
+  if (saving) return;
+  draft = null;
+  renderThemeGallery();
+}
+
+export async function prepareThemeSettings() {
+  if (busyThemeId || saving) throw new Error('Дождитесь загрузки темы');
+  saving = true;
+  renderThemeGallery();
+  try {
+    const id = draft?.id || activeTheme.id;
+    if (id === 'classic') return { data: CLASSIC_THEME, art: null };
+    if (refreshes.has(id)) await refreshes.get(id);
+    const data = await invoke('read_theme', { id });
+    const art = await invoke('read_theme_art', { id });
+    if (!hasValidPalette(data, id) || typeof art !== 'string' || !art.startsWith('data:image/png;base64,')) throw new Error('Скачанная тема повреждена');
+    return { data, art };
+  } catch (error) {
+    unlockThemeSettings();
+    throw error;
+  }
+}
+
+export function unlockThemeSettings() {
+  saving = false;
+  renderThemeGallery();
+}
+
+export async function commitThemeSettings(prepared) {
+  const deleted = draft?.deleted || new Set();
+  if (activeTheme.id !== prepared.data.id) applyTheme(prepared.data, prepared.art);
+  localStorage.setItem(STORAGE_KEY, prepared.data.id);
+  draft = null;
+  for (const id of deleted) {
+    try {
+      await invoke('delete_theme', { id });
+      installed.delete(id);
+      checkedThemes.delete(id);
+    } catch (error) { toast(`Не удалось изменить тему: ${error}`, 'error'); }
+  }
+  unlockThemeSettings();
+}
 
 function hasValidPalette(data, id) {
   return data?.id === id && data.version === 1 && data.palette &&
@@ -130,7 +181,7 @@ function makeButton(label, action, id, className = '') {
   button.type = 'button';
   button.dataset.action = action;
   button.dataset.themeId = id;
-  button.disabled = busyThemeId !== null || upgradingThemeId === id || refreshes.has(id);
+  button.disabled = saving || busyThemeId !== null || upgradingThemeId === id || refreshes.has(id);
   return button;
 }
 
@@ -140,8 +191,9 @@ export function renderThemeGallery() {
   const fragment = document.createDocumentFragment();
   for (const theme of THEME_CATALOG) {
     const isClassic = theme.id === 'classic';
-    const isInstalled = isClassic || installed.has(theme.id);
-    const isActive = activeTheme.id === theme.id;
+    const deleted = draft?.deleted.has(theme.id);
+    const isInstalled = isClassic || (installed.has(theme.id) && !deleted);
+    const isActive = (draft?.id || activeTheme.id) === theme.id;
     const card = makeElement('article', `theme-card${isActive ? ' is-active' : ''}`);
     card.dataset.themeId = theme.id;
     const preview = makeElement('div', 'theme-card-preview');
@@ -153,11 +205,11 @@ export function renderThemeGallery() {
     );
     const status = busyThemeId === theme.id ? 'Загрузка...' :
       upgradingThemeId === theme.id ? 'Обновление...' :
-      isActive ? 'Активна' : isClassic ? 'Встроена' : isInstalled ? 'Скачана' : 'На сервере';
+      deleted ? 'Будет удалена' : isActive ? (draft && theme.id !== activeTheme.id ? 'Выбрана' : 'Активна') : isClassic ? 'Встроена' : isInstalled ? 'Скачана' : 'На сервере';
     body.appendChild(makeElement('span', 'theme-card-status', status));
     const actions = makeElement('div', 'theme-card-actions');
     if (!isActive) actions.appendChild(makeButton(busyThemeId === theme.id ? 'Подождите...' :
-      isInstalled ? 'Выбрать' : 'Скачать и включить',
+      isInstalled ? 'Выбрать' : 'Скачать и выбрать',
       isInstalled ? 'select' : 'download', theme.id));
     if (!isClassic && isInstalled) actions.appendChild(makeButton('Удалить', 'delete', theme.id, 'theme-action-secondary'));
     card.append(preview, body, actions);
@@ -202,11 +254,12 @@ function refreshTheme(id) {
 
 async function handleThemeAction(event) {
   const button = event.target.closest('button[data-action][data-theme-id]');
-  if (!button || busyThemeId) return;
+  if (!button || busyThemeId || saving || !draft) return;
   const { action, themeId: id } = button.dataset;
   if (upgradingThemeId === id || refreshes.has(id)) return;
   if (!THEME_CATALOG.some(theme => theme.id === id)) return;
   busyThemeId = id;
+  const session = draft;
   renderThemeGallery();
   try {
     if (action === 'download') {
@@ -214,16 +267,16 @@ async function handleThemeAction(event) {
       if (!hasValidPalette(data, id)) throw new Error('Сервер вернул неверную тему');
       installed.add(id);
       checkedThemes.set(id, Date.now());
-      await selectTheme(id);
-      toast(`Тема «${data.name}» скачана и включена`, 'success');
+      if (draft === session) {
+        draft.deleted.delete(id);
+        draft.id = id;
+      }
+      toast('Изменения применяются после нажатия «Сохранить настройки».', 'info');
     } else if (action === 'select') {
-      await selectTheme(id);
+      draft.id = id;
     } else if (action === 'delete' && id !== 'classic') {
-      if (activeTheme.id === id) await selectTheme('classic');
-      await invoke('delete_theme', { id });
-      installed.delete(id);
-      checkedThemes.delete(id);
-      toast('Тема удалена с компьютера', 'success');
+      draft.deleted.add(id);
+      if (draft.id === id) draft.id = 'classic';
     }
   } catch (error) {
     try { installed = new Set(await invoke('list_theme_cache')); } catch { /* Keep the last known state. */ }

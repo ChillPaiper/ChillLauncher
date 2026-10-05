@@ -1,7 +1,11 @@
-import { setHTML, setText, setAttr } from './i18n.js';
+import { setHTML, setText, setAttr, setLanguage, getLanguage } from './i18n.js';
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from './versions.js';
+
+import { beginThemeSettings, discardThemeSettings, prepareThemeSettings, commitThemeSettings, unlockThemeSettings } from './themes.js';
+import { applyDownloadSource, normalizeSource, renderDownloadSourceNote } from './download-sources.js';
+import { initVersions } from './versions.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -29,7 +33,7 @@ async function loadInstalledVersionsManager() {
   if (!container) return;
 
   const gameDirInput = document.getElementById('game-dir-input');
-  const gameDir = gameDirInput?.value?.trim() || localStorage.getItem('game_dir') || await invoke('get_game_dir');
+  const gameDir = localStorage.getItem('game_dir') || await invoke('get_game_dir');
   if (!gameDir) return;
 
   try {
@@ -95,6 +99,12 @@ async function loadInstalledVersionsManager() {
         setText(tag, 'NeoForge');
         left.appendChild(tag);
       }
+      if (info.forgeoptifine) {
+        const tag = document.createElement('span');
+        tag.className = 'installed-loader-tag tag-optifine';
+        setText(tag, 'ForgeOptiFine');
+        left.appendChild(tag);
+      }
       if (info.optifine) {
         const tag = document.createElement('span');
         tag.className = 'installed-loader-tag tag-optifine';
@@ -112,7 +122,7 @@ async function loadInstalledVersionsManager() {
 
       const delBtn = document.createElement('button');
       delBtn.className = 'btn-delete-version';
-      setHTML(delBtn, `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`);
+      setText(delBtn, 'Удалить');
       setAttr(delBtn, 'title', `Удалить версию ${verId}`);
       delBtn.addEventListener('click', async () => {
         const ok = await showConfirm({
@@ -133,7 +143,7 @@ async function loadInstalledVersionsManager() {
         } catch (err) {
           toast(`Ошибка при удалении версии: ${err}`, 'error');
           delBtn.disabled = false;
-          setHTML(delBtn, `<span class="action-sticker action-sticker-delete" aria-hidden="true"></span><span>Удалить</span>`);
+          setText(delBtn, 'Удалить');
         }
       });
       right.appendChild(delBtn);
@@ -153,69 +163,92 @@ async function loadInstalledVersionsManager() {
 }
 
 export function initSettings() {
-  const btnSettings = document.getElementById('btn-settings');
-  const modalSettings = document.getElementById('modal-settings');
-  const modalSettingsClose = document.getElementById('modal-settings-close');
-  const btnSettingsSave = document.getElementById('btn-settings-save');
-  const extraJvmArgs = document.getElementById('extra-jvm-args');
-  const toggleSnapshots = document.getElementById('toggle-snapshots');
-  const quickServerInput = document.getElementById('quick-server-input');
-
-  // Load saved settings
-  const savedArgs = localStorage.getItem('extra_jvm_args');
-  if (savedArgs && extraJvmArgs) {
-    extraJvmArgs.value = savedArgs;
-  }
-
-  const showSnapshots = localStorage.getItem('show_snapshots') === 'true';
-  if (toggleSnapshots) {
-    toggleSnapshots.checked = showSnapshots;
-    toggleSnapshots.addEventListener('change', () => {
-      localStorage.setItem('show_snapshots', toggleSnapshots.checked);
-      renderVersionOptions();
-    });
-  }
-
-  const toggleModIsolation = document.getElementById('toggle-mod-isolation');
-  const isolateMods = localStorage.getItem('isolate_mods') !== 'false';
-  if (toggleModIsolation) {
-    toggleModIsolation.checked = isolateMods;
-    toggleModIsolation.addEventListener('change', () => {
-      localStorage.setItem('isolate_mods', toggleModIsolation.checked);
-    });
-  }
-
-  const savedServer = localStorage.getItem('quick_server');
-  if (savedServer && quickServerInput) {
-    quickServerInput.value = savedServer;
-  }
-
-  // Open modal
-  btnSettings.addEventListener('click', async () => {
-    modalSettings.classList.remove('hidden');
+  const modal = document.getElementById('modal-settings');
+  const save = document.getElementById('btn-settings-save');
+  const input = id => document.getElementById(id);
+  let saving = false;
+  const restore = () => {
+    input('language-select').value = getLanguage();
+    input('download-source-select').value = normalizeSource(localStorage.getItem('chill_download_source'));
+    input('game-dir-input').value = localStorage.getItem('game_dir') || '';
+    input('game-dir-input').classList.remove('input-error');
+    input('game-dir-input').setAttribute('aria-invalid', 'false');
+    input('ram-slider').value = localStorage.getItem('ram_mb') || '2048';
+    setText(input('ram-value'), input('ram-slider').value);
+    input('extra-jvm-args').value = localStorage.getItem('extra_jvm_args') || '';
+    input('quick-server-input').value = localStorage.getItem('quick_server') || '';
+    input('toggle-snapshots').checked = localStorage.getItem('show_snapshots') === 'true';
+    input('toggle-mod-isolation').checked = localStorage.getItem('isolate_mods') !== 'false';
+    input('toggle-launcher-updates').checked = localStorage.getItem('chill_update_notices') !== 'false';
+    renderDownloadSourceNote();
+    window.dispatchEvent(new CustomEvent('settings-form-restored'));
+  };
+  restore();
+  document.getElementById('btn-settings').addEventListener('click', async () => {
+    if (saving) return;
+    restore();
+    beginThemeSettings();
+    modal.classList.remove('hidden');
+    modal.querySelector('.settings-content-scroll').scrollTop = 0;
     await refreshInstalledVersions();
     await loadInstalledVersionsManager();
   });
-
-  // Close modal
-  const closeModal = () => {
-    modalSettings.classList.add('hidden');
+  const close = () => {
+    if (saving) return;
+    discardThemeSettings();
+    restore();
+    modal.classList.add('hidden');
   };
-  
-  modalSettingsClose.addEventListener('click', closeModal);
-  modalSettings.addEventListener('click', (e) => {
-    if (e.target === modalSettings) closeModal();
-  });
-
-  // Save settings
-  btnSettingsSave.addEventListener('click', () => {
-    if (extraJvmArgs) {
-      localStorage.setItem('extra_jvm_args', extraJvmArgs.value.trim());
+  document.getElementById('modal-settings-close').addEventListener('click', close);
+  modal.addEventListener('click', event => { if (event.target === modal) close(); });
+  save.addEventListener('click', async () => {
+    if (saving) return;
+    const gameDir = input('game-dir-input').value.trim();
+    if (!gameDir) {
+      toast('Укажите папку с игрой', 'error');
+      input('game-dir-input').classList.add('input-error');
+      input('game-dir-input').focus();
+      return;
     }
-    if (quickServerInput) {
-      localStorage.setItem('quick_server', quickServerInput.value.trim());
+    // Capture all values before awaits, so they form one consistent save.
+    const values = {
+      game_dir: gameDir,
+      ram_mb: input('ram-slider').value,
+      extra_jvm_args: input('extra-jvm-args').value.trim(),
+      quick_server: input('quick-server-input').value.trim(),
+      show_snapshots: String(input('toggle-snapshots').checked),
+      isolate_mods: String(input('toggle-mod-isolation').checked),
+      chill_update_notices: String(input('toggle-launcher-updates').checked),
+      chill_download_source: normalizeSource(input('download-source-select').value),
+    };
+    const language = input('language-select').value;
+    const sourceChanged = values.chill_download_source !== normalizeSource(localStorage.getItem('chill_download_source'));
+    saving = true;
+    // Freeze the draft while theme/source validation is in progress.
+    const controls = [...modal.querySelectorAll('button, input, select')];
+    const disabled = controls.map(el => el.disabled);
+    controls.forEach(el => { el.disabled = true; });
+    setText(save, 'Сохранение...');
+    try {
+      const prepared = await prepareThemeSettings();
+      await invoke('validate_game_directory', { gameDir });
+      if (sourceChanged) await applyDownloadSource(values.chill_download_source);
+      for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
+      await commitThemeSettings(prepared);
+      setLanguage(language);
+      renderVersionOptions();
+      modal.classList.add('hidden');
+      window.dispatchEvent(new CustomEvent('settings-saved'));
+      toast('Настройки сохранены', 'success');
+      if (sourceChanged) void initVersions();
+      else void refreshInstalledVersions();
+    } catch (error) {
+      unlockThemeSettings();
+      toast(`Не удалось сохранить настройки: ${error}`, 'error');
+    } finally {
+      saving = false;
+      controls.forEach((el, i) => { el.disabled = disabled[i]; });
+      setText(save, 'Сохранить настройки');
     }
-    toast('Настройки сохранены', 'success');
-    closeModal();
   });
 }

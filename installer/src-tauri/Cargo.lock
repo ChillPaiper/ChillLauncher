@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "installer"
-version = "1.7.6"
+version = "1.7.8"
 dependencies = [
  "directories",
  "flate2",
