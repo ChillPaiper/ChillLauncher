@@ -52,3 +52,9 @@ download-site-beta/release-*/
 design/_work*/
 **/design/_work*/
 design/*inventory*.json
+
+# Shared setup artwork/fonts staged by the uninstaller build script
+uninstaller/ui/style.css
+uninstaller/ui/v130.css
+uninstaller/ui/*.ttf
+uninstaller/ui/icon.png

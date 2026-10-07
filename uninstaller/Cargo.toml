@@ -1,9 +1,11 @@
 [package]
 name = "uninstaller"
-version = "1.8.0"
+version = "1.8.1"
 edition = "2021"
 
 [dependencies]
+tauri = { version = "2", features = [] }
+rfd = "0.14"
 winreg = "0.52"
 directories = "5"
 keyring = { version = "3", features = ["windows-native"] }
@@ -18,10 +20,11 @@ windows-sys = { version = "0.52", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
     "Win32_Storage_FileSystem",
+    "Win32_Security_Credentials",
 ] }
 
 [build-dependencies]
-winres = "0.1"
+tauri-build = { version = "2", features = [] }
 
 [profile.release]
 opt-level = "z"

@@ -4,6 +4,7 @@
 mod auth;
 pub mod download;
 mod error;
+mod installation;
 mod java;
 pub mod launch;
 mod mods;
@@ -219,6 +220,7 @@ async fn launch_game(
     isolate_mods: Option<bool>,
 ) -> Result<(), String> {
     let root = crate::path_safety::game_directory(&game_dir, false).map_err(|e| e.to_string())?;
+    crate::installation::remember_game_directory(&root)?;
     if crate::launch::builder::get_running_game_count() > 0
         && (loader.as_deref() == Some("forgeoptifine")
             || root
@@ -359,6 +361,12 @@ fn validate_game_directory(game_dir: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn remember_game_directory(game_dir: String) -> Result<(), String> {
+    let path = crate::path_safety::game_directory(&game_dir, true).map_err(|e| e.to_string())?;
+    crate::installation::remember_game_directory(&path)
+}
+
+#[tauri::command]
 fn is_game_running() -> bool {
     crate::launch::builder::get_running_game_count() > 0
 }
@@ -421,6 +429,7 @@ pub fn run() {
             // Versions
             updates::check_launcher_update,
             validate_game_directory,
+            remember_game_directory,
             updates::install_launcher_update,
             fetch_version_manifest,
             crate::version::mirror::set_download_source,

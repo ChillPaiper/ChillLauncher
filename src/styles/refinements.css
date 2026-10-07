@@ -45,6 +45,10 @@ html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .sidebar-
 html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .mods-tabs { gap: 12px; }
 html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .mods-tab { justify-content: center; }
 html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .mods-search-bar { gap: 14px 20px; padding-block: 14px; }
+
+/* The plugin server card is a separate section below the category toolbar. */
+html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .server-panel { margin-top:18px; margin-bottom:18px; }
+html[data-theme="end"] .hero-art-wrap::before { opacity:.12; }
 html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .content-provider-select { width: 188px; }
 
 .launcher-update-box { max-width: 560px; }

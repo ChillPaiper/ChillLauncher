@@ -176,3 +176,18 @@ body, button, input { font-family: var(--font-ui); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Shared setup/removal proportions, close to the Windows frame corners. */
+.window-frame { border-radius:8px; box-shadow:none; }
+body { background:#151d18; }
+.titlebar { flex:none; }
+body,button,input { letter-spacing:.025em; }
+.screen-title,#screen-welcome .screen-title { letter-spacing:-.015em; }
+.clean-choice { margin:0 0 14px; font:13px/1.45 var(--font-ui); }
+.clean-choice p { margin:5px 0 0 29px; color:var(--text-secondary); font-size:12px; }
+#screen-welcome .screen-title { font-size:24px; }
+#screen-welcome .screen-subtitle { margin-bottom:12px; }
+.welcome-art { width:160px; height:160px; top:-17px; }
+.clean-target { width:100%; padding:12px; border:1px solid #a78453; border-radius:9px; background:#342e23; color:#f2cb88; overflow-wrap:anywhere; margin:0 0 16px; user-select:text; font:13px/1.5 var(--font-ui); }
+#screen-clean-warning .actions-row { gap:12px; }
+#screen-clean-warning .btn-primary { flex:1; width:auto; }

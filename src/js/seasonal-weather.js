@@ -82,7 +82,7 @@ export function initSeasonalWeather() {
   function reset() {
     cancelAnimationFrame(frame); frame = 0; last = 0; time = 0;
     ctx.clearRect(0, 0, width, height);
-    const baseCount = snowy() ? 140 : theme === 'autumn' ? 66 : theme === 'spring' ? 56 : 0;
+    const baseCount = snowy() ? 140 : theme === 'autumn' ? 66 : theme === 'spring' ? 56 : theme === 'end' ? 28 : 0;
     const count = Math.round(baseCount * Math.min(2, width / 480));
     flakes = Array.from({ length: count }, () => particle(true));
     mapSnow(); start();
@@ -118,6 +118,13 @@ export function initSeasonalWeather() {
     ctx.beginPath(); ctx.ellipse(p.landed ? p.x : x, p.y, p.size * (p.landed ? 1.6 : 1), p.size * (p.landed ? .45 : 1), 0, 0, Math.PI * 2); ctx.fill();
   }
 
+  function drawVoid(p, x) {
+    ctx.globalAlpha = p.depth * (.35 + .25 * Math.sin(time * .6 + p.phase)) * edgeOpacity(x, p.y, width, height);
+    ctx.fillStyle = ['#bb81e3', '#9364b7', '#d2a3f0', '#7c6198'][p.color];
+    const size = Math.max(1, p.size * .35);
+    ctx.fillRect(x, p.y, size, size);
+  }
+
   function drawBats() {
     const box = imageBox || { x: width * .52, y: height * .15, width: width * .45, height: height * .7 };
     // All three animated bats orbit the island; there is no static CSS bat.
@@ -150,10 +157,13 @@ export function initSeasonalWeather() {
     }
     for (let i = 0; i < flakes.length; i++) {
       const p = flakes[i];
-      if (!p.landed) { p.y += p.speed * dt; p.x += (snowy() ? 2 : 5) * dt; p.rotation += p.spin * dt; }
+      if (!p.landed) { p.y += p.speed * dt * (theme === 'end' ? -.25 : 1); p.x += (snowy() ? 2 : theme === 'end' ? -1 : 5) * dt; p.rotation += p.spin * dt; }
       const x = p.x + (p.landed ? 0 : Math.sin(time * .7 + p.phase) * p.sway);
-      if (snowy()) drawSnow(p, x, dt); else drawLeaf(p, x);
-      if (p.y > height + 15 || p.x > width + 30 || p.landed > 1.3) flakes[i] = particle();
+      if (snowy()) drawSnow(p, x, dt); else if (theme === 'end') drawVoid(p, x); else drawLeaf(p, x);
+      if (p.y > height + 15 || p.y < -height * .25 || p.x > width + 30 || p.x < -30 || p.landed > 1.3) {
+        flakes[i] = particle();
+        if (theme === 'end') flakes[i].y = height + 5;
+      }
     }
     ctx.globalAlpha = 1;
     if (theme === 'halloween') drawBats();

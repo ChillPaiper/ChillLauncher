@@ -100,6 +100,9 @@ async function initGameDir() {
     }
   }
   validateGameDirectory(gameDirInput.value.trim(), false);
+  try {
+    await invoke('remember_game_directory', { gameDir: localStorage.getItem('game_dir') });
+  } catch (error) { console.warn('Unable to remember game folder for removal:', error); }
 }
 
 

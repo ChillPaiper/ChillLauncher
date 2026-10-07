@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ChillLauncher-Uninstall",
+  "version": "1.8.1",
+  "identifier": "com.chill.launcher.uninstall",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "ChillLauncher — Удаление",
+        "create": false,
+        "width": 640,
+        "height": 540,
+        "resizable": false,
+        "decorations": false,
+        "transparent": false,
+        "center": true,
+        "generalAutofillEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost;"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icon.ico"
+    ]
+  }
+}

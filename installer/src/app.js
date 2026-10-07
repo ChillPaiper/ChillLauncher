@@ -8,6 +8,8 @@ const { listen } = window.__TAURI__.event;
 // State management
 let currentScreenId = 'screen-welcome';
 let lastFailedAction = null;
+let installationChoice = null;
+let installing = false;
 
 // Screen navigation
 function showScreen(screenId) {
@@ -73,10 +75,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnStartInstall = document.getElementById('btn-start-install');
   if (btnStartInstall) {
     btnStartInstall.addEventListener('click', () => {
-      startLauncherInstallation();
+      requestInstallation();
     });
   }
 
+  document.getElementById('btn-confirm-clean').addEventListener('click', () => startLauncherInstallation());
+  document.getElementById('btn-cancel-clean').addEventListener('click', () => {
+    installationChoice = null; showScreen('screen-welcome');
+  });
   // Download Java button
   const btnDownloadJava = document.getElementById('btn-download-java');
   if (btnDownloadJava) {
@@ -245,16 +251,30 @@ async function startJavaDownloadAndInstall() {
 }
 
 // ── Launcher Installation ──────────────────────────────────────
+function requestInstallation() {
+  if (installing) return;
+  installationChoice = {
+    targetDir: document.getElementById('install-dir-input').value,
+    cleanInstall: document.getElementById('chk-clean-install').checked,
+  };
+  if (installationChoice.cleanInstall) {
+    document.getElementById('clean-target').textContent = installationChoice.targetDir;
+    showScreen('screen-clean-warning');
+  } else void startLauncherInstallation();
+}
 async function startLauncherInstallation() {
+  if (installing || !installationChoice) return;
+  installing = true;
+  document.getElementById('btn-close').disabled = true;
   showScreen('screen-installing-launcher');
 
   const installDirInput = document.getElementById('install-dir-input');
-  const targetDir = installDirInput ? installDirInput.value : '';
+  const { targetDir, cleanInstall } = installationChoice;
   try {
     await new Promise(r => setTimeout(r, 600));
 
     await invoke('install_launcher', {
-      targetDir,
+      targetDir, cleanInstall,
     });
 
     await new Promise(r => setTimeout(r, 600));
@@ -262,5 +282,5 @@ async function startLauncherInstallation() {
   } catch (err) {
     console.error('Launcher installation error:', err);
     showError('Ошибка установки ChillLauncher', String(err), () => startLauncherInstallation());
-  }
+  } finally { installing = false; document.getElementById('btn-close').disabled = false; }
 }

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChillLauncher — Удаление</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="v130.css">
+<link rel="stylesheet" href="removal.css"></head><body><div class="window-frame">
+<header class="titlebar" data-tauri-drag-region><div class="titlebar-title" data-tauri-drag-region>
+<img src="icon.png" class="titlebar-icon" alt="" data-tauri-drag-region><span data-tauri-drag-region>ChillLauncher</span>
+<span class="setup-version" data-tauri-drag-region>УДАЛЕНИЕ 1.8.1</span></div><div class="titlebar-controls">
+<button id="btn-minimize" class="titlebar-btn" title="Свернуть">−</button><button id="btn-close" class="titlebar-btn btn-close" title="Закрыть">×</button></div></header>
+<main class="removal-content"><section id="confirm"><h1 class="screen-title">Удалить ChillLauncher?</h1>
+<p class="screen-subtitle">Приложение и его ярлыки будут удалены с компьютера.</p>
+<div class="checkbox-card"><label class="custom-checkbox-row"><input id="full" type="checkbox">
+<span class="checkbox-box"></span><span class="checkbox-label">Полностью удалить лаунчер и игровые данные</span></label>
+<p class="mode-hint">Без этой опции игра, профили и настройки сохранятся.</p></div>
+<div id="warning" class="removal-warning hidden"><strong>Это действие нельзя отменить.</strong>
+<p>Будут удалены все файлы в перечисленных папках: аккаунты, настройки, профили, версии, моды, серверы и сохранённые миры. Папка .minecraft может использоваться другими лаунчерами. Сохрани нужные миры перед удалением.</p>
+<ul id="paths"></ul><button id="add-folder" class="btn-text">Добавить игровую папку…</button></div>
+<p id="plan-error" class="error-desc hidden"></p><div class="actions-row">
+<button id="remove" class="btn-primary">Удалить</button><button id="cancel" class="btn-secondary">Отмена</button></div></section>
+<section id="working" class="hidden"><h1 class="screen-title">Удаление выполняется</h1><p class="screen-subtitle">Дождись завершения удаления.</p></section>
+<section id="complete" class="hidden"><h1 class="screen-title">Удаление завершено</h1><p id="result" class="screen-subtitle"></p>
+<button id="finish" class="btn-primary">Закрыть</button></section>
+<section id="error" class="hidden"><h1 class="screen-title">Не удалось завершить удаление</h1>
+<p id="error-message" class="screen-subtitle error-desc"></p><div class="actions-row"><button id="retry" class="btn-primary">Повторить</button>
+<button id="error-close" class="btn-secondary">Закрыть</button></div></section></main></div><script type="module" src="app.js"></script></body></html>

@@ -11,8 +11,16 @@ use tauri::{Emitter, Window};
 use winreg::enums::*;
 use winreg::RegKey;
 
+#[path = "../../../setup-common/filesystem.rs"]
+mod filesystem;
+
 static DOWNLOADED_JAVA_MSI: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 static INSTALLED_LAUNCHER_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+static INSTALL_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+struct InstallGuard;
+impl Drop for InstallGuard {
+    fn drop(&mut self) { INSTALL_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst); }
+}
 const MAX_JAVA_MSI_SIZE: u64 = 512 * 1024 * 1024;
 const MAX_LAUNCHER_PAYLOAD_SIZE: u64 = 512 * 1024 * 1024;
 
@@ -52,6 +60,7 @@ fn win_minimize(window: Window) {
 
 #[tauri::command]
 fn win_close(window: Window) {
+    if INSTALL_ACTIVE.load(std::sync::atomic::Ordering::SeqCst) { return; }
     let _ = window.close();
 }
 
@@ -342,7 +351,7 @@ fn validate_install_dir(target_dir: &str) -> Result<PathBuf, String> {
     {
         return Err("Installation directory must end with ChillLauncher".to_string());
     }
-    Ok(path)
+    filesystem::checked_directory(&path)
 }
 
 fn verify_windows_executable(path: &Path) -> Result<(), String> {
@@ -769,6 +778,10 @@ fn register_uninstaller(install_dir: &Path, exe_path: &Path) -> Result<(), Strin
         .map_err(|e| e.to_string())?;
     key.set_value("InstallLocation", &dir_str)
         .map_err(|e| e.to_string())?;
+    let size_kib = filesystem::directory_size(install_dir)?.div_ceil(1024).min(u32::MAX as u64) as u32;
+    key.set_value("EstimatedSize", &size_kib).map_err(|e| e.to_string())?;
+    key.set_value("NoModify", &1u32).map_err(|e| e.to_string())?;
+    key.set_value("NoRepair", &1u32).map_err(|e| e.to_string())?;
     key.set_value("UninstallString", &format!("\"{uninst_str}\""))
         .map_err(|e| e.to_string())?;
     key.set_value(
@@ -781,9 +794,31 @@ fn register_uninstaller(install_dir: &Path, exe_path: &Path) -> Result<(), Strin
 }
 
 #[tauri::command]
-async fn install_launcher(target_dir: String) -> Result<String, String> {
+async fn install_launcher(target_dir: String, clean_install: bool) -> Result<String, String> {
+    if INSTALL_ACTIVE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("Установка уже выполняется.".into());
+    }
     tokio::task::spawn_blocking(move || {
+        let _guard = InstallGuard;
         let inst_path = validate_install_dir(&target_dir)?;
+        if clean_install {
+            let setup_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            if setup_exe.starts_with(&inst_path) {
+                return Err("Перемести установщик за пределы очищаемой папки перед чистой установкой.".into());
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                for name in ["ChillLauncher.exe", "craft-launcher.exe", "Uninstall.exe"] {
+                    let executable = inst_path.join(name);
+                    if executable.exists() {
+                        File::options().read(true).share_mode(0).open(&executable)
+                            .map_err(|_| "Закрой лаунчер и деинсталлятор перед чистой установкой.".to_string())?;
+                    }
+                }
+            }
+            filesystem::clear_directory(&inst_path, None)?;
+        }
         fs::create_dir_all(&inst_path)
             .map_err(|e| format!("Failed to create directory {target_dir}: {e}"))?;
         let install_metadata = fs::symlink_metadata(&inst_path)
@@ -932,6 +967,11 @@ fn main() {
             install_launcher,
             launch_app_and_exit,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running ChillLauncher Setup");
+        .build(tauri::generate_context!())
+        .expect("error while running ChillLauncher Setup")
+        .run(|_, event| {
+            if let tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { api, .. }, .. } = event {
+                if INSTALL_ACTIVE.load(std::sync::atomic::Ordering::SeqCst) { api.prevent_close(); }
+            }
+        });
 }

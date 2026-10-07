@@ -17,7 +17,7 @@
       <div class="titlebar-title" data-tauri-drag-region>
         <img src="icon.png" alt="ChillLauncher" class="titlebar-icon" data-tauri-drag-region>
         <span data-tauri-drag-region>ChillLauncher</span>
-        <span class="setup-version" data-tauri-drag-region>SETUP 1.8.0</span>
+        <span class="setup-version" data-tauri-drag-region>SETUP 1.8.1</span>
       </div>
       <div class="titlebar-controls">
         <button id="btn-minimize" class="titlebar-btn" title="Свернуть">
@@ -31,7 +31,7 @@
 
     <!-- Main Content Container -->
     <main class="content-container">
-      <div class="setup-kicker" aria-hidden="true">УСТАНОВКА · CHILLLAUNCHER 1.6</div>
+      <div class="setup-kicker" aria-hidden="true">УСТАНОВКА · CHILLLAUNCHER 1.8.1</div>
       
       <!-- 1. Welcome Screen -->
       <section id="screen-welcome" class="installer-screen active">
@@ -50,14 +50,24 @@
           </div>
         </div>
 
+        <div class="clean-choice"><label class="custom-checkbox-row"><input type="checkbox" id="chk-clean-install">
+          <span class="checkbox-box"></span><span class="checkbox-label">Чистая установка</span></label>
+          <p>Удалить все файлы в выбранной папке перед установкой.</p></div>
         <div class="actions-row">
           <button id="btn-start-install" class="btn-primary glow-button">
-            <span class="ui-sticker ui-sticker-package" aria-hidden="true"></span>
             <span>Начать установку</span>
           </button>
         </div>
       </section>
 
+      <section id="screen-clean-warning" class="installer-screen">
+        <h2 class="screen-title">Очистить папку установки?</h2>
+        <p class="screen-subtitle">Все файлы и вложенные папки по этому пути будут удалены без возможности восстановления, включая профили, версии, моды и миры, если они хранятся здесь.</p>
+        <p id="clean-target" class="clean-target"></p>
+        <p class="screen-subtitle">Сохрани нужные файлы перед продолжением.</p>
+        <div class="actions-row"><button id="btn-confirm-clean" class="btn-primary">Очистить и установить</button>
+        <button id="btn-cancel-clean" class="btn-secondary">Назад</button></div>
+      </section>
       <!-- 2. Checking Java Screen -->
       <section id="screen-checking-java" class="installer-screen">
         <div class="status-spinner-wrapper">
@@ -164,7 +174,6 @@
 
       <!-- 7. Installing ChillLauncher Screen -->
       <section id="screen-installing-launcher" class="installer-screen">
-        <div class="status-icon-wrapper active"><span class="sticker sticker-launch"></span></div>
         <h2 class="screen-title">Устанавливаем ChillLauncher...</h2>
         <p class="screen-subtitle">Копирование файлов и настройка компонентов приложения</p>
 
@@ -199,7 +208,6 @@
 
         <div class="actions-row">
           <button id="btn-finish" class="btn-primary glow-button">
-            <span class="ui-sticker ui-sticker-neoforge" aria-hidden="true"></span>
             <span id="btn-finish-text">Запустить ChillLauncher</span>
           </button>
         </div>

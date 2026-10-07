@@ -233,6 +233,7 @@ export function initSettings() {
       const prepared = await prepareThemeSettings();
       await invoke('validate_game_directory', { gameDir });
       if (sourceChanged) await applyDownloadSource(values.chill_download_source);
+      await invoke('remember_game_directory', { gameDir });
       for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
       await commitThemeSettings(prepared);
       setLanguage(language);
