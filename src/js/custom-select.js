@@ -201,6 +201,21 @@ export function setupCustomSelect(selectEl) {
         }
       }
     });
+    if (selectEl.id === 'loader-select') {
+      const plugins = document.createElement('div');
+      plugins.className = 'custom-select-item custom-select-action';
+      plugins.setAttribute('role', 'option');
+      plugins.setAttribute('aria-selected', 'false');
+      plugins.tabIndex = -1;
+      setText(plugins, 'Плагины · свой сервер');
+      plugins.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu();
+        window.dispatchEvent(new CustomEvent('open-plugin-catalog'));
+      });
+      itemsScroll.appendChild(plugins);
+    }
     if (isServerVersionSearch && searchInput?.value) filterLocalItems(searchInput.value);
   };
 

@@ -1,0 +1,8 @@
+{
+  "mode": "built-in imagegen",
+  "editTarget": "download-site-beta/themes/v2/end.png",
+  "prompt": "Use case: precise-object-edit\nAsset type: ChillLauncher End theme transparent Minecraft island PNG\nInput image: the referenced existing end.png is the edit target; preserve its recognizable voxel Minecraft rendering, camera, island silhouette and dragon.\nPrimary request: remove the End Crystal entirely, including its glass cube, pink crystal, bedrock pedestal and bright halo, leaving a plain obsidian pillar with a simple flat top. Add three recognizable canonical Minecraft Endermen standing on separate exposed endstone terraces around the pillar: very tall slim black rectangular bodies, long narrow arms and legs, cuboid heads, small glowing purple eyes. They should be modest in scale compared with the dragon and clearly visible without blocking each other, the pillar or dragon.\nPreserve the existing Ender Dragon, wings, cold barren Endstone island, block textures, detached floating blocks, framing and subtle violet void motes. No chorus plants, no vegetation, no water, no sun or warm daylight. Dark cool End atmosphere, restrained purple eye glows only, no crystal, gems, shards or glass cage anywhere. Transparent background and real alpha, no background rectangle, no text or watermark, all objects fully inside frame with margin. Match existing sharp block geometry and high quality Minecraft voxel style.",
+  "output": "download-site-beta/themes/v2/end.png",
+  "revision": 3,
+  "transparent_background": true
+}

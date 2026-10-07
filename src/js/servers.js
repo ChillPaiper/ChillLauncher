@@ -135,7 +135,7 @@ export function initServerPanel() {
         toast('Сервер установлен', 'success');
       }
     } catch (error) { toast(`Установка сервера: ${error}`, 'error'); }
-    finally { await refreshServerStatus(); }
+    finally { await refreshServerStatus(); emitSelection(); }
   });
   startButton.addEventListener('click', async () => {
     const serverId = getSelectedServerId();

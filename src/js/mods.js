@@ -1028,9 +1028,11 @@ function updateCategoryUI() {
   const btnOpenFolder = document.getElementById('btn-mods-open-folder');
   const searchInput = document.getElementById('mods-search-input');
   document.getElementById('server-panel')?.classList.toggle('hidden', currentCategory !== 'plugins');
-  if (currentCategory === 'plugins' && currentProvider === 'curseforge') currentProvider = 'modrinth';
+  currentProvider = currentCategory === 'plugins' ? 'modrinth'
+    : localStorage.getItem('content_provider') === 'curseforge' ? 'curseforge' : 'modrinth';
   const provider = document.getElementById('content-provider');
   if (provider) { provider.value = currentProvider; provider.disabled = currentCategory === 'plugins'; }
+  document.querySelector('.content-provider-field')?.classList.toggle('hidden', currentCategory === 'plugins');
   const tabLabel = document.getElementById('catalog-provider-label');
   if (tabLabel) setText(tabLabel, `Каталог ${providerName()}`);
   const loadingLabel = document.querySelector('#mods-catalog-loading span');
@@ -1121,22 +1123,28 @@ export function initModsManager() {
 
   // Category chips (Mods / Shaders / Resourcepacks / Maps / Modpacks)
   const chips = document.querySelectorAll('.category-chip');
-  chips.forEach(chip => {
-    chip.addEventListener('click', async () => {
-      chips.forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      currentCategory = chip.dataset.type || 'mods';
-      clearTimeout(searchDebounceTimer);
-      if (searchInput) searchInput.value = '';
-      updateCategoryUI();
-      if (currentTab === 'catalog') {
-        triggerTabAnimation(panelCatalog);
-        loadCatalog('');
-      } else {
-        triggerTabAnimation(panelInstalled);
-        await refreshInstalledMods();
-      }
-    });
+  const selectCategory = async (chip) => {
+    chips.forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    currentCategory = chip.dataset.type || 'mods';
+    clearTimeout(searchDebounceTimer);
+    if (searchInput) searchInput.value = '';
+    updateCategoryUI();
+    if (modalMods.classList.contains('hidden')) return;
+    if (currentTab === 'catalog') {
+      triggerTabAnimation(panelCatalog);
+      loadCatalog('');
+    } else {
+      triggerTabAnimation(panelInstalled);
+      await refreshInstalledMods();
+    }
+  };
+  chips.forEach(chip => chip.addEventListener('click', () => selectCategory(chip)));
+  window.addEventListener('open-plugin-catalog', async () => {
+    const chip = document.getElementById('chip-type-plugins');
+    if (!chip) return;
+    await selectCategory(chip);
+    await openModal();
   });
 
   // Open folder button

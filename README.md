@@ -1,6 +1,6 @@
 # ChillLauncher
 
-Minecraft Java launcher for Windows 10/11 x64. Current release: **1.8.1**.
+Minecraft Java launcher for Windows 10/11 x64. Current release: **1.8.2**.
 
 The repository is private while the launcher is being polished. Downloads are served from [download.chillpaiper.ru](https://download.chillpaiper.ru/).
 
@@ -8,7 +8,7 @@ The repository is private while the launcher is being polished. Downloads are se
 
 - Minecraft versions with version-specific Vanilla, Forge, Fabric, NeoForge, OptiFine and ForgeOptiFine availability.
 - Microsoft, Ely.by and offline profiles; skins and separate game instances.
-- Mods, shaders, textures, maps, modpacks and server plugins through Modrinth. CurseForge integration is prepared; enabling its server-held API key awaits approval.
+- Mods, shaders, textures, maps, modpacks and server plugins through Modrinth. CurseForge catalogs and downloads use the VPS gateway; the publisher API key stays on the server.
 - Local Minecraft servers with their own interactive Windows terminal.
 - Rooms with six-character invitation codes and up to 14 participants. The bundled Go helper creates **ChillAdapter** in `10.10.0.0/28`, tries an encrypted direct UDP connection and falls back to an encrypted relay.
 - Classic and seven downloadable themes, including the End with an obsidian pillar and Ender Dragon, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
@@ -39,12 +39,12 @@ Keep both launchers and the host world running. The first adapter setup requests
 | `download-site-beta/` | Download site and downloadable theme assets |
 | `design/` | Release preparation, build and deployment scripts |
 
-## Build 1.8.1
+## Build 1.8.2
 
 Requirements: Node.js, Rust, Go 1.24+, Windows C++ build tools and WebView2/Tauri build prerequisites. Install npm dependencies with `npm ci`.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File design/build-release-181.ps1
+powershell -ExecutionPolicy Bypass -File design/build-release-182.ps1
 python design/verify-release-181.py
 ```
 

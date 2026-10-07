@@ -6,6 +6,7 @@ function failed(error) { byId('error-message').textContent = String(error); scre
 async function close() { try { await invoke('win_close'); } catch (error) { failed(error); } }
 for (const id of ['btn-close','cancel','finish','error-close']) byId(id).addEventListener('click', close);
 byId('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
+byId('btn-maximize').addEventListener('click', () => invoke('win_maximize'));
 byId('full').addEventListener('change', () => {
   byId('warning').classList.toggle('hidden', !byId('full').checked);
   document.querySelector('.mode-hint').classList.toggle('hidden', byId('full').checked);

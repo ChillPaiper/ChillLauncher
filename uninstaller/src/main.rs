@@ -211,6 +211,14 @@ fn win_minimize(window: tauri::Window) {
     let _ = window.minimize();
 }
 #[tauri::command]
+fn win_maximize(window: tauri::Window) {
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+}
+#[tauri::command]
 fn win_close(app: tauri::AppHandle, state: State<RemovalState>) -> Result<(), String> {
     use std::sync::atomic::Ordering::SeqCst;
     if state.busy.load(SeqCst) {
@@ -250,6 +258,7 @@ fn main() {
             pick_game_folder,
             uninstall,
             win_minimize,
+            win_maximize,
             win_close
         ])
         .build(tauri::generate_context!())

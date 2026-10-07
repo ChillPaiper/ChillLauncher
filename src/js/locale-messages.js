@@ -1,5 +1,6 @@
 // Launcher-owned copy only. Placeholder values are kept as data, never HTML.
 export const english = Object.fromEntries(`
+Плагины · свой сервер|Plugins · own server
 Изменения применяются после нажатия «Сохранить настройки».|Changes apply after you click “Save settings”.
 Обновление лаунчера|Launcher update
 Показывать новые обновления|Show new updates

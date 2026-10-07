@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnMin = document.getElementById('btn-minimize');
   const btnClose = document.getElementById('btn-close');
   if (btnMin) btnMin.addEventListener('click', () => invoke('win_minimize'));
+  document.getElementById('btn-maximize')?.addEventListener('click', () => invoke('win_maximize'));
   if (btnClose) btnClose.addEventListener('click', () => invoke('win_close'));
 
   // Install directory

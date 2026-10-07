@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ChillLauncher-Uninstall",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "identifier": "com.chill.launcher.uninstall",
   "build": {
     "frontendDist": "ui"
@@ -13,12 +13,14 @@
         "title": "ChillLauncher — Удаление",
         "create": false,
         "width": 640,
-        "height": 540,
-        "resizable": false,
+        "height": 400,
+        "resizable": true,
         "decorations": false,
         "transparent": false,
         "center": true,
-        "generalAutofillEnabled": false
+        "generalAutofillEnabled": false,
+        "minWidth": 460,
+        "minHeight": 360
       }
     ],
     "security": {

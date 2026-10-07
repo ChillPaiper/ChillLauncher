@@ -59,6 +59,15 @@ fn win_minimize(window: Window) {
 }
 
 #[tauri::command]
+fn win_maximize(window: Window) {
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+}
+
+#[tauri::command]
 fn win_close(window: Window) {
     if INSTALL_ACTIVE.load(std::sync::atomic::Ordering::SeqCst) { return; }
     let _ = window.close();
@@ -957,6 +966,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             win_minimize,
+            win_maximize,
             win_close,
             win_drag,
             check_system_java,

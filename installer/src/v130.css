@@ -191,3 +191,31 @@ body,button,input { letter-spacing:.025em; }
 .clean-target { width:100%; padding:12px; border:1px solid #a78453; border-radius:9px; background:#342e23; color:#f2cb88; overflow-wrap:anywhere; margin:0 0 16px; user-select:text; font:13px/1.5 var(--font-ui); }
 #screen-clean-warning .actions-row { gap:12px; }
 #screen-clean-warning .btn-primary { flex:1; width:auto; }
+
+/* Screens use normal flow so text and controls can adapt to the window. */
+.content-container { display:block; min-height:0; overflow:auto; padding:34px clamp(18px,4vw,40px) 18px; }
+.installer-screen { position:relative; inset:auto; display:none; min-height:100%; width:100%; max-width:880px; margin:0 auto; }
+.installer-screen.active { display:flex; }
+#screen-welcome { display:none; max-width:880px; margin:0 auto; padding-top:110px; }
+#screen-welcome.active { display:flex; }
+.installer-screen > * { flex-shrink:0; }
+.welcome-art { top:0; right:0; width:110px; height:110px; }
+#screen-welcome .screen-title,#screen-welcome .screen-subtitle { max-width:100%; }
+#screen-welcome .actions-row { margin-top:auto; padding-top:8px; }
+.titlebar-title { min-width:0; }
+.titlebar-controls { flex:none; }
+.setup-footer { position:static; flex:none; padding:0 18px 14px; }
+@media (max-width:540px) {
+  .actions-row { flex-wrap:wrap; }
+  .actions-row .btn-secondary { flex:1; }
+  .screen-title,#screen-welcome .screen-title { font-size:22px; }
+  .setup-version { font-size:9px; }
+}
+@media (min-width:720px) {
+  #screen-welcome { padding-top:155px; }
+  .welcome-art { width:155px; height:155px; }
+}
+@media (max-height:480px) {
+  #screen-welcome { padding-top:0; }
+  .welcome-art { display:none; }
+}
