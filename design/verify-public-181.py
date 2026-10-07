@@ -66,7 +66,8 @@ print('Launcher User-Agent and no-store update metadata verified')
 
 for previous in ['1.8.0','1.7.8']:
     for filename in ['ChillLauncher.exe',f'ChillLauncher-Setup-{previous}.exe']:
-        request = Request(ORIGIN+f'/release-{previous}/'+filename, method='HEAD')
+        request = Request(ORIGIN+f'/release-{previous}/'+filename, method='HEAD',
+            headers={'User-Agent':'ChillLauncher/1.8.1'})
         with urlopen(request, timeout=25) as response:
             assert int(response.headers['Content-Length']) == (ROOT/f'release-{previous}'/filename).stat().st_size
 print('Previous 1.8.0 and 1.7.8 downloads remain available')

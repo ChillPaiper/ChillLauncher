@@ -40,7 +40,11 @@ def request(path, data=None, method=None, content_type='application/json'):
 repo = request('/repos/' + REPO)
 if not repo['private']: raise SystemExit('Repository must remain private')
 branch = request('/repos/' + REPO + '/branches/main')
-if branch['commit']['sha'] != args.source_commit: raise SystemExit('Remote main does not contain the expected current source commit')
+if branch['commit']['sha'] != args.source_commit:
+    if args.publish: raise SystemExit('Remote main does not contain the expected current source commit')
+    comparison = request('/repos/' + REPO + '/compare/' + args.source_commit + '...' + branch['commit']['sha'])
+    if comparison['status'] not in ['identical', 'ahead']:
+        raise SystemExit('Remote main does not descend from the tagged release source commit')
 assets = [ROOT / 'release-1.8.1' / name for name in ['ChillLauncher-Setup-1.8.1.exe', 'ChillLauncher.exe', 'Wintun-LICENSE.txt', 'SHA256SUMS.txt']]
 if not all(path.is_file() for path in assets): raise SystemExit('Missing release files')
 releases = request('/repos/' + REPO + '/releases?per_page=10')
