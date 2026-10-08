@@ -6,14 +6,11 @@ use std::io::{Read, Write};
 /// Constructs the full JVM command line and launches Minecraft as a child process.
 /// Supports Microsoft, Offline, and Ely.by (via authlib-injector) account types.
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::Emitter;
 
-static ACTIVE_GAME_PROCESSES: AtomicUsize = AtomicUsize::new(0);
-
 pub fn get_running_game_count() -> usize {
-    ACTIVE_GAME_PROCESSES.load(Ordering::SeqCst)
+    super::window_behavior::running_count()
 }
 
 const AUTHLIB_INJECTOR_JAR: &str = "authlib-injector.jar";
@@ -350,6 +347,7 @@ impl LaunchBuilder {
         extra_jvm_args: &str,
         loader: Option<&str>,
         server: Option<&str>,
+        window_behavior: super::window_behavior::WindowBehavior,
     ) -> Result<(), LauncherError> {
         crate::version::installed::validate_version_id(version_id)
             .map_err(LauncherError::Launch)?;
@@ -837,7 +835,7 @@ impl LaunchBuilder {
             .spawn()
             .map_err(|e| LauncherError::Launch(format!("Failed to start Java: {}", e)))?;
 
-        let running_now = ACTIVE_GAME_PROCESSES.fetch_add(1, Ordering::SeqCst) + 1;
+        let running_now = super::window_behavior::started(&app, window_behavior);
         let _ = app.emit(
             "game-started",
             serde_json::json!({
@@ -894,14 +892,12 @@ impl LaunchBuilder {
             let app_handle = app.clone();
             std::thread::spawn(move || {
                 let _launch_runtime_guard = launch_runtime_guard;
-                match child.wait() {
+                let status = child.wait();
+                // Release temporary launch files before an optional app exit.
+                drop(_launch_runtime_guard);
+                match status {
                     Ok(status) => {
-                        let remaining = ACTIVE_GAME_PROCESSES
-                            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
-                                Some(v.saturating_sub(1))
-                            })
-                            .unwrap_or(0)
-                            .saturating_sub(1);
+                        let remaining = super::window_behavior::finished(&app_handle, status.success());
                         let code = status.code().unwrap_or(-1);
                         let _ = app_handle.emit(
                             "game-exit",
@@ -913,12 +909,7 @@ impl LaunchBuilder {
                         );
                     }
                     Err(e) => {
-                        let remaining = ACTIVE_GAME_PROCESSES
-                            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
-                                Some(v.saturating_sub(1))
-                            })
-                            .unwrap_or(0)
-                            .saturating_sub(1);
+                        let remaining = super::window_behavior::finished(&app_handle, false);
                         let _ = app_handle.emit(
                             "game-exit",
                             serde_json::json!({
@@ -2467,15 +2458,6 @@ mod tests {
         )
         .unwrap();
         assert!(args_ms.contains(&"msa".to_string()));
-    }
-
-    #[test]
-    fn test_running_game_count() {
-        let initial = get_running_game_count();
-        ACTIVE_GAME_PROCESSES.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(get_running_game_count(), initial + 1);
-        ACTIVE_GAME_PROCESSES.fetch_sub(1, Ordering::SeqCst);
-        assert_eq!(get_running_game_count(), initial);
     }
 
     #[test]

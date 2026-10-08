@@ -4,6 +4,7 @@ import { setHTML, setText, t } from './i18n.js';
  */
 import { toast } from './toast.js';
 import { loaderChoices, validateLoaderCatalog } from './loader-catalog.js';
+import { readSelectedLoader, saveSelectedLoader } from './version-selection.js';
 const { invoke } = window.__TAURI__.core;
 
 let versions = [];
@@ -229,6 +230,11 @@ export function updateLoaderOptions() {
   const inst = mc ? (installedMap[mc] || {}) : {};
   const catalog = availableLoaders[mc];
   const choices = loaderChoices(catalog, inst);
+  // Keep the remembered type visible while its catalog is loading or offline.
+  if (!catalog && !choices.some(choice => choice.id === requestedLoader)) {
+    const label = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', optifine: 'OptiFine', forgeoptifine: 'ForgeOptiFine' }[requestedLoader];
+    if (label) choices.push({ id: requestedLoader, label });
+  }
   loaderSelect.replaceChildren();
   for (const choice of choices) {
     const option = document.createElement('option');
@@ -373,6 +379,7 @@ function onVersionChange() {
 
   selectedVersion = { id, url: opt.dataset.url };
   localStorage.setItem('selected_version', id);
+  requestedLoader = readSelectedLoader(localStorage, id);
 
   updateLoaderOptions();
 
@@ -384,6 +391,7 @@ function onVersionChange() {
 // ── Loader type ───────────────────────────────────────────────
 loaderSelect.addEventListener('change', () => {
   requestedLoader = loaderSelect.value;
+  saveSelectedLoader(localStorage, selectedVersion?.id, requestedLoader);
   updateLoaderOptions();
   updateVersionBadge();
 });

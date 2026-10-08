@@ -235,6 +235,13 @@ async function launchSelectedGame(serverOverride = null) {
     toast('Выберите версию Minecraft', 'error');
     return;
   }
+  // Capture the chosen pair before asynchronous checks and downloads.
+  const loader = document.getElementById('loader-select').value;
+  const fabricLoader = loader === 'fabric' ? getSelectedFabricLoader() : null;
+  const forgeVersion = loader === 'forge' ? getSelectedForgeVersion() : null;
+  const neoforgeVersion = loader === 'neoforge' ? getSelectedNeoForgeVersion() : null;
+  const forgeOptiFine = loader === 'forgeoptifine' ? getSelectedForgeOptiFine() : null;
+  const installed = getInstalledMap()[version.id] || {};
 
   const gameDir = localStorage.getItem('game_dir') || '';
   if (!validateGameDirectory(gameDir)) return;
@@ -258,11 +265,6 @@ async function launchSelectedGame(serverOverride = null) {
   }
 
   const ramMb = parseInt(localStorage.getItem('ram_mb') || ramSlider.value, 10);
-  const loaderSelect     = document.getElementById('loader-select');
-  const loader           = loaderSelect.value;
-  const fabricLoader     = loader === 'fabric'    ? getSelectedFabricLoader()    : null;
-  const forgeVersion     = loader === 'forge'     ? getSelectedForgeVersion()    : null;
-  const neoforgeVersion  = loader === 'neoforge'  ? getSelectedNeoForgeVersion() : null;
 
   isLaunching = true;
   launchStage = 'preparing';
@@ -272,13 +274,13 @@ async function launchSelectedGame(serverOverride = null) {
   try {
     // Only download if version or selected loader is not yet installed.
     // When installed, skip download so offline play works without internet connection!
-    if (!isCurrentCombinationInstalled()) {
-      if ((loader === 'fabric' && !fabricLoader) || (loader === 'forge' && !forgeVersion) || (loader === 'neoforge' && !neoforgeVersion) || (loader === 'forgeoptifine' && !getSelectedForgeOptiFine())) {
+    if (!installed[loader]) {
+      if ((loader === 'fabric' && !fabricLoader) || (loader === 'forge' && !forgeVersion) || (loader === 'neoforge' && !neoforgeVersion) || (loader === 'forgeoptifine' && !forgeOptiFine)) {
         throw new Error('Дождись загрузки каталога совместимых сборок и выбери тип ещё раз');
       }
       if (loader === 'forgeoptifine') {
         await invoke('install_forge_optifine', { gameDir, versionId: version.id, versionUrl: version.url });
-      } else if (loader !== 'optifine' || !getInstalledMap()[version.id]?.vanilla) {
+      } else if (loader !== 'optifine' || !installed.vanilla) {
         await invoke('download_version', {
           versionId: version.id,
           versionUrl: version.url,
@@ -313,6 +315,7 @@ async function launchSelectedGame(serverOverride = null) {
       loader: loader,
       server: serverOverride ?? (localStorage.getItem('quick_server')?.trim() || null),
       isolateMods: localStorage.getItem('isolate_mods') !== 'false',
+      launcherBehavior: localStorage.getItem('launcher_behavior') || 'hide_restore',
     });
 
     toast(`Minecraft ${version.id} запущен!`, 'success');

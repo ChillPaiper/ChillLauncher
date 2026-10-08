@@ -1,5 +1,12 @@
 // Launcher-owned copy only. Placeholder values are kept as data, never HTML.
 export const english = Object.fromEntries(`
+Каталоги|Catalogs
+CurseForge · моды и сборки|CurseForge · mods and modpacks
+Лаунчер во время игры|Launcher during the game
+Скрывать и возвращать после игры|Hide and return after the game
+Скрывать и завершать после игры|Hide and exit after the game
+Оставлять открытым|Keep open
+Окно скрывается после запуска Minecraft. При ошибке игры лаунчер вернётся, чтобы показать консоль.|The window hides after Minecraft starts. If the game fails, the launcher returns to show the console.
 Плагины · свой сервер|Plugins · own server
 Изменения применяются после нажатия «Сохранить настройки».|Changes apply after you click “Save settings”.
 Обновление лаунчера|Launcher update

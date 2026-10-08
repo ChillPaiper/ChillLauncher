@@ -1,6 +1,6 @@
 # ChillLauncher
 
-Minecraft Java launcher for Windows 10/11 x64. Current release: **1.8.2**.
+Minecraft Java launcher for Windows 10/11 x64. Current release: **1.8.3**.
 
 The repository is private while the launcher is being polished. Downloads are served from [download.chillpaiper.ru](https://download.chillpaiper.ru/).
 
@@ -18,6 +18,8 @@ The repository is private while the launcher is being polished. Downloads are se
 - Settings edits are drafts until saved; closing the window discards them.
 - Setup and removal share the same interface. Clean setup warns before clearing the chosen installation folder; full removal lists the game and application folders before deleting profiles, versions, worlds, mods and saved account tokens. Ordinary removal preserves user data. Windows lists the installed application size.
 - Settings use the same dropdowns as version selection, including interface language and download source. Automatic, Microsoft/Mojang, Google Drive, ChillLauncher VPS and BMCLAPI preferences are remembered locally. Catalogs use independent bounded requests, a validated local cache and a bundled full manifest for blocked/offline starts; a failed refresh preserves existing entries and download URLs.
+
+- Game loader selections are remembered separately for each Minecraft version. The launcher window can hide while playing and return after the game, stay open, or exit after the game.
 
 ## Rooms
 
@@ -39,13 +41,13 @@ Keep both launchers and the host world running. The first adapter setup requests
 | `download-site-beta/` | Download site and downloadable theme assets |
 | `design/` | Release preparation, build and deployment scripts |
 
-## Build 1.8.2
+## Build 1.8.3
 
 Requirements: Node.js, Rust, Go 1.24+, Windows C++ build tools and WebView2/Tauri build prerequisites. Install npm dependencies with `npm ci`.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File design/build-release-182.ps1
-python design/verify-release-181.py
+powershell -ExecutionPolicy Bypass -File design/build-release-183.ps1
+python design/verify-release-183.py
 ```
 
 The build script compiles the Go helper before the launcher, then builds the uninstaller and embeds both binaries into the setup program. Adjust the tool paths near the top of the script for your machine. The signed Wintun library and its licence are bundled under `vpn-service/adapter/`.

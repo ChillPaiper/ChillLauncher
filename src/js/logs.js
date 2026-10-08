@@ -196,6 +196,7 @@ export async function initLogs() {
           const diagnosis = analyzeCrash(code);
           appendLogLine(`[ChillLauncher] Возможная причина: ${diagnosis}`, 'log-system');
           toast(diagnosis, 'error');
+          openLogsModal();
         }
       });
     } catch (err) {

@@ -48,7 +48,9 @@ html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .mods-sea
 
 /* The plugin server card is a separate section below the category toolbar. */
 html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) .server-panel { margin-top:18px; margin-bottom:18px; }
-.custom-select-action { margin-top:6px; border-top:1px solid var(--border-card); padding-top:14px; }
+.custom-select-items-scroll > :is(.custom-select-item, .custom-select-group) { flex-shrink:0; }
+.custom-select-action { height:auto; padding:8px 12px; }
+.custom-select-action .select-item-label { white-space:normal; overflow:visible; overflow-wrap:anywhere; line-height:1.5; }
 /* Server controls and the catalog remain reachable in a short window. */
 .modal-mods-box:has(#server-panel:not(.hidden)) { overflow-y:auto; }
 .modal-mods-box:has(#server-panel:not(.hidden)) > .mods-panel { min-height:280px; flex-shrink:0; }

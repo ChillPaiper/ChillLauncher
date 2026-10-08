@@ -218,6 +218,7 @@ async fn launch_game(
     loader: Option<String>,
     server: Option<String>,
     isolate_mods: Option<bool>,
+    launcher_behavior: Option<crate::launch::window_behavior::WindowBehavior>,
 ) -> Result<(), String> {
     let root = crate::path_safety::game_directory(&game_dir, false).map_err(|e| e.to_string())?;
     crate::installation::remember_game_directory(&root)?;
@@ -249,6 +250,7 @@ async fn launch_game(
         &extra_jvm_args,
         loader.as_deref(),
         server.as_deref(),
+        launcher_behavior.unwrap_or_default(),
     )
     .await
     .map_err(|e| e.to_string())

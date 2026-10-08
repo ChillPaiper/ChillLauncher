@@ -180,6 +180,8 @@ export function initSettings() {
     input('toggle-snapshots').checked = localStorage.getItem('show_snapshots') === 'true';
     input('toggle-mod-isolation').checked = localStorage.getItem('isolate_mods') !== 'false';
     input('toggle-launcher-updates').checked = localStorage.getItem('chill_update_notices') !== 'false';
+    input('launcher-behavior').value = ['hide_restore', 'hide_exit', 'keep'].includes(localStorage.getItem('launcher_behavior'))
+      ? localStorage.getItem('launcher_behavior') : 'hide_restore';
     renderDownloadSourceNote();
     window.dispatchEvent(new CustomEvent('settings-form-restored'));
   };
@@ -219,6 +221,7 @@ export function initSettings() {
       show_snapshots: String(input('toggle-snapshots').checked),
       isolate_mods: String(input('toggle-mod-isolation').checked),
       chill_update_notices: String(input('toggle-launcher-updates').checked),
+      launcher_behavior: input('launcher-behavior').value,
       chill_download_source: normalizeSource(input('download-source-select').value),
     };
     const language = input('language-select').value;

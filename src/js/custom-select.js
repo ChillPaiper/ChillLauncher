@@ -202,19 +202,32 @@ export function setupCustomSelect(selectEl) {
       }
     });
     if (selectEl.id === 'loader-select') {
-      const plugins = document.createElement('div');
-      plugins.className = 'custom-select-item custom-select-action';
-      plugins.setAttribute('role', 'option');
-      plugins.setAttribute('aria-selected', 'false');
-      plugins.tabIndex = -1;
-      setText(plugins, 'Плагины · свой сервер');
-      plugins.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        closeMenu();
-        window.dispatchEvent(new CustomEvent('open-plugin-catalog'));
-      });
-      itemsScroll.appendChild(plugins);
+      const heading = document.createElement('div');
+      heading.className = 'custom-select-group';
+      setText(heading, 'Каталоги');
+      itemsScroll.appendChild(heading);
+      for (const [label, eventName] of [
+        ['CurseForge · моды и сборки', 'open-curseforge-catalog'],
+        ['Плагины · свой сервер', 'open-plugin-catalog'],
+      ]) {
+        const action = document.createElement('div');
+        action.className = 'custom-select-item custom-select-action';
+        action.setAttribute('role', 'option');
+        action.setAttribute('aria-selected', 'false');
+        action.tabIndex = -1;
+        const text = document.createElement('span');
+        text.className = 'select-item-label';
+        setText(text, label);
+        action.appendChild(text);
+        action.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (selectEl.disabled) return;
+          closeMenu();
+          window.dispatchEvent(new CustomEvent(eventName));
+        });
+        itemsScroll.appendChild(action);
+      }
     }
     if (isServerVersionSearch && searchInput?.value) filterLocalItems(searchInput.value);
   };
@@ -366,7 +379,7 @@ export function initCustomSelects() {
   const loaderSelect = document.getElementById('loader-select');
   if (versionSelect) setupCustomSelect(versionSelect);
   if (loaderSelect) setupCustomSelect(loaderSelect);
-  ['server-platform', 'server-version', 'server-ram', 'language-select', 'download-source-select', 'content-provider'].forEach(id => {
+  ['server-platform', 'server-version', 'server-ram', 'language-select', 'download-source-select', 'launcher-behavior', 'content-provider'].forEach(id => {
     setupCustomSelect(document.getElementById(id));
   });
 }

@@ -1144,6 +1144,15 @@ export function initModsManager() {
     const chip = document.getElementById('chip-type-plugins');
     if (!chip) return;
     await selectCategory(chip);
+    tabCatalog?.click();
+    await openModal();
+  });
+  window.addEventListener('open-curseforge-catalog', async () => {
+    const chip = document.getElementById('chip-type-mods');
+    if (!chip) return;
+    localStorage.setItem('content_provider', 'curseforge');
+    await selectCategory(chip);
+    tabCatalog?.click();
     await openModal();
   });
 
