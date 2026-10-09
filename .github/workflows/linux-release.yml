@@ -1,0 +1,52 @@
+name: Build Linux release
+
+on:
+  push:
+    branches: [codex/release-1.8.4]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: 2
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Rust toolchain
+        run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: linux-release-rust-1.97.1-
+      - name: Build Debian and AppImage
+        run: |
+          npm ci
+          npm run tauri -- build --bundles deb,appimage
+          python3 design/linux/package-release.py
+      - name: Build Arch installer
+        run: bash design/linux/package-arch.sh
+      - name: Finalize checksums
+        run: python3 design/linux/package-release.py --finalize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChillLauncher-Linux-release
+          path: release-1.8.4/*
+          if-no-files-found: error
+          retention-days: 30
