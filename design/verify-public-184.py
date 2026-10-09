@@ -20,7 +20,15 @@ with read('/deployment-id.txt?check='+args.deployment) as response:
     assert response.read().decode().strip() == args.deployment
 for name in ['index.html', 'downloads.js', 'downloads.css', 'google3d6c0f92114ea1a6.html']:
     with read(('/' if name == 'index.html' else '/'+name)+'?check='+args.deployment) as response:
-        assert response.read() == (root/'download-site-beta'/name).read_bytes(), name
+        published = response.read()
+        if name == 'index.html':
+            # Cloudflare adds its analytics script to HTML after origin delivery.
+            # Permit that one known CDN script; all source bytes must still match.
+            published = re.sub(
+                rb'<script type="module" src="https://static\.cloudflareinsights\.com/beacon\.min\.js/[a-z0-9]+" '
+                rb'integrity="sha512-[A-Za-z0-9+/=]+" data-cf-beacon=\'[^<>\r\n]+\' crossorigin="anonymous"></script>\r?\n',
+                b'', published, count=1)
+        assert published == (root/'download-site-beta'/name).read_bytes(), name
 with read('/launcher/latest.json?check='+args.deployment) as response:
     assert 'no-store' in response.headers.get('Cache-Control', '').lower()
     assert json.load(response) == json.loads((root/'download-site-beta/launcher/latest.json').read_bytes())
