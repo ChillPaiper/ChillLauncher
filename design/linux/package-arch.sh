@@ -10,8 +10,8 @@ docker run --rm --network none \
     mkdir /build
     cp /packages/PKGBUILD "/packages/ChillLauncher-$CHILL_VERSION-linux-amd64.deb" /build/
     chown -R builder:builder /build
-    su -s /bin/bash builder -c "cd /build && makepkg --nodeps --nocheck --noconfirm"
+    su -s /bin/bash builder -c "cd /build && PKGEXT=.pkg.tar.zst makepkg --nodeps --nocheck --noconfirm"
     package="/build/chilllauncher-bin-$CHILL_VERSION-1-x86_64.pkg.tar.zst"
-    pacman --query --info "$package"
+    pacman --query --info --file "$package"
     cp "$package" "/packages/ChillLauncher-$CHILL_VERSION-linux-x86_64.pkg.tar.zst"
   '

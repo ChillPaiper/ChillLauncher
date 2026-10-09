@@ -27,7 +27,8 @@ jobs:
           cache: npm
       - name: Rust toolchain
         run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: rust-cache
         with:
           path: |
             ~/.cargo/registry
@@ -40,6 +41,20 @@ jobs:
           npm ci
           npm run tauri -- build --bundles deb,appimage
           python3 design/linux/package-release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChillLauncher-Linux-native
+          path: release-1.8.4/*
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/cache/save@v4
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
       - name: Build Arch installer
         run: bash design/linux/package-arch.sh
       - name: Finalize checksums
