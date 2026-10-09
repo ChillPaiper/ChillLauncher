@@ -119,6 +119,9 @@ async fn socks_destination(socket: &mut TcpStream) -> io::Result<String> {
 }
 
 async fn serve(mut socket: TcpStream, endpoint: &str) -> io::Result<()> {
+    // Dependencies enable both rustls backends. Choose one before the first
+    // WSS connection, independently of whether rooms have ever been opened.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let host = tokio::time::timeout(Duration::from_secs(15), socks_destination(&mut socket)).await
         .map_err(|_| invalid("SOCKS handshake timed out"))??;
     socket.set_nodelay(true)?;
@@ -225,5 +228,8 @@ mod tests {
         socket.write_all(b"encrypted TLS bytes\0\xff").await.unwrap();
         let mut response = Vec::new(); socket.read_to_end(&mut response).await.unwrap();
         assert_eq!(response, b"binary response\0\xff"); server.await.unwrap(); relay.await.unwrap();
+        // A first GUST connection must initialize TLS without opening a room.
+        let _ = rustls::ClientConfig::builder()
+            .with_root_certificates(rustls::RootCertStore::empty()).with_no_client_auth();
     }
 }
