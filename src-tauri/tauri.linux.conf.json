@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "chilllauncher",
+  "app": {
+    "windows": [
+      {
+        "title": "ChillLauncher",
+        "width": 1330,
+        "height": 930,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "decorations": false,
+        "transparent": false,
+        "center": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "category": "Game",
+    "shortDescription": "Minecraft Java launcher",
+    "linux": {
+      "deb": {
+        "depends": ["ca-certificates", "libssl3", "libdbus-1-3", "xdg-utils"],
+        "recommends": ["gnome-keyring"]
+      }
+    }
+  }
+}

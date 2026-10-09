@@ -4,7 +4,7 @@ import { showConfirm } from './confirm.js';
 import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from './versions.js';
 
 import { beginThemeSettings, discardThemeSettings, prepareThemeSettings, commitThemeSettings, unlockThemeSettings } from './themes.js';
-import { applyDownloadSource, normalizeSource, renderDownloadSourceNote } from './download-sources.js';
+import { applyDownloadProxy, readProxySettings, renderDownloadProxyNote, DEFAULT_WISP } from './download-proxy.js';
 import { initVersions } from './versions.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -169,7 +169,9 @@ export function initSettings() {
   let saving = false;
   const restore = () => {
     input('language-select').value = getLanguage();
-    input('download-source-select').value = normalizeSource(localStorage.getItem('chill_download_source'));
+    const proxy = readProxySettings();
+    input('toggle-gust-proxy').checked = proxy.enabled;
+    input('gust-proxy-endpoint').value = proxy.endpoint;
     input('game-dir-input').value = localStorage.getItem('game_dir') || '';
     input('game-dir-input').classList.remove('input-error');
     input('game-dir-input').setAttribute('aria-invalid', 'false');
@@ -182,7 +184,7 @@ export function initSettings() {
     input('toggle-launcher-updates').checked = localStorage.getItem('chill_update_notices') !== 'false';
     input('launcher-behavior').value = ['hide_restore', 'hide_exit', 'keep'].includes(localStorage.getItem('launcher_behavior'))
       ? localStorage.getItem('launcher_behavior') : 'hide_restore';
-    renderDownloadSourceNote();
+    renderDownloadProxyNote();
     window.dispatchEvent(new CustomEvent('settings-form-restored'));
   };
   restore();
@@ -222,10 +224,12 @@ export function initSettings() {
       isolate_mods: String(input('toggle-mod-isolation').checked),
       chill_update_notices: String(input('toggle-launcher-updates').checked),
       launcher_behavior: input('launcher-behavior').value,
-      chill_download_source: normalizeSource(input('download-source-select').value),
+      chill_gust_proxy: String(input('toggle-gust-proxy').checked),
+      chill_gust_endpoint: input('gust-proxy-endpoint').value.trim() || DEFAULT_WISP,
     };
     const language = input('language-select').value;
-    const sourceChanged = values.chill_download_source !== normalizeSource(localStorage.getItem('chill_download_source'));
+    const previousProxy = readProxySettings();
+    const sourceChanged = values.chill_gust_proxy !== String(previousProxy.enabled) || values.chill_gust_endpoint !== previousProxy.endpoint;
     saving = true;
     // Freeze the draft while theme/source validation is in progress.
     const controls = [...modal.querySelectorAll('button, input, select')];
@@ -235,8 +239,8 @@ export function initSettings() {
     try {
       const prepared = await prepareThemeSettings();
       await invoke('validate_game_directory', { gameDir });
-      if (sourceChanged) await applyDownloadSource(values.chill_download_source);
       await invoke('remember_game_directory', { gameDir });
+      if (sourceChanged) await applyDownloadProxy({ enabled: values.chill_gust_proxy === 'true', endpoint: values.chill_gust_endpoint });
       for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
       await commitThemeSettings(prepared);
       setLanguage(language);

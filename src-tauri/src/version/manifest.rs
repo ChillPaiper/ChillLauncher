@@ -3,7 +3,6 @@
 use crate::error::LauncherError;
 use serde::{Deserialize, Serialize};
 
-use futures::{stream::FuturesUnordered, StreamExt};
 use std::time::Duration;
 
 const MANIFEST_URL: &str = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
@@ -47,16 +46,8 @@ fn validate(value: serde_json::Value) -> Result<serde_json::Value, LauncherError
         // Historical Mojang IDs include spaces ("1.14 Pre-Release 1").
         // Preserve those labels without letting a single one reject the catalog.
         super::validate_version_component(&entry.id.replace(' ', "_"), "Minecraft version", 64)?;
-        let mut url = reqwest::Url::parse(&entry.url)
+        let url = reqwest::Url::parse(&entry.url)
             .map_err(|_| LauncherError::Download("Invalid version catalog URL".into()))?;
-        // BMCLAPI normally keeps official URLs. Accept its own equivalent
-        // metadata path too, then restore the official resource identity.
-        if url.host_str() == Some("bmclapi2.bangbang93.com")
-            && url.path().starts_with("/v1/packages/")
-        {
-            url.set_host(Some("piston-meta.mojang.com"))
-                .map_err(|_| LauncherError::Download("Invalid metadata host".into()))?;
-        }
         if url.scheme() != "https"
             || !url.username().is_empty()
             || url.password().is_some()
@@ -144,32 +135,15 @@ impl VersionManifest {
             .timeout(Duration::from_secs(12))
             .redirect(reqwest::redirect::Policy::none())
             .build()?;
-        let mut pending = FuturesUnordered::new();
-        for (index, url) in
-            super::mirror::candidates(MANIFEST_URL, super::mirror::preferred_source())?
-                .into_iter()
-                .enumerate()
-        {
-            let client = client.clone();
-            pending.push(async move {
-                // Give the chosen source a short head start. A regional block
-                // must not make every other source wait for its timeout.
-                tokio::time::sleep(Duration::from_millis(index as u64 * 350)).await;
-                tokio::time::timeout(Duration::from_secs(12), async {
-                    let response = super::mirror::send_candidate(&client, url).await?;
-                    let bytes = super::mirror::response_bytes(response, MAX_MANIFEST_SIZE).await?;
-                    validate(serde_json::from_slice(&bytes)?)
-                })
-                .await
-                .ok()?
-                .ok()
-            });
-        }
-        while let Some(result) = pending.next().await {
-            if let Some(value) = result {
-                cache_manifest(&value);
-                return Ok(with_status(value, "network"));
-            }
+        let timeout = Duration::from_secs(if super::gust::enabled() { 90 } else { 12 });
+        let result = tokio::time::timeout(timeout, async {
+            let response = super::transport::send(&client, MANIFEST_URL).await?;
+            let bytes = super::transport::response_bytes(response, MAX_MANIFEST_SIZE).await?;
+            validate(serde_json::from_slice(&bytes)?)
+        }).await;
+        if let Ok(Ok(value)) = result {
+            cache_manifest(&value);
+            return Ok(with_status(value, "network"));
         }
         fallback_manifest(cached_manifest())
     }

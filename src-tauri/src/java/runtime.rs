@@ -336,6 +336,87 @@ fn safe_runtime_path(root: &Path, relative: &str) -> Result<PathBuf, LauncherErr
     Ok(root.join(relative_path))
 }
 
+fn set_runtime_permissions(path: &Path, executable: bool) -> Result<(), LauncherError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(if executable {
+            0o755
+        } else {
+            0o644
+        }))?;
+    }
+    #[cfg(not(unix))]
+    let _ = (path, executable);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn runtime_link_target(root: &Path, relative: &str, target: &str) -> Result<PathBuf, LauncherError> {
+    use std::path::Component;
+    let link = safe_runtime_path(root, relative)?;
+    if target.is_empty() || target.len() > 4096 || target.contains('\\')
+        || target.chars().any(char::is_control) || Path::new(target).is_absolute()
+    {
+        return Err(LauncherError::Download("Unsafe Java runtime link target".into()));
+    }
+    let mut normalized = link.parent().unwrap().strip_prefix(root).unwrap().to_path_buf();
+    for component in Path::new(target).components() {
+        match component {
+            Component::Normal(name) => normalized.push(name),
+            Component::CurDir => {},
+            Component::ParentDir if normalized.pop() => {},
+            _ => return Err(LauncherError::Download("Java runtime link escapes its directory".into())),
+        }
+    }
+    Ok(root.join(normalized))
+}
+
+fn create_runtime_links(root: &Path, links: &[(String, String)]) -> Result<(), LauncherError> {
+    #[cfg(unix)]
+    {
+        let canonical_root = root.canonicalize()?;
+        let mut remaining: Vec<_> = links.iter().map(|(path, target)| (path, target)).collect();
+        // Files and directories are complete before any links are created.
+        // Resolve link chains in order; dangling links and cycles fail the staging download.
+        while !remaining.is_empty() {
+            let before = remaining.len();
+            let mut next = Vec::new();
+            for (relative, target) in remaining {
+                let link = safe_runtime_path(root, relative)?;
+                let destination = runtime_link_target(root, relative, target)?;
+                let canonical_target = match destination.canonicalize() {
+                    Ok(path) => path,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        next.push((relative, target));
+                        continue;
+                    },
+                    Err(error) => return Err(error.into()),
+                };
+                let canonical_parent = link.parent().unwrap().canonicalize()?;
+                if !canonical_target.starts_with(&canonical_root)
+                    || !canonical_parent.starts_with(&canonical_root)
+                {
+                    return Err(LauncherError::Download("Java runtime link escapes its directory".into()));
+                }
+                std::os::unix::fs::symlink(target, link)?;
+            }
+            if next.len() == before {
+                return Err(LauncherError::Download("Java runtime contains dangling or cyclic links".into()));
+            }
+            remaining = next;
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = root;
+        if links.is_empty() { Ok(()) } else {
+            Err(LauncherError::Download("Java runtime contains an unsupported symbolic link".into()))
+        }
+    }
+}
+
 async fn fetch_runtime_bytes(
     client: &reqwest::Client,
     url: &str,
@@ -346,7 +427,7 @@ async fn fetch_runtime_bytes(
             "Java runtime URL is not trusted".to_string(),
         ));
     }
-    let response = crate::version::mirror::send(client, url).await?
+    let response = crate::version::transport::send(client, url).await?
         .error_for_status()?;
     if response
         .content_length()
@@ -442,7 +523,7 @@ async fn download_runtime_file(
         .write(true)
         .create_new(true)
         .open(destination)?;
-    let response = crate::version::mirror::send(client, url).await?
+    let response = crate::version::transport::send(client, url).await?
         .error_for_status()?;
     if response
         .content_length()
@@ -574,6 +655,7 @@ async fn install_portable_java(
         armed: true,
     };
     let mut downloaded_total = 0u64;
+    let mut runtime_links = Vec::new();
     for (relative, entry) in files {
         let destination = safe_runtime_path(&staging, relative)?;
         match entry.get("type").and_then(|value| value.as_str()) {
@@ -617,11 +699,13 @@ async fn install_portable_java(
                     relative,
                 )
                 .await?;
+                set_runtime_permissions(&destination, entry["executable"].as_bool().unwrap_or(false))?;
             }
             Some("link") => {
-                return Err(LauncherError::Download(
-                    "Java runtime contains an unsupported symbolic link".to_string(),
-                ));
+                let target = entry["target"].as_str().ok_or_else(|| {
+                    LauncherError::Download("Java runtime link has no target".into())
+                })?;
+                runtime_links.push((relative.clone(), target.to_string()));
             }
             _ => {
                 return Err(LauncherError::Download(
@@ -631,6 +715,7 @@ async fn install_portable_java(
         }
     }
 
+    create_runtime_links(&staging, &runtime_links)?;
     let staged_java = staging.join(&java_relative);
     if probe_java_binary(&staged_java.to_string_lossy())
         .is_none_or(|installation| installation.major != required_major)
@@ -861,6 +946,12 @@ pub fn prefer_high_performance_gpu(java: &str) {
 
 /// Get total system RAM in MB using platform-specific methods.
 pub fn get_system_ram_mb() -> u64 {
+    #[cfg(target_os = "linux")]
+    if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
+        if let Some(total) = linux_memory_mb(&meminfo) {
+            return total;
+        }
+    }
     #[cfg(target_os = "windows")]
     {
         use std::mem;
@@ -893,6 +984,16 @@ pub fn get_system_ram_mb() -> u64 {
 
     // Fallback: 8 GB
     8192
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn linux_memory_mb(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find(|line| line.starts_with("MemTotal:"))?;
+    let mut fields = line.split_whitespace();
+    fields.next()?;
+    let kb = fields.next()?.parse::<u64>().ok()?;
+    if fields.next()? != "kB" || kb < 1024 { return None; }
+    Some(kb / 1024)
 }
 
 #[cfg(test)]
@@ -1018,5 +1119,38 @@ mod tests {
         assert!(safe_runtime_path(root, "bin/java.exe").is_ok());
         assert!(safe_runtime_path(root, "../outside.exe").is_err());
         assert!(safe_runtime_path(root, r"bin\\java.exe").is_err());
+    }
+
+    #[test]
+    fn linux_memory_uses_total_ram_in_kibibytes() {
+        assert_eq!(linux_memory_mb("MemTotal:       4194304 kB\nMemFree: 1024 kB"), Some(4096));
+        assert_eq!(linux_memory_mb("MemTotal: nonsense kB"), None);
+        assert_eq!(linux_memory_mb("MemTotal: 4194304 bytes"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_runtime_permissions_and_safe_link_chains() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("chill-java-unix-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        std::fs::create_dir(root.join("lib")).unwrap();
+        let java = root.join("bin/java");
+        std::fs::write(&java, "#!/bin/sh\nexit 0\n").unwrap();
+        set_runtime_permissions(&java, true).unwrap();
+        assert_eq!(std::fs::metadata(&java).unwrap().permissions().mode() & 0o777, 0o755);
+        std::fs::write(root.join("lib/real.so"), "library").unwrap();
+        create_runtime_links(&root, &[
+            ("bin/library.so".into(), "../lib/alias.so".into()),
+            ("lib/alias.so".into(), "real.so".into()),
+        ]).unwrap();
+        assert_eq!(std::fs::read(root.join("bin/library.so")).unwrap(), b"library");
+        assert!(runtime_link_target(&root, "bin/escape", "../../outside").is_err());
+        assert!(runtime_link_target(&root, "bin/escape", "/etc/passwd").is_err());
+        assert!(create_runtime_links(&root, &[("bin/dangling".into(), "missing".into())]).is_err());
+        assert!(create_runtime_links(&root, &[("bin/a".into(), "b".into()), ("bin/b".into(), "a".into())]).is_err());
+        std::os::unix::fs::symlink("/etc/passwd", root.join("lib/outside")).unwrap();
+        assert!(create_runtime_links(&root, &[("bin/outside".into(), "../lib/outside".into())]).is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

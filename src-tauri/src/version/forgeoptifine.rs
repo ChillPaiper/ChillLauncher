@@ -129,7 +129,7 @@ pub async fn install_forge_optifine(
     super::installed::validate_version_id(&version_id)?;
     let root = crate::path_safety::game_directory(&game_dir, true).map_err(|e| e.to_string())?;
     let game_dir = root.to_str().ok_or("Invalid game directory")?;
-    let catalog = super::mirror::fetch_loader_availability(version_id.clone()).await?;
+    let catalog = super::transport::fetch_loader_availability(version_id.clone()).await?;
     let selection = &catalog["loaders"]["forgeoptifine"];
     let forge = selection["forge"]
         .as_str()

@@ -9,12 +9,17 @@ mod java;
 pub mod launch;
 mod mods;
 mod path_safety;
+mod platform;
 mod rooms;
 mod server;
 mod storage;
 mod themes;
 mod updates;
 pub mod version;
+#[cfg(windows)]
+mod vpn_rooms;
+#[cfg(not(windows))]
+#[path = "vpn_rooms_unavailable.rs"]
 mod vpn_rooms;
 
 use crate::auth::microsoft::MicrosoftAuth;
@@ -411,6 +416,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            platform::get_launcher_platform,
             // Auth
             microsoft_start_auth,
             microsoft_poll_auth,
@@ -434,11 +440,11 @@ pub fn run() {
             remember_game_directory,
             updates::install_launcher_update,
             fetch_version_manifest,
-            crate::version::mirror::set_download_source,
+            crate::version::gust::set_gust_proxy,
             fetch_version_meta,
             fetch_fabric_versions,
             fetch_forge_versions,
-            crate::version::mirror::fetch_loader_availability,
+            crate::version::transport::fetch_loader_availability,
             fetch_neoforge_versions,
             version::optifine::install_optifine,
             version::forgeoptifine::install_forge_optifine,

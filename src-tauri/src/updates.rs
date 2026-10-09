@@ -14,6 +14,14 @@ const ORIGIN: &str = "https://download.chillpaiper.ru";
 const MAX_INSTALLER: u64 = 150 * 1024 * 1024;
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
+fn require_windows_installer() -> Result<(), String> {
+    if cfg!(windows) {
+        Ok(())
+    } else {
+        Err("Install launcher updates through your Linux package manager".into())
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Release {
@@ -108,6 +116,7 @@ async fn latest() -> Result<Release, String> {
 
 #[tauri::command]
 pub async fn check_launcher_update() -> Result<UpdateStatus, String> {
+    require_windows_installer()?;
     let release = latest().await?;
     let current = env!("CARGO_PKG_VERSION");
     Ok(UpdateStatus {
@@ -178,6 +187,7 @@ pub async fn install_launcher_update(
     app: tauri::AppHandle,
     expected_version: String,
 ) -> Result<(), String> {
+    require_windows_installer()?;
     if INSTALLING.swap(true, Ordering::AcqRel) {
         return Err("An update is already being downloaded".into());
     }
@@ -235,6 +245,10 @@ pub async fn install_launcher_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn installer_updates_are_only_available_on_windows() {
+        assert_eq!(require_windows_installer().is_ok(), cfg!(windows));
+    }
     fn release() -> Release {
         Release {
             version: "1.7.8".into(),

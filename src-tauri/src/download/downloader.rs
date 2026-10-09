@@ -1371,7 +1371,7 @@ impl Downloader {
             Err(error) => return Err(error.into()),
         };
 
-        let resp = crate::version::mirror::send(client, url).await?;
+        let resp = crate::version::transport::send(client, url).await?;
         let file_name = Path::new(local_path)
             .file_name()
             .and_then(|n| n.to_str())
@@ -1545,7 +1545,7 @@ impl Downloader {
                 "Untrusted NeoForge installer URL".to_string(),
             ));
         }
-        let response = crate::version::mirror::send(client, &url).await?;
+        let response = crate::version::transport::send(client, &url).await?;
         let bytes_vec =
             Self::response_bytes_bounded(response, MAX_LOADER_INSTALLER_SIZE, "NeoForge installer")
                 .await?;
@@ -1729,7 +1729,7 @@ impl Downloader {
                     "Untrusted Forge installer URL".into(),
                 ));
             }
-            let response = crate::version::mirror::send(client, &url).await?;
+            let response = crate::version::transport::send(client, &url).await?;
             if response.status() == reqwest::StatusCode::NOT_FOUND {
                 continue;
             }
@@ -2060,7 +2060,7 @@ impl Downloader {
                 url
             )));
         }
-        crate::version::mirror::fetch_json(client, url, limit).await
+        crate::version::transport::fetch_json(client, url, limit).await
     }
 
     /// Check OS rules for a library entry — public alias for use in launch::builder

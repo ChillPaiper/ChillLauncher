@@ -58,3 +58,5 @@ uninstaller/ui/style.css
 uninstaller/ui/v130.css
 uninstaller/ui/*.ttf
 uninstaller/ui/icon.png
+
+release-linux-preview/

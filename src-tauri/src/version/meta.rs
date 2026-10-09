@@ -41,7 +41,7 @@ impl VersionMeta {
             }))
             .build()?;
         let metadata =
-            super::mirror::fetch_json(&client, parsed.as_str(), MAX_VERSION_METADATA_SIZE).await?;
+            super::transport::fetch_json(&client, parsed.as_str(), MAX_VERSION_METADATA_SIZE).await?;
         if metadata.get("id").and_then(|id| id.as_str()) != Some(version_id) {
             return Err(LauncherError::Download(
                 "Version metadata ID does not match the requested version".to_string(),

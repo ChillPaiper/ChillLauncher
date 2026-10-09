@@ -281,19 +281,16 @@
         </section>
         <section class="setting-card" aria-labelledby="settings-download-heading">
           <div class="setting-field-header">
-            <label class="setting-title" id="settings-download-heading" for="download-source-select">Источник загрузки Minecraft</label>
+            <span class="setting-title" id="settings-download-heading">Скачивание Minecraft</span>
           </div>
-          <div class="settings-select-wrap">
-            <select id="download-source-select" class="select-styled">
-              <option value="auto">Автоматически (рекомендуется)</option>
-              <option value="official">Microsoft / Mojang</option>
-              <option value="drive">Google Drive</option>
-              <option value="vps">ChillLauncher (VPS)</option>
-              <option value="bmclapi">BMCLAPI</option>
-            </select>
+          <div class="setting-toggle-row">
+            <label for="toggle-gust-proxy">Использовать GUST-прокси для скачивания Minecraft</label>
+            <label class="switch"><input type="checkbox" id="toggle-gust-proxy" /><span class="slider-round"></span></label>
           </div>
-          <p class="setting-desc">Выбранный источник используется первым. Если он недоступен, лаунчер пробует остальные зеркала. Выбор сохраняется.</p>
-          <p class="setting-desc" id="download-source-note"></p>
+          <p class="setting-desc">Minecraft, Java и загрузчики модов скачиваются с официальных сайтов. GUST/WISP помогает, если прямое соединение недоступно, но может работать медленнее.</p>
+          <label class="setting-desc" for="gust-proxy-endpoint">WISP-сервер</label>
+          <input id="gust-proxy-endpoint" class="input-styled" type="url" spellcheck="false" autocomplete="off" placeholder="wss://wisp.mercurywork.shop/" aria-describedby="download-proxy-note" />
+          <p class="setting-desc" id="download-proxy-note"></p>
           <button class="btn-secondary" id="btn-refresh-versions" type="button">Обновить список версий</button>
           <p class="setting-desc" id="version-catalog-status" role="status" aria-live="polite"></p>
         </section>
@@ -739,6 +736,10 @@
           <p>Создай виртуальную сеть и отправь друзьям код из 6 символов. До 14 участников могут играть вместе. Если прямое соединение недоступно, лаунчер подключится через сервер.</p>
         </div>
 
+        <section id="rooms-unavailable" class="rooms-choice hidden" role="status">
+          <h3>Комнаты пока доступны только в версии для Windows.</h3>
+          <p>В Linux можно играть через обычные серверы Minecraft.</p>
+        </section>
         <div id="rooms-idle" class="rooms-idle">
           <section class="rooms-choice rooms-choice-host" aria-labelledby="rooms-host-title">
             <div class="rooms-choice-number">01 <span>СОЗДАТЬ</span></div>

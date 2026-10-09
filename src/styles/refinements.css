@@ -1,3 +1,9 @@
+/* Linux uses an opaque native window to support both X11 and Wayland compositors. */
+html[data-platform="linux"], html[data-platform="linux"] body { border-radius: 0; }
+#gust-proxy-endpoint { width: 100%; box-sizing: border-box; margin-top: 6px; font-family: var(--font-mono); }
+.setting-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.setting-toggle-row > label:first-child { min-width: 0; }
+.setting-toggle-row .switch { flex-shrink: 0; }
 /* Consistent spacing and palette for the 1.7.8 interface. */
 html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) body,
 html:root:not([data-theme="classic"]):not([data-theme="chill-studio"]) :is(button, input, select, textarea, label, p, h2, h3,

@@ -334,7 +334,7 @@ async function copyLocalAddress() {
   }
 }
 
-export function initRooms({ onPlay }) {
+export function initRooms({ onPlay, supported = true }) {
   if (!modal || !openButton) return;
   openButton.addEventListener('click', openModal);
   closeButton.addEventListener('click', closeModal);
@@ -344,6 +344,18 @@ export function initRooms({ onPlay }) {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
   });
+  if (!supported) {
+    idlePanel.classList.add('hidden');
+    activePanel.classList.add('hidden');
+    modal.querySelector('.rooms-lede').classList.add('hidden');
+    modal.querySelector('.rooms-footnote').classList.add('hidden');
+    document.getElementById('rooms-unavailable').classList.remove('hidden');
+    createButton.disabled = true;
+    joinButton.disabled = true;
+    codeInput.disabled = true;
+    setAttr(openButton, 'title', 'Комнаты пока доступны только в версии для Windows.');
+    return;
+  }
   createButton.addEventListener('click', createRoom);
   joinButton.addEventListener('click', joinRoom);
   leaveButton.addEventListener('click', leaveRoom);

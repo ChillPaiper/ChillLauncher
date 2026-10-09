@@ -7,13 +7,21 @@ let checking = null;
 let installing = false;
 let returnFocus = null;
 
-export function initLauncherUpdates() {
+export function initLauncherUpdates({ supported = true, version } = {}) {
   const modal = document.getElementById('modal-launcher-update');
   const check = document.getElementById('btn-check-launcher-update');
   const install = document.getElementById('launcher-update-install');
   const progress = document.getElementById('launcher-update-progress');
   const status = document.getElementById('launcher-update-status');
   const dismiss = document.getElementById('launcher-update-dismiss');
+  if (!supported) {
+    setText(document.getElementById('launcher-current-version'), version || '1.8.3', false);
+    setText(check, 'Обновления через пакет Linux');
+    check.disabled = true;
+    document.getElementById('toggle-launcher-updates').disabled = true;
+    setText(status, 'Linux-бета: для обновления установите новый пакет лаунчера. Игровые данные сохранятся.');
+    return;
+  }
   const close = () => {
     if (installing) return;
     if (dismiss.checked) {

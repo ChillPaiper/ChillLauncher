@@ -3,10 +3,11 @@ use crate::error::LauncherError;
 pub mod fabric;
 pub mod forge;
 pub mod forgeoptifine;
+pub mod gust;
 pub mod installed;
 pub mod manifest;
 pub mod meta;
-pub mod mirror;
+pub mod transport;
 pub mod neoforge;
 pub mod optifine;
 
@@ -73,7 +74,7 @@ pub(crate) async fn fetch_json_limited(
         }))
         .build()?;
 
-    mirror::fetch_json(&client, parsed.as_str(), max_size).await
+    transport::fetch_json(&client, parsed.as_str(), max_size).await
 }
 
 #[cfg(test)]

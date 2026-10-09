@@ -1,5 +1,16 @@
 // Launcher-owned copy only. Placeholder values are kept as data, never HTML.
 export const english = Object.fromEntries(`
+Скачивание Minecraft|Minecraft downloads
+Использовать GUST-прокси для скачивания Minecraft|Use the GUST proxy for Minecraft downloads
+Minecraft, Java и загрузчики модов скачиваются с официальных сайтов. GUST/WISP помогает, если прямое соединение недоступно, но может работать медленнее.|Minecraft, Java and mod loaders download from official websites. GUST/WISP can help when a direct connection is unavailable, but may be slower.
+WISP-сервер|WISP server
+Скачивание через GUST/WISP. Настройка применится после сохранения.|Downloads through GUST/WISP. The setting applies after saving.
+Прямое скачивание с официальных сайтов Microsoft / Mojang и загрузчиков модов.|Direct downloads from official Microsoft / Mojang and mod loader websites.
+Не удалось применить настройки прокси: {0}|Could not apply proxy settings: {0}
+Комнаты пока доступны только в версии для Windows.|Rooms are currently available only on Windows.
+В Linux можно играть через обычные серверы Minecraft.|On Linux you can play on regular Minecraft servers.
+Обновления через пакет Linux|Updates through the Linux package
+Linux-бета: для обновления установите новый пакет лаунчера. Игровые данные сохранятся.|Linux beta: install the new launcher package to update. Your game data will be kept.
 Каталоги|Catalogs
 CurseForge · моды и сборки|CurseForge · mods and modpacks
 Лаунчер во время игры|Launcher during the game

@@ -19,8 +19,9 @@ import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
 import { initRooms } from './rooms.js';
 import { initI18n } from './i18n.js';
-import { initDownloadSources } from './download-sources.js';
+import { initDownloadProxy } from './download-proxy.js';
 import { initLauncherUpdates } from './updates.js';
+import { initPlatform } from './platform.js';
 
 // ── Titlebar Controls ────────────────────────────────────────
 document.getElementById('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
@@ -426,21 +427,22 @@ async function initRamMax() {
 // ── Boot ─────────────────────────────────────────────────────
 async function boot() {
   initI18n();
+  const platform = await initPlatform();
   initCustomSelects();
-  await initDownloadSources();
+  await initDownloadProxy();
   await initThemes();
   initSeasonalWeather();
   await initGameDir();
   await initRamMax();
   initDownload();
   initSettings();
-  initLauncherUpdates();
+  initLauncherUpdates({ supported: platform.installerUpdates, version: platform.version });
   await initLogs();
   await initAccounts();
   initSkinManager();
   await loadActiveAccountSkin();
   await initVersions();
-  initRooms({ onPlay: launchSelectedGame });
+  initRooms({ onPlay: launchSelectedGame, supported: platform.roomsSupported });
   initModsManager();
   await updateAllContentCounts();
 }
