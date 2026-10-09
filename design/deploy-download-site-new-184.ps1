@@ -307,7 +307,9 @@ try {
     & tar.exe -cf $archive -C $stageSite -T $archiveFileList
     Assert-LastExit 'Could not create the incremental site archive'
     Write-Host "Incremental upload: $((Get-Item -LiteralPath $archive).Length) bytes; $changedBytes new site bytes."
-    $minimumBytes = [long](Get-Item -LiteralPath $archive).Length + $changedBytes + 256MB
+    # Account for both the uploaded archive and newly extracted files. Keep
+    # 128 MiB free after staging; immutable older files are reused as hard links.
+    $minimumBytes = [long](Get-Item -LiteralPath $archive).Length + $changedBytes + 128MB
     if ($freeBytes -lt $minimumBytes) {
         throw "New VPS has insufficient disk space: $freeBytes bytes free, $minimumBytes required"
     }
