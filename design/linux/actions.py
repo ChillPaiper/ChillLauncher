@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -22,12 +23,23 @@ fields = dict(line.split('=', 1) for line in credential.stdout.splitlines() if '
 token = fields.get('password')
 if not token: raise SystemExit('GitHub login unavailable; no credentials printed')
 
+class GitHubRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != 'https':
+            raise SystemExit('Refusing a non-HTTPS artifact redirect')
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if urllib.parse.urlsplit(newurl).hostname != 'api.github.com':
+            redirected.remove_header('Authorization')
+        return redirected
+
+opener = urllib.request.build_opener(GitHubRedirect())
+
 def request(path, binary=False):
     req = urllib.request.Request('https://api.github.com/repos/' + REPO + path, headers={
         'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ChillLauncher-preview-builder'})
     try:
-        with urllib.request.urlopen(req, timeout=60) as response:
+        with opener.open(req, timeout=60) as response:
             data = response.read()
         return data if binary else json.loads(data)
     except urllib.error.HTTPError as error:
