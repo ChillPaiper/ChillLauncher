@@ -13,8 +13,8 @@ parser.add_argument('--deployment', required=True)
 args = parser.parse_args()
 assert re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}', args.deployment)
 origin = 'https://download.chillpaiper.ru'
-def read(path):
-    req = Request(origin + path, headers={'User-Agent':'ChillLauncher/1.8.4', 'Cache-Control':'no-cache'})
+def read(path, method=None):
+    req = Request(origin + path, method=method, headers={'User-Agent':'ChillLauncher/1.8.4', 'Cache-Control':'no-cache'})
     return urlopen(req, timeout=45)
 with read('/deployment-id.txt?check='+args.deployment) as response:
     assert response.read().decode().strip() == args.deployment
@@ -50,6 +50,6 @@ with ThreadPoolExecutor(max_workers=3) as pool:
     list(pool.map(verify, (release/'SHA256SUMS.txt').read_text().splitlines()))
 for previous in ['1.8.3','1.8.2','1.8.1']:
     for name in ['ChillLauncher.exe',f'ChillLauncher-Setup-{previous}.exe']:
-        with urlopen(Request(origin+f'/release-{previous}/{name}', method='HEAD'), timeout=25) as response:
+        with read(f'/release-{previous}/{name}', method='HEAD') as response:
             assert int(response.headers['Content-Length']) == (root/'download-site-beta'/f'release-{previous}'/name).stat().st_size
 print('Public 1.8.4 site, all installer checksums, updater and older downloads verified')
