@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#19231d">
-  <meta name="description" content="Скачать ChillLauncher 1.8.3 для Minecraft Java. Версии игры, моды, Комнаты для друзей и серверы в одном лаунчере для Windows.">
+  <meta name="description" content="Скачать ChillLauncher 1.8.4 для Minecraft Java на Windows и Linux. Установщик Windows, пакеты для Debian, Ubuntu, Astra и Arch, переносная версия AppImage.">
   <title>ChillLauncher — скачать лаунчер Minecraft</title>
   <link rel="icon" type="image/png" href="assets/icon.png">
   <link rel="stylesheet" href="v140.css?v=167">
+  <link rel="stylesheet" href="downloads.css?v=184">
 </head>
 <body>
   <header class="site-header">
@@ -23,18 +24,45 @@
         <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> CHILLLAUNCHER ДЛЯ MINECRAFT JAVA</p>
         <h1 id="hero-title">Мир начинается <span>здесь.</span></h1>
         <p class="hero-description">Выбирай версию, собирай свой стиль и отправляйся играть. Моды, ресурсы, скины и сезонные темы уже под рукой.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="release-1.8.3/ChillLauncher-Setup-1.8.3.exe?build=20261008-ui183" download><span class="button-copy"><strong>Скачать для Windows</strong><small>Установщик · 1.8.3 · RU / EN</small></span><span class="button-arrow" aria-hidden="true">↗</span></a>
-          <a class="button button-secondary" href="release-1.8.3/ChillLauncher.exe?build=20261008-ui183" download>Portable <span aria-hidden="true">↗</span></a>
+        <div class="download-picker" data-version="1.8.4">
+          <fieldset class="os-picker">
+            <legend>Операционная система</legend>
+            <div class="os-options">
+              <label><input type="radio" name="download-os" value="windows" checked><span>Windows</span></label>
+              <label><input type="radio" name="download-os" value="linux"><span>Linux</span></label>
+            </div>
+          </fieldset>
+          <div class="linux-family" id="linux-family-row" hidden>
+            <label for="linux-family">Твой дистрибутив</label>
+            <select id="linux-family">
+              <option value="debian">Debian / Ubuntu / Astra</option>
+              <option value="arch">Arch / Manjaro / EndeavourOS</option>
+              <option value="appimage">Другой Linux — AppImage</option>
+            </select>
+          </div>
+          <div class="hero-actions">
+            <a id="download-primary" class="button button-primary" href="release-1.8.4/ChillLauncher-Setup-1.8.4.exe?build=20261009-release184" download><span class="button-copy"><strong id="download-label">Скачать для Windows</strong><small id="download-detail">Установщик · 1.8.4 · RU / EN</small></span><span class="button-arrow" aria-hidden="true">↗</span></a>
+            <a id="download-secondary" class="button button-secondary" href="release-1.8.4/ChillLauncher.exe?build=20261009-release184" download><span id="download-secondary-label">Portable</span><span class="secondary-arrow" aria-hidden="true">↗</span></a>
+          </div>
+          <p class="hero-footnote" id="download-footnote">Windows 10 / 11 · x64 · Java установится при необходимости</p>
+          <details class="install-guide" id="linux-install-guide" hidden open>
+            <summary>Как установить</summary>
+            <p id="install-intro"></p>
+            <div class="install-command"><pre><code id="install-command"></code></pre><button id="copy-install-command" type="button">Копировать</button></div>
+            <p id="install-finish"></p>
+            <p class="install-compatibility" id="install-compatibility"></p>
+            <p class="install-compatibility">Комнаты с виртуальной сетью пока доступны в Windows. В Linux можно играть на обычных серверах Minecraft.</p>
+            <a class="install-more" href="release-1.8.4/INSTALL-LINUX.md" download>Скачать инструкцию для Linux ↗</a>
+          </details>
+          <noscript><p class="install-fallback">Linux: <a href="release-1.8.4/ChillLauncher-1.8.4-linux-amd64.deb" download>Debian / Ubuntu / Astra (.deb)</a> · <a href="release-1.8.4/ChillLauncher-1.8.4-linux-x86_64.pkg.tar.zst" download>Arch (.pkg.tar.zst)</a> · <a href="release-1.8.4/ChillLauncher-1.8.4-linux-x86_64.AppImage" download>AppImage</a>. <a href="release-1.8.4/INSTALL-LINUX.md">Инструкция установки</a>.</p></noscript>
         </div>
-        <p class="hero-footnote">Windows 10 / 11 · x64 <span aria-hidden="true">·</span> Java установится при необходимости</p>
       </div>
 
       <div class="hero-art">
         <div class="art-orbit art-orbit-one" aria-hidden="true"></div><div class="art-orbit art-orbit-two" aria-hidden="true"></div><div class="art-halo" aria-hidden="true"></div>
-        <img class="hero-island" src="assets/hero-island-v130.png?v=1.8.3" alt="Парящий остров Minecraft с деревом, водопадом и мшистыми камнями" width="650" height="650">
+        <img class="hero-island" src="assets/hero-island-v130.png?v=1.8.4" alt="Парящий остров Minecraft с деревом, водопадом и мшистыми камнями" width="650" height="650">
         <div class="art-chip art-chip-top"><span class="chip-point" aria-hidden="true"></span> ТВОЙ МИР · ТВОИ ПРАВИЛА</div>
-        <div class="art-chip art-chip-bottom"><strong>ChillLauncher 1.8.3</strong><span>Готов к твоей следующей игре</span></div>
+        <div class="art-chip art-chip-bottom"><strong>ChillLauncher 1.8.4</strong><span>Готов к твоей следующей игре</span></div>
       </div>
     </section>
 
@@ -49,13 +77,14 @@
       <div class="section-heading"><p class="section-kicker">ОДИН ЛАУНЧЕР · МНОГО ВОЗМОЖНОСТЕЙ</p><h2 id="features-title">Собери игру <span>под себя.</span></h2><p>От чистой версии до большой сборки: нужные инструменты находятся рядом и не мешают играть.</p></div>
       <div class="feature-grid">
         <article class="feature-card"><span class="feature-number">01 / ВЕРСИИ</span><h3>Играй как хочешь</h3><p>Выбирай Vanilla, Fabric, Forge, NeoForge, OptiFine или ForgeOptiFine. Лаунчер подготовит выбранную версию к запуску.</p><div class="feature-tags"><span>Vanilla</span><span>Fabric</span><span>Forge</span><span>NeoForge</span></div></article>
-        <article class="feature-card feature-card-accent"><span class="feature-number">02 / КАТАЛОГ</span><h3>Добавляй своё</h3><p>Ищи моды, модпаки, шейдеры, текстуры и карты в каталоге Modrinth прямо из лаунчера.</p><div class="feature-tags"><span>Моды</span><span>Шейдеры</span><span>Карты</span></div></article>
+        <article class="feature-card feature-card-accent"><span class="feature-number">02 / КАТАЛОГ</span><h3>Добавляй своё</h3><p>Ищи моды, модпаки, шейдеры, текстуры и карты в каталогах Modrinth и CurseForge прямо из лаунчера.</p><div class="feature-tags"><span>Моды</span><span>Шейдеры</span><span>Карты</span></div></article>
         <article class="feature-card"><span class="feature-number">03 / ИГРА С ДРУЗЬЯМИ</span><h3>Собирайтесь в комнате</h3><p>Открой мир для сети, создай комнату и отправь код друзьям. Встроенная виртуальная сеть соединяет до 14 игроков. Если прямое соединение недоступно, используется защищённый сервер комнат.</p><div class="feature-tags"><span>Код из 6 символов</span><span>До 14 игроков</span><span>Виртуальная сеть</span></div></article>
       </div>
     </section>
 
   </main>
 
-  <footer class="site-footer"><div class="container footer-inner"><span>ChillLauncher <span class="footer-muted">· Minecraft начинается здесь</span></span><span>© 2026 · Версия 1.8.3</span></div></footer>
+  <footer class="site-footer"><div class="container footer-inner"><span>ChillLauncher <span class="footer-muted">· Minecraft начинается здесь</span></span><span>© 2026 · Версия 1.8.4</span></div></footer>
+  <script type="module" src="downloads.js?v=184"></script>
 </body>
 </html>

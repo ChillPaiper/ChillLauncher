@@ -1,6 +1,6 @@
 # ChillLauncher
 
-Minecraft Java launcher for Windows 10/11 x64. Current release: **1.8.3**.
+Minecraft Java launcher for Windows 10/11 x64 and Linux x86_64. Current release: **1.8.4**.
 
 The repository is private while the launcher is being polished. Downloads are served from [download.chillpaiper.ru](https://download.chillpaiper.ru/).
 
@@ -13,11 +13,11 @@ The repository is private while the launcher is being polished. Downloads are se
 - Rooms with six-character invitation codes and up to 14 participants. The bundled Go helper creates **ChillAdapter** in `10.10.0.0/28`, tries an encrypted direct UDP connection and falls back to an encrypted relay.
 - Classic and seven downloadable themes, including the End with an obsidian pillar and Ender Dragon, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
 - Russian and English interface languages, applied after saving Settings and remembered between launches. Usernames, file paths and third-party content keep their original spelling.
-- Game download gateway, Google Drive storage through server-side rclone and additional upstream mirrors. Client downloads retain file integrity checks; OAuth credentials stay on the server.
+- Official Minecraft, Java and loader downloads, directly or through the optional GUST-compatible WISP transport. File mirrors have been removed; TLS certificates and file integrity checks remain enabled.
 - Launcher update checks on every start, optional update notices and a manual check at the end of Settings. Installers download from the ChillLauncher server and must match the release size and SHA-256.
 - Settings edits are drafts until saved; closing the window discards them.
 - Setup and removal share the same interface. Clean setup warns before clearing the chosen installation folder; full removal lists the game and application folders before deleting profiles, versions, worlds, mods and saved account tokens. Ordinary removal preserves user data. Windows lists the installed application size.
-- Settings use the same dropdowns as version selection, including interface language and download source. Automatic, Microsoft/Mojang, Google Drive, ChillLauncher VPS and BMCLAPI preferences are remembered locally. Catalogs use independent bounded requests, a validated local cache and a bundled full manifest for blocked/offline starts; a failed refresh preserves existing entries and download URLs.
+- Settings use the same dropdowns as version selection. The GUST proxy switch and WISP endpoint are saved locally. Catalogs use bounded requests, a validated local cache and a bundled manifest for blocked/offline starts; a failed refresh preserves existing entries.
 
 - Game loader selections are remembered separately for each Minecraft version. The launcher window can hide while playing and return after the game, stay open, or exit after the game.
 
@@ -41,13 +41,19 @@ Keep both launchers and the host world running. The first adapter setup requests
 | `download-site-beta/` | Download site and downloadable theme assets |
 | `design/` | Release preparation, build and deployment scripts |
 
-## Build 1.8.3
+## Install on Linux
+
+The download site provides an OS and distribution picker, native installers and installation commands. Debian/Ubuntu/Astra use `.deb`; Arch/Manjaro/EndeavourOS use a ready-made `.pkg.tar.zst`. AppImage is the portable alternative. No source compilation is needed for installation. Packages add ChillLauncher to the desktop application menu.
+
+See [Linux installation instructions](design/linux/INSTALL-LINUX.md). Builds target x86_64 with Ubuntu 22.04 as the native build baseline; the exact Astra version still needs compatibility testing. Linux account tokens use Secret Service. Virtual network rooms and the Windows installer updater remain Windows features; Linux updates use the package manager. macOS is planned for 2.0.
+
+## Build 1.8.4
 
 Requirements: Node.js, Rust, Go 1.24+, Windows C++ build tools and WebView2/Tauri build prerequisites. Install npm dependencies with `npm ci`.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File design/build-release-183.ps1
-python design/verify-release-183.py
+powershell -ExecutionPolicy Bypass -File design/build-release-184.ps1
+python design/verify-release-184.py
 ```
 
 The build script compiles the Go helper before the launcher, then builds the uninstaller and embeds both binaries into the setup program. Adjust the tool paths near the top of the script for your machine. The signed Wintun library and its licence are bundled under `vpn-service/adapter/`.
@@ -59,3 +65,5 @@ node --test src/js/i18n.test.js src/js/locale-translate.test.js src/js/seasonal-
 ```
 
 Runtime credentials, caches, local automation files and compiled release executables are excluded from Git. Release binaries and checksums are attached to the matching GitHub release.
+
+Linux builds run in `.github/workflows/linux-release.yml`: Tauri creates Debian/AppImage packages, then the official Arch base-devel container packages the same compiled launcher with `makepkg`. The WISP transport is an independent implementation compatible with GUST; the browser code is not embedded.

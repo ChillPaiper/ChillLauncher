@@ -35,7 +35,14 @@ print("Launcher SHA256:", launcher_hash)
 print("Setup SHA256:", digest(setup_bytes))
 print("Embedded payloads and site downloads match release: yes")
 checksums = []
-for name in ['ChillLauncher.exe', 'ChillLauncher-Setup-1.8.4.exe', 'Wintun-LICENSE.txt']:
+names = ['ChillLauncher.exe', 'ChillLauncher-Setup-1.8.4.exe', 'Wintun-LICENSE.txt']
+linux_names = ['ChillLauncher-1.8.4-linux-amd64.deb', 'ChillLauncher-1.8.4-linux-x86_64.AppImage', 'ChillLauncher-1.8.4-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']
+if any((release / name).exists() for name in linux_names):
+    assert all((release / name).is_file() for name in linux_names), 'Incomplete Linux release'
+    names.extend(linux_names)
+    for name in linux_names:
+        (site / name).write_bytes((release / name).read_bytes())
+for name in names:
     checksums.append(f'{digest((release / name).read_bytes())}  {name}')
 (release / 'SHA256SUMS.txt').write_text('\n'.join(checksums) + '\n', encoding='utf-8', newline='\n')
 for name in ['SHA256SUMS.txt', 'Wintun-LICENSE.txt']:

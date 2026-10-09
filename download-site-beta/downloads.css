@@ -1,0 +1,30 @@
+[hidden]{display:none!important}
+.download-picker{max-width:530px;margin-top:27px}
+.hero-copy,.hero-art,.download-picker{min-width:0}
+.os-picker{padding:0;margin:0;border:0;min-inline-size:0}
+.os-picker legend,.linux-family>label{display:block;margin-bottom:9px;color:var(--muted);font-size:12px;font-weight:650}
+.os-options{display:inline-flex;gap:4px;padding:4px;border:1px solid #526a55;border-radius:13px;background:#1d2921}
+.os-options label{position:relative;cursor:pointer}
+.os-options input{position:absolute;width:1px;height:1px;opacity:0}
+.os-options span{display:block;min-width:113px;padding:9px 21px;border-radius:9px;text-align:center;font-weight:700;transition:background .15s,color .15s}
+.os-options input:checked+span{background:var(--lavender);color:#2d2737}
+.os-options input:focus-visible+span{outline:3px solid #a9dbb1;outline-offset:3px}
+.linux-family{margin-top:15px}
+.linux-family select{width:100%;padding:11px 35px 11px 13px;border:1px solid #607662;border-radius:10px;background:#26362c;color:var(--text);font:inherit;font-size:14px}
+.linux-family select:focus-visible{outline:3px solid var(--lavender);outline-offset:3px}
+.download-picker .hero-actions{margin-top:18px}
+.button-secondary #download-secondary-label{color:inherit;font-size:inherit;line-height:inherit}
+.button-secondary .secondary-arrow{color:var(--lavender);font-size:22px}
+.install-guide{margin-top:19px;padding:15px;border:1px solid #526a55;border-radius:13px;background:#202d24;color:#c9d7c9;font-size:13px;line-height:1.55}
+.install-guide summary{cursor:pointer;color:var(--text);font-weight:700}
+.install-guide summary:focus-visible,.install-command button:focus-visible{outline:3px solid var(--lavender);outline-offset:4px}
+.install-guide p{margin:12px 0}
+.install-command{display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid #526a55;border-radius:9px;background:#17221b}
+.install-command pre{flex:1;min-width:0;max-width:100%;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#e0d5ff;font-size:12px;line-height:1.7}
+.install-command button{flex:none;border:1px solid #627766;border-radius:6px;padding:6px 8px;color:var(--text);background:#2e4033;cursor:pointer;font:inherit;font-size:11px}
+.install-command button:hover{border-color:var(--lavender)}
+.install-guide .install-compatibility{color:#acbfad;font-size:12px}
+.install-more,.install-fallback a{color:var(--lavender);text-decoration:underline;text-underline-offset:3px}
+.install-fallback{font-size:13px}
+@media(max-width:550px){.os-options{display:flex}.os-options label{flex:1}.os-options span{min-width:0;padding-inline:13px}.install-command{flex-direction:column}.install-command pre{width:100%}.install-command button{align-self:flex-end}.install-guide{padding:12px}}
+@media(prefers-reduced-motion:reduce){.os-options span{transition:none}}
