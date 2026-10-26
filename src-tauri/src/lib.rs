@@ -14,6 +14,7 @@ mod rooms;
 mod server;
 mod storage;
 mod themes;
+mod tray;
 mod updates;
 pub mod version;
 #[cfg(windows)]
@@ -408,12 +409,23 @@ fn open_mods_folder(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    platform::prepare_linux_webview();
     tauri::Builder::default()
         .setup(|app| {
             // Ensure app data dirs exist
             let app_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_dir)?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing would end an open room (the title bar button, Alt+F4 and
+            // the taskbar all land here), so hide to the tray and keep it running.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if vpn_rooms::room_active() && tray::hide_window(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             platform::get_launcher_platform,
@@ -499,6 +511,7 @@ pub fn run() {
             win_maximize,
             win_close,
             win_drag,
+            tray::set_tray_language,
             open_url_cmd,
             pick_folder,
             open_game_folder,

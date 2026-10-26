@@ -7,9 +7,10 @@ Wants=network-online.target
 Type=simple
 User=chilllauncher-auth
 Group=chilllauncher-auth
-WorkingDirectory=/opt/chilllauncher-auth
+WorkingDirectory=/opt/chilllauncher-auth/current
 EnvironmentFile=/etc/chilllauncher-auth.env
-ExecStart=/usr/bin/node /opt/chilllauncher-auth/server.mjs
+# server.mjs starts listening only when it is the main module; keep the symlinked path so that check matches.
+ExecStart=/usr/local/bin/node --preserve-symlinks-main /opt/chilllauncher-auth/current/server.mjs
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

@@ -13,6 +13,31 @@ use tauri::AppHandle;
 
 const ASSETS_BASE: &str = "https://resources.download.minecraft.net";
 const PARALLEL_DOWNLOADS: usize = 8;
+const DOWNLOAD_ATTEMPTS: u32 = 4;
+
+/// Network failures, server errors and corrupted transfers are worth another
+/// try. Refused URLs, missing files and local disk errors are not.
+pub(crate) fn is_transient(error: &LauncherError) -> bool {
+    match error {
+        LauncherError::Network(error) => match error.status() {
+            Some(status) => status.is_server_error() || matches!(status.as_u16(), 408 | 425 | 429),
+            None => !error.is_builder() && !error.is_redirect(),
+        },
+        LauncherError::Download(message) => {
+            message.starts_with("GUST/WISP:")
+                || message.starts_with("SHA1 mismatch")
+                || ["HTTP 408", "HTTP 425", "HTTP 429", "HTTP 5"]
+                    .iter()
+                    .any(|prefix| message.starts_with(prefix))
+        }
+        _ => false,
+    }
+}
+
+/// 1 s, 2 s, 4 s between attempts.
+pub(crate) fn retry_delay(attempt: u32) -> std::time::Duration {
+    std::time::Duration::from_secs(1 << (attempt - 1).min(3))
+}
 const MAX_METADATA_SIZE: u64 = 16 * 1024 * 1024;
 const MAX_DOWNLOAD_SIZE: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_LOADER_INSTALLER_SIZE: u64 = 256 * 1024 * 1024;
@@ -1331,7 +1356,41 @@ impl Downloader {
         Ok(())
     }
 
+    /// Downloads one file, retrying transient failures. A single dropped
+    /// connection must not abort an installation of thousands of files,
+    /// which happens easily through a slow GUST/WISP relay.
     async fn download_file(
+        client: &reqwest::Client,
+        url: &str,
+        local_path: &str,
+        expected_sha1: &Option<String>,
+        app: &AppHandle,
+        done: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        total: usize,
+    ) -> Result<(), LauncherError> {
+        let mut attempt = 1;
+        loop {
+            match Self::download_file_once(
+                client,
+                url,
+                local_path,
+                expected_sha1,
+                app,
+                done.clone(),
+                total,
+            )
+            .await
+            {
+                Err(error) if attempt < DOWNLOAD_ATTEMPTS && is_transient(&error) => {
+                    tokio::time::sleep(retry_delay(attempt)).await;
+                    attempt += 1;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    async fn download_file_once(
         client: &reqwest::Client,
         url: &str,
         local_path: &str,
@@ -2315,5 +2374,31 @@ mod legacy_asset_tests {
             .join("assets/virtual/pre-1.6/.chilllauncher-assets-complete")
             .exists());
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+
+    #[test]
+    fn only_transient_failures_are_retried() {
+        let download = |message: &str| LauncherError::Download(message.to_string());
+        assert!(is_transient(&download("GUST/WISP: не удалось скачать файл через прокси")));
+        assert!(is_transient(&download("HTTP 503 Service Unavailable error downloading a.jar: x")));
+        assert!(is_transient(&download("HTTP 429 Too Many Requests error downloading a.jar: x")));
+        assert!(is_transient(&download("SHA1 mismatch for a.jar: expected 1, got 2")));
+        assert!(!is_transient(&download("HTTP 404 Not Found error downloading a.jar: x")));
+        assert!(!is_transient(&download("Untrusted or insecure download URL: http://x")));
+        assert!(!is_transient(&download("File is too large: a.jar")));
+        assert!(!is_transient(&LauncherError::Io(std::io::Error::other("disk full"))));
+    }
+
+    #[test]
+    fn retry_delay_grows_and_stays_bounded() {
+        assert_eq!(retry_delay(1).as_secs(), 1);
+        assert_eq!(retry_delay(2).as_secs(), 2);
+        assert_eq!(retry_delay(3).as_secs(), 4);
+        assert_eq!(retry_delay(9).as_secs(), 8);
     }
 }

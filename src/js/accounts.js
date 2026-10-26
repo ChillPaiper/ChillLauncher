@@ -33,7 +33,7 @@ export async function fetchAvatarHtml(acc) {
   const initials = escHtml(acc.username.slice(0, 2).toUpperCase());
 
   if (avatarCache[acc.uuid]) {
-    return `<img src="${avatarCache[acc.uuid]}" alt="${escHtml(acc.username)}" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;" />`;
+    return `<img src="${avatarCache[acc.uuid]}" alt="${escHtml(acc.username)}" />`;
   }
 
   // 1. Check local custom skin
@@ -54,7 +54,7 @@ export async function fetchAvatarHtml(acc) {
         ctx.drawImage(img, 40 * uvScale, 8 * uvScale, 8 * uvScale, 8 * uvScale, 0, 0, 32, 32);
         const dataUrl = canvas.toDataURL();
         avatarCache[acc.uuid] = dataUrl;
-        return `<img src="${dataUrl}" alt="${escHtml(acc.username)}" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;" />`;
+        return `<img src="${dataUrl}" alt="${escHtml(acc.username)}" />`;
       }
     }
   } catch (_) {}
@@ -62,7 +62,7 @@ export async function fetchAvatarHtml(acc) {
   // 2. Fallback to online avatar service with graceful initials fallback
   const avatarUrl = `https://mc-heads.net/avatar/${encodeURIComponent(acc.username)}/32`;
   const safeName = escHtml(acc.username);
-  return `<img src="${avatarUrl}" alt="${safeName}" data-initials="${initials}" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;" />`;
+  return `<img src="${avatarUrl}" alt="${safeName}" data-initials="${initials}" />`;
 }
 
 // ── Auth Forms logic ──────────────────────────────────────────
@@ -340,11 +340,7 @@ function closeAccountsModal() {
 // ── Render accounts ───────────────────────────────────────────
 async function renderAccountsList() {
   if (accounts.length === 0) {
-    setHTML(accountsList, `
-      <div class="no-accounts">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-        <div>Нет аккаунтов</div>
-      </div>`);
+    setHTML(accountsList, '<div class="no-accounts">Нет аккаунтов</div>');
     return;
   }
 
@@ -363,11 +359,8 @@ async function renderAccountsList() {
           <div class="account-item-name">${escHtml(acc.username)}</div>
           <div class="account-item-type ${typeClass}">${typeLabel}</div>
         </div>
-        <div class="account-item-actions" style="opacity: 1; display: flex; align-items: center; gap: 6px;">
-          <button class="btn-delete" data-uuid="${safeUuid}" title="Выйти (Удалить)">
-            <span>Выйти</span>
-            <span class="action-sticker action-sticker-delete" aria-hidden="true"></span>
-          </button>
+        <div class="account-item-actions">
+          <button class="btn-delete" data-uuid="${safeUuid}" title="Выйти (Удалить)">Выйти</button>
         </div>
       </div>`;
   }));
@@ -437,7 +430,7 @@ async function updateActiveBadge(acc) {
     setText(activeName, "Нет аккаунта");
     setText(activeType, "—");
     activeType.className = "account-type";
-    setHTML(activeAvatar, `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>`);
+    setHTML(activeAvatar, '<div class="avatar-initials">?</div>');
     return;
   }
 

@@ -127,7 +127,7 @@ async function loadInstalledVersionsManager() {
       delBtn.addEventListener('click', async () => {
         const ok = await showConfirm({
           title: 'Удаление версии',
-          message: `Удалить версию <b data-i18n-ignore style="color: var(--color-primary-light);">${escHtml(verId)}</b> и освободить <b style="color: #fff;">${formatBytes(sizeBytes)}</b> места на диске?`,
+          message: `Удалить версию <b data-i18n-ignore>${escHtml(verId)}</b> и освободить <b>${formatBytes(sizeBytes)}</b> места на диске?`,
           confirmText: 'Удалить',
           cancelText: 'Отмена',
           danger: true,

@@ -1,5 +1,4 @@
 use std::sync::Mutex;
-use tauri::Manager;
 
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -72,10 +71,7 @@ pub fn started(app: &tauri::AppHandle, behavior: WindowBehavior) -> usize {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .started(behavior, false);
-    let hidden = !matches!(behavior, WindowBehavior::Keep)
-        && app
-            .get_webview_window("main")
-            .is_some_and(|window| window.hide().is_ok());
+    let hidden = !matches!(behavior, WindowBehavior::Keep) && crate::tray::hide_window(app);
     let mut sessions = SESSIONS.lock().unwrap_or_else(|error| error.into_inner());
     sessions.hidden |= hidden;
     sessions.active
@@ -87,16 +83,12 @@ pub fn finished(app: &tauri::AppHandle, success: bool) -> usize {
         .unwrap_or_else(|error| error.into_inner())
         .finished(success);
     match action {
-        ExitAction::Restore => {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }
+        ExitAction::Restore => crate::tray::show_window(app),
         ExitAction::Exit => {
             // A new session may have started while the exit was being handled.
-            if running_count() == 0 {
+            // Exiting would also end an open room, so the launcher stays in
+            // the tray until the player leaves it.
+            if running_count() == 0 && !crate::vpn_rooms::room_active() {
                 app.exit(0);
             }
         }

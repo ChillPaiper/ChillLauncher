@@ -54,7 +54,6 @@ export function setupCustomSelect(selectEl) {
     const searchWrap = document.createElement('div');
     searchWrap.className = 'custom-select-search-wrap';
     setHTML(searchWrap, `
-      <span class="custom-select-search-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg></span>
       <input type="text" class="custom-select-search-input" placeholder="Поиск версии (1.20, 1.16, 24w...)" spellcheck="false" autocomplete="off" />
       <button type="button" class="custom-select-search-clear" title="Очистить" style="display: none;">✕</button>
     `);

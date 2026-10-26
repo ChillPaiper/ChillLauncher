@@ -1,9 +1,15 @@
 # Вход Ely.by через браузер
 
+## Обновление сервиса
+
+Сервис работает на VPS `185.236.24.82`. Обновление: `powershell -ExecutionPolicy Bypass -File design/deploy-auth-new.ps1 -Deploy`. Скрипт загружает файлы в новую папку `/opt/chilllauncher-auth/releases/<id>`, прогоняет тесты на сервере, переключает `current`, ставит unit и блок Caddy. При любой ошибке возвращает прежнее состояние. Секрет Ely.by уже лежит в `/etc/chilllauncher-auth.env`. Чтобы заменить его, перед запуском задайте `CHILL_ELYBY_CLIENT_ID` и `CHILL_ELYBY_CLIENT_SECRET`. Проверка снаружи: `design/deploy-auth-new.ps1 -VerifyLive`.
+
+Ниже описана исходная ручная установка, для справки.
+
 ## Если браузер пишет «Не удалось войти»
 
-1. Загрузите актуальные [`server.mjs`](server.mjs) и [`brand-mark.png`](brand-mark.png) в **`/opt/chilllauncher-auth/`** на VPS. Папка `deploy/` содержит только примеры конфигурации; запущенный сервис читает файлы уровнем выше.
-2. Перезапустите сервис через консоль панели VPS: `sudo systemctl restart chilllauncher-auth`.
+1. Обновите сервис скриптом выше.
+2. Если нужен только перезапуск: `sudo systemctl restart chilllauncher-auth`.
 3. Откройте `https://auth.chillpaiper.ru/health`. В ответе должны быть `"ok":true` и `"revision":"2026-09-24-brand-refresh"`. Затем проверьте главную страницу домена и оформление результата входа. Если `revision` отсутствует или отличается, старая версия всё ещё запущена.
 4. Только после проверки версии повторите вход. Страница теперь покажет конкретную безопасную причину ошибки. Если потребуется журнал: `sudo journalctl -u chilllauncher-auth -n 30 --no-pager`. Не пересылайте полный URL callback, код авторизации, токены или Client Secret.
 

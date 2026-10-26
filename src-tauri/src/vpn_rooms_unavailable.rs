@@ -4,6 +4,10 @@ use tauri::AppHandle;
 
 const UNAVAILABLE: &str = "Комнаты пока доступны только в версии для Windows. В Linux можно играть через обычные серверы Minecraft.";
 
+pub fn room_active() -> bool {
+    false
+}
+
 #[tauri::command]
 pub async fn vpn_room_create(
     app: AppHandle,

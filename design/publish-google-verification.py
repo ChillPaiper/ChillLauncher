@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import subprocess
 import shlex
+from toolchain import CURL, ssh_command
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'google3d6c0f92114ea1a6.html'
@@ -30,14 +31,13 @@ else:
 print('Verification file published:', target)
 print('SHA256:', hashlib.sha256(target.read_bytes()).hexdigest())
 '''
-ssh = ['C:/Program Files/OpenSSH/ssh.exe', '-i', str(Path.home()/'.ssh/chilllauncher_vps_ed25519'),
-       '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', 'root@185.236.24.82']
+ssh = ssh_command()
 result = subprocess.run(ssh + ['python3 -c ' + shlex.quote(remote_code)], input=data, capture_output=True)
 if result.returncode:
     raise SystemExit('Verification upload failed: ' + result.stderr.decode('utf-8', errors='replace'))
 print(result.stdout.decode('utf-8'))
 url = 'https://download.chillpaiper.ru/' + NAME
-public = subprocess.run(['C:/Windows/System32/curl.exe', '--fail', '--silent', '--show-error',
+public = subprocess.run([CURL,'--fail', '--silent', '--show-error',
     '--max-time', '30', url], capture_output=True)
 assert public.returncode == 0 and public.stdout == data, 'Public verification file differs or is unavailable'
 print('Public verification file matches:', url, hashlib.sha256(data).hexdigest())

@@ -3,29 +3,24 @@ import { toast } from './toast.js';
 
 const { invoke } = window.__TAURI__.core;
 const STORAGE_KEY = 'chill_theme';
-const CLASSIC_ART = 'assets/hero-island-v130.png';
+// Seasonal themes are paused until their look is redone: only Classic can be used,
+// the others are shown crossed out. A saved choice is kept for when they come back.
+export const SEASONAL_THEMES_AVAILABLE = false;
 const ART_THEME_IDS = new Set(['autumn', 'halloween', 'winter', 'new-year', 'spring', 'summer', 'end']);
 const PALETTE_KEYS = [
   'bg', 'frame', 'sidebar', 'panel', 'panelAlt', 'border', 'text', 'muted',
   'accent', 'accentLight', 'accentInk', 'accentShadow', 'highlight', 'glow',
   'hero1', 'hero2', 'hero3',
 ];
-const CSS_KEYS = {
-  panelAlt: 'panel-alt', accentLight: 'accent-light', accentInk: 'accent-ink',
-  accentShadow: 'accent-shadow', hero1: 'hero-1', hero2: 'hero-2', hero3: 'hero-3',
+// Palette keys from the theme files mapped to the CSS tokens in styles/base.css.
+const TOKENS = {
+  bg: '--bg', frame: '--frame', sidebar: '--rail', panel: '--panel', panelAlt: '--panel-2',
+  text: '--text', muted: '--muted', accent: '--accent', accentLight: '--accent-light',
+  accentInk: '--accent-ink', accentShadow: '--accent-deep', glow: '--glow',
+  hero1: '--hero-1', hero2: '--hero-2', hero3: '--hero-3',
 };
 
-export const CLASSIC_THEME = {
-  id: 'classic',
-  name: 'Классика',
-  color: '#a78bfa',
-  light: '#c4b5fd',
-  dark: '#8b71df',
-  glow: 'rgba(167, 139, 250, 0.18)',
-  shadowGlow: '0 12px 32px rgba(10, 9, 18, 0.24)',
-  shadowGlowSm: '0 5px 18px rgba(10, 9, 18, 0.18)',
-  particleRgb: [167, 139, 250],
-};
+export const CLASSIC_THEME = { id: 'classic', name: 'Классика' };
 
 export const THEME_CATALOG = [
   { id: 'classic', name: 'Классика', description: 'Знакомый лесной стиль ChillLauncher.' },
@@ -105,13 +100,8 @@ function hasValidPalette(data, id) {
 
 function clearThemeProperties() {
   const root = document.documentElement;
-  for (const key of PALETTE_KEYS) root.style.removeProperty(`--theme-${CSS_KEYS[key] || key}`);
-  for (const key of [
-    '--color-primary', '--color-primary-light', '--color-primary-dark',
-    '--color-primary-deep', '--color-primary-glow', '--color-success',
-    '--color-text', '--color-text-muted', '--color-bg', '--color-border',
-    '--shadow-glow', '--shadow-glow-sm',
-  ]) root.style.removeProperty(key);
+  for (const token of Object.values(TOKENS)) root.style.removeProperty(token);
+  root.style.removeProperty('--line');
 }
 
 export function getActiveTheme() { return activeTheme; }
@@ -138,33 +128,11 @@ export function applyTheme(data = CLASSIC_THEME, artDataUrl = null) {
     activeTheme = CLASSIC_THEME;
   } else {
     const p = data.palette;
-    for (const key of PALETTE_KEYS) root.style.setProperty(`--theme-${CSS_KEYS[key] || key}`, p[key]);
-    root.style.setProperty('--color-primary', p.accent);
-    root.style.setProperty('--color-primary-light', p.accentLight);
-    root.style.setProperty('--color-primary-dark', p.accentShadow);
-    root.style.setProperty('--color-primary-deep', p.accentShadow);
-    root.style.setProperty('--color-primary-glow', `color-mix(in srgb, ${p.glow} 25%, transparent)`);
-    root.style.setProperty('--color-success', p.highlight);
-    root.style.setProperty('--color-text', p.text);
-    root.style.setProperty('--color-text-muted', p.muted);
-    root.style.setProperty('--color-bg', p.bg);
-    root.style.setProperty('--color-border', p.border);
-    root.style.setProperty('--shadow-glow', `0 12px 32px color-mix(in srgb, ${p.glow} 20%, transparent)`);
-    root.style.setProperty('--shadow-glow-sm', `0 5px 18px color-mix(in srgb, ${p.glow} 15%, transparent)`);
+    for (const [key, token] of Object.entries(TOKENS)) root.style.setProperty(token, p[key]);
+    // Theme borders were drawn for card outlines; the 1.8.5 layout uses hairlines.
+    root.style.setProperty('--line', `color-mix(in srgb, ${p.border} 45%, ${p.panel})`);
     root.dataset.theme = data.id;
-    activeTheme = {
-      ...data,
-      color: p.accent, light: p.accentLight, dark: p.accentShadow,
-      glow: p.glow, particleRgb: [1, 3, 5].map(i => parseInt(p.accent.slice(i, i + 2), 16)),
-    };
-  }
-  const hero = document.getElementById('hero-art');
-  if (hero) hero.src = artDataUrl || CLASSIC_ART;
-  const heroWrap = document.getElementById('hero-art-wrap');
-  if (heroWrap) {
-    heroWrap.classList.remove('theme-art-enter');
-    void heroWrap.offsetWidth;
-    heroWrap.classList.add('theme-art-enter');
+    activeTheme = data;
   }
   for (const cb of subscribers) cb(activeTheme);
   renderThemeGallery();
@@ -192,6 +160,10 @@ export function renderThemeGallery() {
   const fragment = document.createDocumentFragment();
   for (const theme of THEME_CATALOG) {
     const isClassic = theme.id === 'classic';
+    if (!isClassic && !SEASONAL_THEMES_AVAILABLE) {
+      fragment.appendChild(renderUnavailableCard(theme));
+      continue;
+    }
     const deleted = draft?.deleted.has(theme.id);
     const isInstalled = isClassic || (installed.has(theme.id) && !deleted);
     const isActive = (draft?.id || activeTheme.id) === theme.id;
@@ -217,6 +189,21 @@ export function renderThemeGallery() {
     fragment.appendChild(card);
   }
   gallery.replaceChildren(fragment);
+}
+
+function renderUnavailableCard(theme) {
+  const card = makeElement('article', 'theme-card is-disabled');
+  card.dataset.themeId = theme.id;
+  card.setAttribute('aria-disabled', 'true');
+  const preview = makeElement('div', 'theme-card-preview');
+  preview.setAttribute('aria-hidden', 'true');
+  const body = makeElement('div', 'theme-card-copy');
+  body.append(
+    makeElement('s', 'theme-card-title', theme.name),
+    makeElement('span', 'theme-card-status', 'Недоступна'),
+  );
+  card.append(preview, body);
+  return card;
 }
 
 async function selectTheme(id, checkUpdate = true) {
@@ -259,6 +246,7 @@ async function handleThemeAction(event) {
   const { action, themeId: id } = button.dataset;
   if (upgradingThemeId === id || refreshes.has(id)) return;
   if (!THEME_CATALOG.some(theme => theme.id === id)) return;
+  if (id !== 'classic' && !SEASONAL_THEMES_AVAILABLE) return;
   busyThemeId = id;
   const session = draft;
   renderThemeGallery();
@@ -317,6 +305,7 @@ async function upgradeSavedTheme(id) {
 export async function initThemes() {
   applyTheme(CLASSIC_THEME);
   document.getElementById('theme-gallery')?.addEventListener('click', handleThemeAction);
+  if (!SEASONAL_THEMES_AVAILABLE) return;
   try {
     installed = new Set(await invoke('list_theme_cache'));
   } catch (error) {

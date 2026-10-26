@@ -6,8 +6,7 @@ use craft_launcher_lib::{
 use tauri::Listener;
 
 fn main() {
-    let trace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../design/_work168/install-probe-log.txt");
+    let trace = std::env::temp_dir().join("chill-install-probe-log.txt");
     std::fs::write(&trace, "Probe started\n").unwrap();
     let arguments: Vec<_> = std::env::args().collect();
     assert_eq!(
@@ -46,7 +45,7 @@ fn main() {
                         .await?;
                     } else {
                         let catalogue =
-                            version::mirror::fetch_loader_availability(mc.clone()).await?;
+                            version::transport::fetch_loader_availability(mc.clone()).await?;
                         let forge = catalogue["loaders"]["forge"]["version"]
                             .as_str()
                             .ok_or("Forge unavailable")?;

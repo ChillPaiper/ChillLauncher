@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">ChillLauncher Neo Pixel Glyphs — пробный набор</title>
+  <desc id="desc">Восемь плоских SVG-иконок с единым ступенчатым срезом, показанные в рабочих размерах.</desc>
+  <defs>
+    <style>
+      .bg { fill: #08040f; }
+      .panel { fill: #11091d; stroke: #38204b; }
+      .glyph { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: square; stroke-linejoin: miter; }
+      .accent { color: #e879f9; }
+      .muted { color: #b9a7c8; }
+      .label { fill: #f7efff; font: 600 17px 'Segoe UI', sans-serif; }
+      .meta { fill: #8f7da0; font: 13px 'Segoe UI', sans-serif; }
+      .title { fill: #ffffff; font: 700 30px 'Segoe UI', sans-serif; }
+      .subtitle { fill: #aa96ba; font: 15px 'Segoe UI', sans-serif; }
+      .size { fill: #cfbddc; font: 12px 'Cascadia Mono', monospace; }
+    </style>
+
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path class="glyph" d="M8 3h8v9h3l-7 7-7-7h3V3Zm-3 18h14"/>
+      <path class="glyph" d="M16 3v3h-3"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path class="glyph" d="M3 6h7l2 3h9v10H3V6Z"/>
+      <path class="glyph" d="M18 9v3h3M3 10h8"/>
+    </symbol>
+    <symbol id="i-mod" viewBox="0 0 24 24">
+      <path class="glyph" d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/>
+      <path class="glyph" d="m4 7.5 8 4.5 8-4.5M12 12v9M16 5.25v3l-2 1.1"/>
+    </symbol>
+    <symbol id="i-shader" viewBox="0 0 24 24">
+      <path class="glyph" d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1"/>
+      <path class="glyph" d="M15.5 14.8A5 5 0 1 1 9.2 8.5a4 4 0 0 0 6.3 6.3Z"/>
+      <path class="glyph" d="M18.4 18.4v-3h-3"/>
+    </symbol>
+    <symbol id="i-map" viewBox="0 0 24 24">
+      <path class="glyph" d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Z"/>
+      <path class="glyph" d="M9 3v16M15 5v16M18 4v3h3"/>
+    </symbol>
+    <symbol id="i-save" viewBox="0 0 24 24">
+      <path class="glyph" d="M4 3h13l3 3v15H4V3Z"/>
+      <path class="glyph" d="M7 3v7h9V3M7 21v-7h10v7M17 3v4h3"/>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <path class="glyph" d="M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14M11 11v6M14 11v6"/>
+      <path class="glyph" d="M16 7v3h3"/>
+    </symbol>
+    <symbol id="i-account" viewBox="0 0 24 24">
+      <path class="glyph" d="M4 4h16v16H4V4Z"/>
+      <path class="glyph" d="M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 18c.6-2.2 2.4-3.5 5-3.5s4.4 1.3 5 3.5M17 4v3h3"/>
+    </symbol>
+  </defs>
+
+  <rect class="bg" width="1200" height="760"/>
+  <text class="title" x="60" y="62">Neo Pixel Glyphs / пробный набор</text>
+  <text class="subtitle" x="60" y="91">Плоские контуры · currentColor · квадратные окончания · один ступенчатый срез</text>
+
+  <g transform="translate(60 130)">
+    <g transform="translate(0 0)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-download" width="24" height="24"/></g><text class="label" x="22" y="145">Скачать</text><text class="meta" x="22" y="169">download</text></g>
+    <g transform="translate(270 0)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-folder" width="24" height="24"/></g><text class="label" x="22" y="145">Папка</text><text class="meta" x="22" y="169">folder</text></g>
+    <g transform="translate(540 0)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-mod" width="24" height="24"/></g><text class="label" x="22" y="145">Мод</text><text class="meta" x="22" y="169">mod / package</text></g>
+    <g transform="translate(810 0)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-shader" width="24" height="24"/></g><text class="label" x="22" y="145">Шейдер</text><text class="meta" x="22" y="169">shader</text></g>
+
+    <g transform="translate(0 210)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-map" width="24" height="24"/></g><text class="label" x="22" y="145">Карта</text><text class="meta" x="22" y="169">map</text></g>
+    <g transform="translate(270 210)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-save" width="24" height="24"/></g><text class="label" x="22" y="145">Сохранить</text><text class="meta" x="22" y="169">save / export</text></g>
+    <g transform="translate(540 210)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-trash" width="24" height="24"/></g><text class="label" x="22" y="145">Удалить</text><text class="meta" x="22" y="169">trash</text></g>
+    <g transform="translate(810 210)"><rect class="panel" width="250" height="190" rx="14"/><g class="accent" transform="translate(89 30) scale(3)"><use href="#i-account" width="24" height="24"/></g><text class="label" x="22" y="145">Аккаунт</text><text class="meta" x="22" y="169">account settings</text></g>
+  </g>
+
+  <g transform="translate(60 580)">
+    <text class="label" x="0" y="0">Проверка читаемости</text>
+    <g class="accent" transform="translate(0 25)"><use href="#i-mod" width="14" height="14"/><use href="#i-shader" x="34" width="14" height="14"/><use href="#i-map" x="68" width="14" height="14"/></g>
+    <text class="size" x="0" y="65">14 px</text>
+    <g class="accent" transform="translate(180 23)"><use href="#i-mod" width="16" height="16"/><use href="#i-shader" x="38" width="16" height="16"/><use href="#i-map" x="76" width="16" height="16"/></g>
+    <text class="size" x="180" y="65">16 px</text>
+    <g class="accent" transform="translate(380 21)"><use href="#i-mod" width="20" height="20"/><use href="#i-shader" x="44" width="20" height="20"/><use href="#i-map" x="88" width="20" height="20"/></g>
+    <text class="size" x="380" y="65">20 px</text>
+    <g class="accent" transform="translate(600 19)"><use href="#i-mod" width="24" height="24"/><use href="#i-shader" x="50" width="24" height="24"/><use href="#i-map" x="100" width="24" height="24"/></g>
+    <text class="size" x="600" y="65">24 px</text>
+    <g class="accent" transform="translate(850 15)"><use href="#i-mod" width="32" height="32"/><use href="#i-shader" x="62" width="32" height="32"/><use href="#i-map" x="124" width="32" height="32"/></g>
+    <text class="size" x="850" y="65">32 px</text>
+  </g>
+</svg>

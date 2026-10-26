@@ -65,10 +65,12 @@ pub async fn client() -> Result<&'static reqwest::Client, crate::error::Launcher
             // A hard bound also prevents other local processes exhausting the relay.
             let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(16));
             while let Ok((socket, _)) = listener.accept().await {
-                let permit = match slots.clone().try_acquire_owned() { Ok(permit) => permit, Err(_) => continue };
-                let endpoint = settings().read().unwrap().endpoint.clone();
+                let slots = slots.clone();
                 tokio::spawn(async move {
-                    let _permit = permit;
+                    // Queue extra connections instead of dropping them: idle pooled
+                    // connections release their slot within the pool idle timeout.
+                    let Ok(Ok(_permit)) = tokio::time::timeout(Duration::from_secs(60), slots.acquire_owned()).await else { return };
+                    let endpoint = settings().read().unwrap().endpoint.clone();
                     let _ = tokio::time::timeout(Duration::from_secs(3600), serve(socket, &endpoint)).await;
                 });
             }

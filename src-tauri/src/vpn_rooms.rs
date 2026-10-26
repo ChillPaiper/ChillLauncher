@@ -2,7 +2,12 @@
 //! confined to adapter setup; the launcher keeps running as the current user.
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{io::Write, path::PathBuf, sync::OnceLock};
+use std::{
+    io::Write,
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+    sync::OnceLock,
+};
 use tauri::{AppHandle, Emitter};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -34,9 +39,21 @@ impl Default for Runtime {
     }
 }
 static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
+// Mirrors `Runtime::status` for synchronous callers (window close, exit after a game).
+static ROOM_ACTIVE: AtomicBool = AtomicBool::new(false);
 static STARTUP: OnceLock<Mutex<()>> = OnceLock::new();
 fn runtime() -> &'static Mutex<Runtime> {
     RUNTIME.get_or_init(Default::default)
+}
+fn set_status(state: &mut Runtime, status: Value) {
+    let active = !matches!(status["state"].as_str(), Some("idle" | "error") | None);
+    ROOM_ACTIVE.store(active, Ordering::Relaxed);
+    state.status = status;
+}
+/// True while the player is in a room or connecting to one. Closing the
+/// launcher then would end the room, so it hides to the tray instead.
+pub fn room_active() -> bool {
+    ROOM_ACTIVE.load(Ordering::Relaxed)
 }
 fn normalize_code(raw: &str) -> Result<String, String> {
     let code: String = raw
@@ -54,7 +71,7 @@ async fn status_if_current(app: &AppHandle, generation: u64, status: Value) {
     if state.generation != generation {
         return;
     }
-    state.status = status.clone();
+    set_status(&mut state, status.clone());
     let _ = app.emit("vpn-room-status", status);
 }
 fn private_folder() -> Result<PathBuf, String> {
@@ -270,7 +287,7 @@ async fn helper(app: &AppHandle) -> Result<mpsc::Sender<Value>, String> {
         if state.helper_id == helper_id {
             state.control = None;
             if state.status["state"] != "idle" {
-                state.status = json!({"state":"error","error":"Сетевой помощник завершился. Создай комнату снова."});
+                set_status(&mut state, json!({"state":"error","error":"Сетевой помощник завершился. Создай комнату снова."}));
                 let _ = app.emit("vpn-room-status", state.status.clone());
             }
         }
@@ -281,7 +298,7 @@ async fn start(app: AppHandle, mode: &str, code: String, profile: Value) -> Resu
     let (generation, status) = {
         let mut state = runtime().lock().await;
         state.generation += 1;
-        state.status = json!({"state":"connecting","mode":mode,"transport":"vpn"});
+        set_status(&mut state, json!({"state":"connecting","mode":mode,"transport":"vpn"}));
         (state.generation, state.status.clone())
     };
     let _ = app.emit("vpn-room-status", status.clone());
@@ -358,7 +375,7 @@ pub async fn vpn_room_leave(app: AppHandle) -> Result<Value, String> {
     let (generation, control) = {
         let mut state = runtime().lock().await;
         state.generation += 1;
-        state.status = json!({"state":"idle"});
+        set_status(&mut state, json!({"state":"idle"}));
         (state.generation, state.control.clone())
     };
     if let Some(control) = control {

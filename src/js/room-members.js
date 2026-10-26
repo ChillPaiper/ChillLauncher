@@ -17,11 +17,13 @@ export function renderRoomMembers(root, members) {
     const name = typeof profile.nickname === 'string' ? profile.nickname.slice(0, 64) : '';
     if (typeof profile.avatar === 'string' && profile.avatar.length <= 2048 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(profile.avatar)) {
       const img = document.createElement('img'); img.src = profile.avatar; img.alt = ''; img.addEventListener('error', () => { img.remove(); avatar.textContent = name.slice(0, 2).toUpperCase() || '?'; }, { once: true }); avatar.append(img);
-    } else {
+    } else if (name) {
       // A known public skin service is a fallback for peers with no cached texture.
       const img = document.createElement('img'); img.alt = '';
-      img.src = name ? `https://mc-heads.net/avatar/${encodeURIComponent(name)}/32` : '/assets/icon.png';
-      img.addEventListener('error', () => { img.remove(); avatar.textContent = name.slice(0, 2).toUpperCase() || '?'; }, { once: true }); avatar.append(img);
+      img.src = `https://mc-heads.net/avatar/${encodeURIComponent(name)}/32`;
+      img.addEventListener('error', () => { img.remove(); avatar.textContent = name.slice(0, 2).toUpperCase(); }, { once: true }); avatar.append(img);
+    } else {
+      avatar.textContent = '?';
     }
     const info = document.createElement('div'); info.className = 'room-member-info';
     const nickname = document.createElement('strong'); setText(nickname, name || `Участник ${Number(person.slot) || '?'}`, !name);

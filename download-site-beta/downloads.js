@@ -3,7 +3,7 @@ const version = picker.dataset.version;
 const base = `release-${version}/`;
 const primary = document.getElementById('download-primary');
 const secondary = document.getElementById('download-secondary');
-const family = document.getElementById('linux-family');
+const familyValue = () => document.querySelector('input[name="linux-family"]:checked')?.value || 'debian';
 const text = (id, value) => { document.getElementById(id).textContent = value; };
 const image = `ChillLauncher-${version}-linux-x86_64.AppImage`;
 const choices = {
@@ -33,15 +33,24 @@ const choices = {
   },
 };
 let copyTimer;
+// Restart the short fade on the download buttons so a changed label never just snaps.
+function pulse() {
+  for (const button of [primary, secondary]) {
+    button.classList.remove('is-swapping');
+    void button.offsetWidth;
+    button.classList.add('is-swapping');
+  }
+}
 function render() {
   const linux = document.querySelector('input[name="download-os"]:checked').value === 'linux';
+  const family = familyValue();
   document.getElementById('linux-family-row').hidden = !linux;
   document.getElementById('linux-install-guide').hidden = !linux;
   clearTimeout(copyTimer);
   text('copy-install-command', 'Копировать');
   if (!linux) {
-    primary.href = `${base}ChillLauncher-Setup-${version}.exe?build=20261009-release184`;
-    secondary.href = `${base}ChillLauncher.exe?build=20261009-release184`;
+    primary.href = `${base}ChillLauncher-Setup-${version}.exe?build=20261026-release185`;
+    secondary.href = `${base}ChillLauncher.exe?build=20261026-release185`;
     secondary.hidden = false;
     text('download-label', 'Скачать для Windows');
     text('download-detail', `Установщик · ${version} · RU / EN`);
@@ -49,10 +58,10 @@ function render() {
     text('download-footnote', 'Windows 10 / 11 · x64 · Java установится при необходимости');
     return;
   }
-  const choice = choices[family.value] || choices.debian;
+  const choice = choices[family] || choices.debian;
   primary.href = base + choice.file;
   secondary.href = base + image;
-  secondary.hidden = family.value === 'appimage';
+  secondary.hidden = family === 'appimage';
   text('download-label', 'Скачать для Linux');
   text('download-detail', choice.detail);
   text('download-secondary-label', 'AppImage');
@@ -62,8 +71,9 @@ function render() {
   text('install-finish', choice.finish);
   text('install-compatibility', choice.compatibility);
 }
-for (const radio of document.querySelectorAll('input[name="download-os"]')) radio.addEventListener('change', render);
-family.addEventListener('change', render);
+for (const radio of document.querySelectorAll('input[name="download-os"], input[name="linux-family"]')) {
+  radio.addEventListener('change', () => { render(); pulse(); });
+}
 document.getElementById('copy-install-command').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(document.getElementById('install-command').textContent);

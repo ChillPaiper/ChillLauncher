@@ -54,9 +54,8 @@ design/_work*/
 design/*inventory*.json
 
 # Shared setup artwork/fonts staged by the uninstaller build script
-uninstaller/ui/style.css
-uninstaller/ui/v130.css
-uninstaller/ui/*.ttf
+uninstaller/ui/setup.css
+uninstaller/ui/fonts/
 uninstaller/ui/icon.png
 
 release-linux-preview/

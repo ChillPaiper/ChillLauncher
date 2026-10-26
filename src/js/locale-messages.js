@@ -89,7 +89,7 @@ Spigot и CraftBukkit нужно собрать через официальны�
 {0} «{1}» отключен|{0} “{1}” disabled
 {0} включены!|{0} enabled!
 {0} отключены!|{0} disabled!
-{0} нельзя установить для {1}. Выберите Fabric, Forge или NeoForge в поле «Тип» слева.|{0} cannot be installed for {1}. Select Fabric, Forge or NeoForge under “TYPE” on the left.
+{0} нельзя установить для {1}. Выберите Fabric, Forge или NeoForge в поле «Тип» внизу.|{0} cannot be installed for {1}. Select Fabric, Forge or NeoForge in the “Type” field below.
 {0} • Версия: {1} • Загрузчик: {2}|{0} • Version: {1} • Loader: {2}
 {0}. Попроси хозяина открыть мир для сети и указать в комнате порт из чата Minecraft.|{0}. Ask the host to open the world to LAN and use the port shown in Minecraft chat for the room.
 АДРЕС ХОЗЯИНА В КОМНАТЕ|HOST ADDRESS IN THE ROOM
@@ -606,6 +606,99 @@ Download complete!|Download complete!
 Ждём, пока хозяин откроет мир для сети или запустит сервер.|Waiting for the host to open a world to LAN or start a server.
 Адрес открытого мира найден автоматически. Если Minecraft уже открыт: Сетевая игра → Прямое подключение.|The open world's address was detected automatically. If Minecraft is already running: Multiplayer → Direct Connection.
 Комната работает, пока лаунчер хозяина запущен, а мир открыт для сети или локальный сервер работает.|The room works while the host's launcher is running and their world is open to LAN or their local server is running.
+сменить|switch
+Играть|Play
+Моды и ресурсы|Mods and resources
+Скин|Skin
+здесь|here
+Выбери версию и тип внизу и нажми «Играть». Моды, скины и комнаты для игры с друзьями находятся слева.|Pick a version and type below and press “Play”. Mods, skins and rooms for playing with friends are on the left.
+Версия|Version
+Тип|Type
+Добавить аккаунт|Add account
+Без пароля|No password
+Вход через аккаунт Microsoft, на котором куплен Minecraft.|Sign in with the Microsoft account that owns Minecraft.
+Войти через Microsoft|Sign in with Microsoft
+Открой ссылку и введи код:|Open the link and enter the code:
+Ждём подтверждения...|Waiting for confirmation...
+Вход откроется в браузере. Пароль вводится только на сайте Ely.by.|Sign-in opens in your browser. You enter the password only on the Ely.by website.
+Ждём подтверждения в браузере…|Waiting for confirmation in the browser…
+Войти|Sign in
+Ник от 3 до 16 символов. Подходит для одиночной игры и серверов без проверки лицензии.|A nickname of 3 to 16 characters. Works for singleplayer and servers without license checks.
+Игра|Game
+Максимум памяти для Minecraft. Обычно хватает 4 ГБ, для больших сборок — 6–8 ГБ.|Maximum memory for Minecraft. 4 GB is usually enough, large modpacks need 6–8 GB.
+Миры, версии, моды и ресурсы Minecraft.|Minecraft worlds, versions, mods and resources.
+Открыть|Open
+Лаунчер прячется в трей рядом с часами, комнаты продолжают работать. Вернуть окно — щелчок по значку в трее.|The launcher hides to the tray next to the clock, and rooms keep working. Click the tray icon to bring the window back.
+Окно сворачивается после запуска Minecraft. При ошибке игры лаунчер вернётся и покажет консоль.|The window minimizes after Minecraft starts. If the game fails, the launcher comes back and shows the console.
+Скрывать и вернуть после игры|Hide, then return after the game
+Скрывать и закрыть после игры|Hide, then exit after the game
+Отдельные моды для каждой версии|Separate mods for each version
+Моды хранятся в .minecraft/version_mods/<версия>, чтобы сборки не мешали друг другу.|Mods are kept in .minecraft/version_mods/<version> so modpacks don’t interfere with each other.
+Показывать снапшоты|Show snapshots
+Тестовые версии Minecraft в списке выбора.|Minecraft test versions in the version list.
+Сервер при запуске|Server on launch
+Minecraft сразу подключится к этому серверу. Необязательно.|Minecraft connects to this server right away. Optional.
+Аргументы JVM|JVM arguments
+Дополнительные флаги Java. Оставь пустым, если не знаешь, зачем они.|Extra Java flags. Leave empty if you don’t know what they do.
+Внешний вид|Appearance
+Тема|Theme
+Сезонные темы временно недоступны, мы переделываем их оформление.|Seasonal themes are temporarily unavailable while we redo their look.
+Недоступна|Unavailable
+Скачивание|Downloads
+GUST-прокси|GUST proxy
+Minecraft, Java и загрузчики качаются с официальных сайтов. Если они у тебя не открываются, включи прокси: файлы пойдут через WISP-сервер, как в браузере GUST. Медленнее, но работает.|Minecraft, Java and loaders download from official websites. If those don’t open for you, turn on the proxy: files go through a WISP server, like in the GUST browser. Slower, but it works.
+Список версий|Version list
+Обновить|Refresh
+Установленные версии|Installed versions
+Обновления|Updates
+Сообщать о новых версиях|Tell me about new versions
+Изменения применяются после сохранения.|Changes apply after saving.
+Установленные ·|Installed ·
+Выбери ядро и версию. Плагины ставятся только на этот сервер.|Choose a server platform and version. Plugins are installed only on this server.
+Память|Memory
+Папка|Folder
+Сервер откроется в отдельном терминале. Для остановки напиши|The server opens in a separate terminal. To stop it, type
+. При первом запуске Paper может скачать файлы сервера — твоя игра не затрагивается.|. On its first start, Paper may download server files. Your game is unaffected.
+Папка пуста.|The folder is empty.
+Перетаскивай мышью, чтобы повернуть. Колесо — приблизить.|Drag to rotate. Scroll to zoom.
+Модель|Model
+Классическая — руки 4 пикселя (Steve), тонкая — 3 пикселя (Alex).|Classic has 4-pixel arms (Steve), slim has 3-pixel arms (Alex).
+Выбрать файл скина (.png)|Choose a skin file (.png)
+Анимация|Animation
+Стоит|Idle
+Идёт|Walking
+Выкл.|Off
+Скин не появился в игре? Включи пакет ресурсов «ChillLauncher Skin» в меню «Пакеты ресурсов». Minecraft иногда отключает его сам, если считает несовместимым.|Skin not showing in the game? Enable the “ChillLauncher Skin” resource pack in the Resource Packs menu. Minecraft sometimes turns it off when it thinks it is incompatible.
+Комната — это общая сеть для тебя и друзей. Один создаёт комнату и отправляет код из 6 символов, остальные входят по коду. До 14 игроков. Если напрямую соединиться не выходит, связь пойдёт через сервер.|A room is a shared network for you and your friends. One player creates a room and sends a 6-character code, the others join with it. Up to 14 players. If a direct connection fails, traffic goes through the server.
+Комнаты пока работают только в Windows|Rooms currently work only on Windows
+Получишь код для друзей. Потом зайди в свой мир и нажми «Открыть для сети» в меню паузы — лаунчер всё настроит сам.|You get a code for your friends. Then join your world and press “Open to LAN” in the pause menu; the launcher sets up the rest.
+Войти по коду|Join with a code
+Попроси код у друга. Версия игры и моды должны совпадать с его.|Ask a friend for the code. Your game version and mods must match theirs.
+Код комнаты|Room code
+Адрес хозяина|Host address
+Если Minecraft уже открыт: Сетевая игра → Прямое подключение.|If Minecraft is already open: Multiplayer → Direct Connection.
+Как открыть свой мир|How to open your world
+Запусти Minecraft через лаунчер и зайди в мир.|Start Minecraft from the launcher and join a world.
+Нажми Esc → «Открыть для сети» (в новых версиях — «Настройки сетевой игры»).|Press Esc → “Open to LAN” (in newer versions, “LAN World settings”).
+Отправь друзьям код комнаты.|Send the room code to your friends.
+Пока можно использовать Radmin VPN: все входят в одну сеть Radmin и подключаются по адресу хозяина.|For now you can use Radmin VPN: everyone joins the same Radmin network and connects to the host’s address.
+Открыть сайт Radmin VPN|Open the Radmin VPN website
+Участники|Members
+Комната живёт, пока запущен лаунчер хозяина. Если скрыть лаунчер в трей, комната продолжит работать.|A room lasts while the host’s launcher is running. If the launcher is hidden to the tray, the room keeps working.
+Открыть аккаунты|Open accounts
+Разделы|Sections
+Служебное|Utilities
+Закрыть без сохранения|Close without saving
+Открыть папку|Open folder
+mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
+Темы|Themes
+Включить или отключить всё в этой вкладке|Enable or disable everything in this tab
+Отключить все моды, шейдеры и текстуры|Disable all mods, shaders and resource packs
+3D-модель скина. Перетаскивай мышью, чтобы повернуть|3D skin model. Drag to rotate
+Сохранить скин в файл|Save the skin to a file
+Вернуть стандартный скин|Restore the default skin
+Код|Code
+Установлен собственный скин ({0})|Custom skin installed ({0})
 `.trim().split('\n').map(line => {
   const split = line.indexOf('|');
   if (split < 1) throw new Error('Invalid locale entry');

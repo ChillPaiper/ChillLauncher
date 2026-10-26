@@ -1,6 +1,6 @@
 [package]
 name = "craft-launcher"
-version = "1.8.4"
+version = "1.8.5"
 description = "ChillLauncher — твой Minecraft, мои правила"
 authors = ["CraftLauncher"]
 edition = "2021"
@@ -39,6 +39,8 @@ zip                = "2"
 png                = "0.18"
 
 [target.'cfg(windows)'.dependencies]
+# The tray exists only on Windows; on Linux it would need libappindicator.
+tauri              = { version = "2", features = ["tray-icon"] }
 winreg             = "0.52"
 keyring            = { version = "3", features = ["windows-native"] }
 

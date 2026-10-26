@@ -46,7 +46,19 @@ pub(crate) async fn response_bytes(response: reqwest::Response, limit: u64) -> R
 }
 
 pub async fn fetch_json(client: &reqwest::Client, raw: &str, limit: u64) -> Result<serde_json::Value, LauncherError> {
-    Ok(serde_json::from_slice(&response_bytes(send(client, raw).await?, limit).await?)?)
+    use crate::download::downloader::{is_transient, retry_delay};
+    let mut attempt = 1;
+    loop {
+        let result = async { response_bytes(send(client, raw).await?, limit).await }.await;
+        match result {
+            Ok(bytes) => return Ok(serde_json::from_slice(&bytes)?),
+            Err(error) if attempt < 3 && is_transient(&error) => {
+                tokio::time::sleep(retry_delay(attempt)).await;
+                attempt += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 #[tauri::command]

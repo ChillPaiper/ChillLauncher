@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import urllib.request
 import json
+from toolchain import ssh_command
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--key-file', type=Path, required=True)
@@ -15,8 +16,7 @@ args = parser.parse_args()
 key = args.key_file.read_bytes().strip()
 if not 20 <= len(key) <= 4096 or b'\n' in key or b'\r' in key:
     raise SystemExit('Invalid key file; value was not printed')
-ssh = ['C:/Program Files/OpenSSH/ssh.exe', '-i', str(Path.home() / '.ssh/chilllauncher_vps_ed25519'),
-       '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', 'root@185.236.24.82']
+ssh = ssh_command()
 # The current gateway reads this file per request, with no service restart.
 command = '''set -eu
 umask 077

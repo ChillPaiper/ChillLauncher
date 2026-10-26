@@ -191,7 +191,7 @@ async function runJavaCheckSequence() {
 
     if (result.compatible) {
       if (checkCompatText) {
-        checkCompatText.textContent = `✓ Найдена подходящая Java ${result.major || 21}`;
+        checkCompatText.textContent = `Найдена подходящая Java ${result.major || 21}`;
       }
       if (checkItemCompat) checkItemCompat.classList.remove('hidden');
 

@@ -18,10 +18,11 @@ import { initCustomSelects } from './custom-select.js';
 import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
 import { initRooms } from './rooms.js';
-import { initI18n } from './i18n.js';
+import { initI18n, getLanguage } from './i18n.js';
 import { initDownloadProxy } from './download-proxy.js';
 import { initLauncherUpdates } from './updates.js';
 import { initPlatform } from './platform.js';
+import { initNavigation } from './nav.js';
 
 // ── Titlebar Controls ────────────────────────────────────────
 document.getElementById('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
@@ -336,78 +337,6 @@ async function launchSelectedGame(serverOverride = null) {
 
 btnPlay.addEventListener('click', () => launchSelectedGame());
 
-// ── Background Canvas Particles (Enderman Void Sparkles) ──────
-function initParticles() {
-  const canvas = document.getElementById('bg-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  let W = canvas.width  = canvas.offsetWidth;
-  let H = canvas.height = canvas.offsetHeight;
-
-  window.addEventListener('resize', () => {
-    W = canvas.width  = canvas.offsetWidth;
-    H = canvas.height = canvas.offsetHeight;
-  });
-
-  const PARTICLE_COUNT = 55;
-  const colors = [
-    [217, 70, 239],  // Classic Enderman Magenta
-    [240, 171, 252], // Bright Amethyst Sparkle
-    [168, 85, 247],  // Deep Void Violet
-    [192, 38, 211],  // Rich Crystal Purple
-  ];
-
-  const particles = Array.from({ length: PARTICLE_COUNT }, () => ({
-    x: Math.random() * W,
-    y: Math.random() * H,
-    size: Math.random() * 2.8 + 1.2,
-    vx: (Math.random() - 0.5) * 0.4,
-    vy: -(Math.random() * 0.6 + 0.15), // Upward drift like Minecraft Enderman particles
-    alpha: Math.random() * 0.5 + 0.2,
-    alphaSpeed: (Math.random() * 0.01 + 0.005) * (Math.random() > 0.5 ? 1 : -1),
-    color: colors[Math.floor(Math.random() * colors.length)],
-    shape: Math.random() > 0.45 ? 'square' : 'circle', // Pixel cubes + soft glowing embers
-  }));
-
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
-
-    for (const p of particles) {
-      p.alpha += p.alphaSpeed;
-      if (p.alpha > 0.75 || p.alpha < 0.15) {
-        p.alphaSpeed = -p.alphaSpeed;
-      }
-
-      ctx.save();
-      ctx.shadowColor = `rgba(${p.color[0]}, ${p.color[1]}, ${p.color[2]}, 0.8)`;
-      ctx.shadowBlur = p.size * 3;
-      ctx.fillStyle = `rgba(${p.color[0]}, ${p.color[1]}, ${p.color[2]}, ${p.alpha})`;
-
-      if (p.shape === 'square') {
-        // Minecraft-style square particles
-        ctx.fillRect(p.x, p.y, p.size, p.size);
-      } else {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size / 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      p.x += p.vx;
-      p.y += p.vy;
-
-      if (p.x < -10) p.x = W + 10;
-      if (p.x > W + 10) p.x = -10;
-      if (p.y < -10) {
-        p.y = H + 10;
-        p.x = Math.random() * W;
-      }
-    }
-    requestAnimationFrame(draw);
-  }
-  draw();
-}
-
 // ── RAM Max from System ──────────────────────────────────────
 async function initRamMax() {
   try {
@@ -425,10 +354,18 @@ async function initRamMax() {
 }
 
 // ── Boot ─────────────────────────────────────────────────────
+// The tray menu is native, so it learns the UI language separately.
+function syncTrayLanguage() {
+  invoke('set_tray_language', { language: getLanguage() }).catch(() => {});
+}
+
 async function boot() {
   initI18n();
+  syncTrayLanguage();
+  window.addEventListener('language-changed', syncTrayLanguage);
   const platform = await initPlatform();
   initCustomSelects();
+  initNavigation();
   await initDownloadProxy();
   await initThemes();
   initSeasonalWeather();

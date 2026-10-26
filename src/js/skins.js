@@ -210,11 +210,113 @@ export function extractHeadDataUrl(img, size = 32) {
   return canvas.toDataURL();
 }
 
-// ── Render preview canvas in modal ────────────────────────────
+// ── Default Steve texture for the 3D viewer ──────────────────
+// A plain 64×64 skin in the standard UV layout, with the same colours as
+// drawDefaultSteve, so offline accounts without a skin still get a model.
+function makeDefaultSkinTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const fill = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+  // Head: skin, hair on top, back and the upper rows of every side.
+  fill('#b87b5c', 0, 0, 32, 16);
+  fill('#271b11', 8, 0, 8, 8);
+  fill('#271b11', 0, 8, 32, 2);
+  fill('#271b11', 24, 8, 8, 8);
+  fill('#271b11', 8, 10, 1, 2); fill('#271b11', 15, 10, 1, 2);
+  fill('#ffffff', 9, 12, 2, 1); fill('#ffffff', 13, 12, 2, 1);
+  fill('#2c3770', 10, 12, 1, 1); fill('#2c3770', 13, 12, 1, 1);
+  fill('#9b6348', 11, 13, 2, 1);
+  fill('#59301f', 10, 14, 4, 1); fill('#59301f', 11, 15, 2, 1);
+  // Body, arms (sleeve then skin) and legs (jeans then shoes).
+  fill('#00a8a8', 16, 16, 24, 16);
+  for (const [x, y] of [[40, 16], [32, 48]]) {
+    fill('#b87b5c', x, y, 16, 16);
+    fill('#00a8a8', x + 4, y, 4, 4);
+    fill('#00a8a8', x, y + 4, 16, 3);
+  }
+  for (const [x, y] of [[0, 16], [16, 48]]) {
+    fill('#2c3577', x, y, 16, 16);
+    fill('#444444', x + 8, y, 4, 4);
+    fill('#444444', x, y + 14, 16, 2);
+  }
+  return canvas;
+}
+
+// ── 3D preview (skinview3d), with the flat canvas as fallback ─
+const skinViewerHost = document.getElementById('skin-viewer');
+const animationButtons = document.querySelectorAll('#skin-animation [data-animation]');
+const ANIMATION_KEY = 'skin_animation';
+let viewer = null;
+let viewerFailed = false;
+let defaultSkinTexture = null;
+
+function currentAnimationName() {
+  const saved = localStorage.getItem(ANIMATION_KEY);
+  return ['idle', 'walk', 'none'].includes(saved) ? saved : 'idle';
+}
+
+function applyAnimation(name) {
+  animationButtons.forEach(button => button.classList.toggle('active', button.dataset.animation === name));
+  if (!viewer) return;
+  const lib = window.skinview3d;
+  viewer.animation = name === 'walk' ? new lib.WalkingAnimation()
+    : name === 'idle' ? new lib.IdleAnimation() : null;
+}
+
+function ensureViewer() {
+  if (viewer || viewerFailed) return viewer;
+  const lib = window.skinview3d;
+  try {
+    if (!lib || !skinViewerHost) throw new Error('skinview3d is not loaded');
+    const canvas = document.createElement('canvas');
+    skinViewerHost.appendChild(canvas);
+    viewer = new lib.SkinViewer({
+      canvas,
+      width: skinViewerHost.clientWidth || 400,
+      height: skinViewerHost.clientHeight || 500,
+    });
+    viewer.fov = 50;
+    viewer.zoom = 0.78;
+    viewer.controls.enablePan = false;
+    viewer.controls.enableZoom = true;
+    viewer.playerWrapper.rotation.y = -0.45;
+    new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = skinViewerHost;
+      if (width && height) viewer.setSize(width, height);
+    }).observe(skinViewerHost);
+    applyAnimation(currentAnimationName());
+  } catch (error) {
+    console.warn('3D skin preview is unavailable, using the flat preview:', error);
+    viewerFailed = true;
+    viewer = null;
+    skinViewerHost?.replaceChildren();
+    skinViewerHost?.classList.add('hidden');
+    skinCanvas?.classList.remove('hidden');
+    document.querySelector('.skin-stage-hint')?.classList.add('hidden');
+    document.querySelector('.skin-pose')?.classList.add('hidden');
+  }
+  return viewer;
+}
+
 function renderPreview() {
+  // The WebGL context is created on first open, not at startup.
+  if (!viewer && !viewerFailed && modalSkin?.classList.contains('hidden')) return;
+  if (ensureViewer()) {
+    const model = currentModel === 'slim' ? 'slim' : 'default';
+    const source = cachedImageObj || (defaultSkinTexture ||= makeDefaultSkinTexture());
+    try {
+      viewer.loadSkin(source, { model });
+      return;
+    } catch (error) {
+      console.warn('Skin texture rejected by the 3D preview:', error);
+      viewer.loadSkin(defaultSkinTexture ||= makeDefaultSkinTexture(), { model });
+      return;
+    }
+  }
   if (!skinCanvas) return;
   const ctx = skinCanvas.getContext('2d');
-
   if (cachedImageObj) {
     drawSkinFront(ctx, cachedImageObj, currentModel, skinCanvas.width, skinCanvas.height);
   } else {
@@ -228,7 +330,7 @@ export async function loadActiveAccountSkin() {
   if (!acc) {
     if (sidebarSkinBadge) {
       setText(sidebarSkinBadge, 'Steve');
-      sidebarSkinBadge.className = 'skin-badge default';
+      sidebarSkinBadge.className = 'rail-count';
     }
     return;
   }
@@ -252,7 +354,7 @@ export async function loadActiveAccountSkin() {
         setText(sidebarSkinBadge, hasCustomSkin
           ? 'Свой'
           : (skinInfo.skin_source === 'elyby' ? 'Ely.by' : 'Mojang'));
-        sidebarSkinBadge.className = 'skin-badge active';
+        sidebarSkinBadge.className = 'rail-count';
       }
     } else {
       currentSkinData = null;
@@ -264,13 +366,13 @@ export async function loadActiveAccountSkin() {
       if (sidebarSkinBadge) {
         if (acc.type === 'microsoft') {
           setText(sidebarSkinBadge, 'Mojang');
-          sidebarSkinBadge.className = 'skin-badge active';
+          sidebarSkinBadge.className = 'rail-count';
         } else if (acc.type === 'elyby') {
           setText(sidebarSkinBadge, 'Ely.by');
-          sidebarSkinBadge.className = 'skin-badge active';
+          sidebarSkinBadge.className = 'rail-count';
         } else {
           setText(sidebarSkinBadge, 'Steve');
-          sidebarSkinBadge.className = 'skin-badge default';
+          sidebarSkinBadge.className = 'rail-count';
         }
       }
     }
@@ -307,17 +409,17 @@ function updateUI(hasCustom) {
   if (skinStatusText) {
     if (hasCustom) {
       const res = currentSkinData ? `${currentSkinData.width}x${currentSkinData.height}` : '64x64';
-      setText(skinStatusText, `✓ Установлен собственный скин (${res})`);
-      skinStatusText.className = 'skin-status-badge active';
+      setText(skinStatusText, `Установлен собственный скин (${res})`);
+      skinStatusText.className = 'skin-status active';
     } else if (acc && acc.type === 'microsoft') {
       setText(skinStatusText, 'Официальный скин Microsoft / Mojang');
-      skinStatusText.className = 'skin-status-badge active';
+      skinStatusText.className = 'skin-status';
     } else if (acc && acc.type === 'elyby') {
       setText(skinStatusText, 'Официальный скин Ely.by');
-      skinStatusText.className = 'skin-status-badge active';
+      skinStatusText.className = 'skin-status';
     } else {
       setText(skinStatusText, 'Оригинальный скин (Steve)');
-      skinStatusText.className = 'skin-status-badge default';
+      skinStatusText.className = 'skin-status';
     }
   }
 
@@ -339,11 +441,13 @@ export async function openSkinModal() {
   }
 
   modalSkin.classList.remove('hidden');
+  if (ensureViewer()) viewer.renderPaused = false;
   await loadActiveAccountSkin();
 }
 
 export function closeSkinModal() {
   modalSkin.classList.add('hidden');
+  if (viewer) viewer.renderPaused = true;
 }
 
 // ── Event Handlers ────────────────────────────────────────────
@@ -374,6 +478,13 @@ export function initSkinManager() {
       openSkinModal();
     });
   }
+
+  animationButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      localStorage.setItem(ANIMATION_KEY, button.dataset.animation);
+      applyAnimation(button.dataset.animation);
+    });
+  });
 
   // Automatically sync when active account changes
   window.addEventListener('account-changed', () => {

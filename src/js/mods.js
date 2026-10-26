@@ -127,7 +127,7 @@ function isSupportedModLoader(loader = getActiveLoader()) {
 function unsupportedModLoaderMessage(category = currentCategory) {
   const type = getActiveLoader() === 'optifine' ? 'OptiFine' : 'Vanilla';
   const content = category === 'modpacks' ? 'Модпаки' : 'Моды';
-  return `${content} нельзя установить для ${type}. Выберите Fabric, Forge или NeoForge в поле «Тип» слева.`;
+  return `${content} нельзя установить для ${type}. Выберите Fabric, Forge или NeoForge в поле «Тип» внизу.`;
 }
 
 function updateCatalogInfoBadge() {
@@ -981,7 +981,7 @@ export async function refreshInstalledMods() {
         toggle.disabled = true;
         const ok = await showConfirm({
           title: `Удаление: ${meta.label}`,
-          message: `Вы действительно хотите удалить ${meta.label.toLowerCase()} <b data-i18n-ignore style="color: var(--color-primary-light);">${escHtml(item.name)}</b> (${formatBytes(item.size)})?`,
+          message: `Вы действительно хотите удалить ${meta.label.toLowerCase()} <b data-i18n-ignore>${escHtml(item.name)}</b> (${formatBytes(item.size)})?`,
           confirmText: 'Удалить',
           cancelText: 'Отмена',
           danger: true,

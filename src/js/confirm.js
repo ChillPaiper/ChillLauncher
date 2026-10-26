@@ -16,7 +16,6 @@ export function showConfirm({
     const messageEl = document.getElementById('confirm-message');
     const btnConfirm = document.getElementById('btn-confirm-ok');
     const btnCancel = document.getElementById('btn-confirm-cancel');
-    const iconEl = document.getElementById('confirm-icon');
 
     if (!modal || !btnConfirm || !btnCancel) {
       resolve(window.confirm(t(message)));
@@ -56,13 +55,7 @@ export function showConfirm({
     setText(btnConfirm, confirmText);
     setText(btnCancel, cancelText);
 
-    if (danger) {
-      btnConfirm.className = 'btn-modal-danger';
-      if (iconEl) iconEl.className = 'confirm-icon is-danger';
-    } else {
-      btnConfirm.className = 'btn-modal-primary';
-      if (iconEl) iconEl.className = 'confirm-icon';
-    }
+    btnConfirm.className = danger ? 'btn-modal-danger' : 'btn-modal-primary';
 
     const cleanup = (result) => {
       modal.classList.add('hidden');

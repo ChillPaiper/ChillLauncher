@@ -830,6 +830,7 @@ impl LaunchBuilder {
             .current_dir(game_dir)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
+        crate::platform::clean_child_env(&mut cmd);
 
         let mut child = cmd
             .spawn()
