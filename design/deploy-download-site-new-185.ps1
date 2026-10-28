@@ -31,6 +31,25 @@ function Assert-LastExit([string]$message) {
     if ($LASTEXITCODE -ne 0) { throw $message }
 }
 
+# Password bots keep the VPS sshd busy, and it then drops some new connections
+# before the banner. Retry only connection failures: ssh exits with 255 for
+# those, while a remote command reports its own exit code.
+function Invoke-Ssh([string]$command) {
+    for ($attempt = 1; ; $attempt++) {
+        $output = & $ssh @options $remote $command
+        if ($LASTEXITCODE -ne 255 -or $attempt -ge 8) { return $output }
+        Start-Sleep -Seconds 3
+    }
+}
+
+function Invoke-Scp([string]$source, [string]$target) {
+    for ($attempt = 1; ; $attempt++) {
+        & $scp @options $source $target
+        if ($LASTEXITCODE -eq 0 -or $attempt -ge 8) { return }
+        Start-Sleep -Seconds 3
+    }
+}
+
 if ($VerifyLive) {
     if ($DeploymentId -notmatch '^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$') {
         throw '-VerifyLive requires the deployment id printed by -Deploy'
@@ -218,7 +237,11 @@ try {
         return
     }
 
-    $hostKey = & $scan -T 10 -t ed25519 $server 2>$null
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+        $hostKey = & $scan -T 10 -t ed25519 $server 2>$null
+        if ($LASTEXITCODE -eq 0 -and $hostKey) { break }
+        Start-Sleep -Seconds 3
+    }
     Assert-LastExit 'Could not read VPS host key'
     if (-not $hostKey) { throw 'Could not read VPS host key' }
     [IO.File]::WriteAllLines($knownHosts, [string[]]$hostKey, [Text.Encoding]::ASCII)
@@ -230,14 +253,14 @@ try {
     $options = @('-i', $key, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
         '-o', "UserKnownHostsFile=$knownHosts", '-o', 'ConnectTimeout=10')
 
-    & $ssh @options $remote 'test -f /etc/caddy/Caddyfile && systemctl is-active --quiet caddy && systemctl is-active --quiet chilllauncher-rooms && grep -Fq rooms.chillpaiper.ru /etc/caddy/Caddyfile'
+    Invoke-Ssh 'test -f /etc/caddy/Caddyfile && systemctl is-active --quiet caddy && systemctl is-active --quiet chilllauncher-rooms && grep -Fq rooms.chillpaiper.ru /etc/caddy/Caddyfile'
     Assert-LastExit 'New VPS preflight failed: Caddy or rooms service is unavailable'
-    $diskLines = @(& $ssh @options $remote 'df -PB1 /')
+    $diskLines = @(Invoke-Ssh 'df -PB1 /')
     Assert-LastExit 'Could not read new VPS free disk space'
     $diskRows = @($diskLines | Where-Object { $_ -match '^\S+\s+\d+\s+\d+\s+\d+\s+' })
     if ($diskRows.Count -ne 1) { throw 'Unexpected new VPS disk space output' }
     $freeBytes = [long](($diskRows[0].Trim() -split '\s+')[3])
-    $oldManifest = @(& $ssh @options $remote 'if test -f /var/www/chilllauncher-download/current/SHA256SUMS; then cat /var/www/chilllauncher-download/current/SHA256SUMS; fi')
+    $oldManifest = @(Invoke-Ssh 'if test -f /var/www/chilllauncher-download/current/SHA256SUMS; then cat /var/www/chilllauncher-download/current/SHA256SUMS; fi')
     Assert-LastExit 'Could not read the previous site manifest'
     $oldHashes = @{}
     foreach ($line in $oldManifest) {
@@ -273,15 +296,15 @@ try {
         throw "New VPS has insufficient disk space: $freeBytes bytes free, $minimumBytes required"
     }
 
-    & $scp @options $archive "${remote}:$remoteArchive"
+    Invoke-Scp $archive "${remote}:$remoteArchive"
     Assert-LastExit 'Could not upload site archive'
     $applyStaged = Join-Path $stageRoot 'apply.sh'
     $applyText = (Get-Content -LiteralPath $applySource -Raw -Encoding UTF8).Replace("`r", '')
     [IO.File]::WriteAllText($applyStaged, $applyText, [Text.UTF8Encoding]::new($false))
-    & $scp @options $applyStaged "${remote}:$remoteApply"
+    Invoke-Scp $applyStaged "${remote}:$remoteApply"
     Assert-LastExit 'Could not upload remote apply script'
     $applyHash = (Get-FileHash -LiteralPath $applyStaged -Algorithm SHA256).Hash.ToLowerInvariant()
-    & $ssh @options $remote "printf '%s  %s\n' '$applyHash' '$remoteApply' | sha256sum --status -c - && bash $remoteApply $deploymentId"
+    Invoke-Ssh "printf '%s  %s\n' '$applyHash' '$remoteApply' | sha256sum --status -c - && bash $remoteApply $deploymentId"
     Assert-LastExit 'Remote deployment failed; check the rollback message and Caddy logs'
     Write-Host "After the DNS cutover, run: .\design\deploy-download-site-new-185.ps1 -VerifyLive -DeploymentId $deploymentId"
 } finally {

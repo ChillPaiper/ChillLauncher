@@ -46,6 +46,7 @@ Linux packages are built by `.github/workflows/linux-release.yml` on every push 
   - mirror gateway on :9088 (`/mirror/v1/*` on the download domain);
   - `auth.chillpaiper.ru`: Ely.by broker on :8787, `/opt/chilllauncher-auth/current`, secrets in `/etc/chilllauncher-auth.env` (root, 600). Deploy with `design/deploy-auth-new.ps1 -Deploy`; set `CHILL_ELYBY_CLIENT_ID`/`CHILL_ELYBY_CLIENT_SECRET` only to install or rotate credentials.
 - The root disk is small (8.8 GB). Check `df -h /` before deploys; journald is meant to be capped at 200 MB.
+- Password bots keep the VPS sshd busy, so it drops some new connections before the banner ("Connection timed out during banner exchange"). `deploy-download-site-new-185.ps1` retries ssh/scp on connection failures; do the same in other deploy scripts rather than touching the server's SSH settings.
 - The old VPS `147.45.124.56` is retired.
 - GUST relay (not deployed yet): `design/deploy-wisp.ps1` builds and checks it, `-Deploy` installs it to `/opt/chilllauncher-wisp` on 127.0.0.1:9090 behind `wisp.chillpaiper.ru` (Caddy block `# BEGIN/END CHILLLAUNCHER WISP`), `-VerifyLive` runs the smoke test. The DNS record must be DNS only (grey cloud). After that, point `DEFAULT_ENDPOINT` in `src-tauri/src/version/gust.rs` to it.
 - All domains sit behind Cloudflare. Each service has its own Caddy block; deploy scripts replace only their own block (`# BEGIN/END CHILLLAUNCHER ...` markers or the domain block).
