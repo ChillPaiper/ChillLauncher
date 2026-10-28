@@ -5,10 +5,8 @@ fn main() {
     for name in [
         "setup.css",
         "icon.png",
-        "fonts/onest-cyrillic.woff2",
-        "fonts/onest-latin.woff2",
-        "fonts/onest-latin-ext.woff2",
-        "fonts/monocraft-bold.woff2",
+        "fonts/tektur.woff2",
+        "fonts/OFL-Tektur.txt",
     ] {
         let source = format!("../installer/src/{name}");
         println!("cargo:rerun-if-changed={source}");

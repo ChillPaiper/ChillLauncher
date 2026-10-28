@@ -12,7 +12,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'ChillPaiper/ChillLauncher'
-BRANCH = 'codex/release-1.8.5'
+BRANCH = 'codex/release-1.9.0'
 p = argparse.ArgumentParser()
 p.add_argument('mode', choices=['status', 'jobs', 'download', 'logs'])
 p.add_argument('--run', type=int)
@@ -75,7 +75,7 @@ if args.mode == 'download':
     artifacts = request(f'/actions/runs/{run["id"]}/artifacts')['artifacts']
     artifact = next(item for item in artifacts if item['name'] == 'ChillLauncher-Linux-release')
     archive = request(f'/actions/artifacts/{artifact["id"]}/zip', binary=True)
-    dest = ROOT / 'release-1.8.5'
+    dest = ROOT / 'release-1.9.0'
     dest.mkdir(exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
         for item in files.infolist():

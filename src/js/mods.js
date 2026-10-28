@@ -130,11 +130,20 @@ function unsupportedModLoaderMessage(category = currentCategory) {
   return `${content} нельзя установить для ${type}. Выберите Fabric, Forge или NeoForge в поле «Тип» внизу.`;
 }
 
+// The context line is a few words separated by spaces; each word is translated on its own.
+function setContextWords(badge, words) {
+  badge.replaceChildren(...words.flatMap((word, index) => {
+    const span = document.createElement('span');
+    setText(span, word);
+    return index ? [' ', span] : [span];
+  }));
+}
+
 function updateCatalogInfoBadge() {
   const badge = document.getElementById('mods-catalog-info');
   if (!badge) return;
   if (currentCategory === 'plugins') {
-    setText(badge, `Плагины • ${getServerPlatform()} ${getServerMinecraftVersion() || '—'}`);
+    setContextWords(badge, ['Плагины', getServerPlatform(), getServerMinecraftVersion() || '—']);
     return;
   }
   const ver = getSelectedVersion();
@@ -145,11 +154,11 @@ function updateCatalogInfoBadge() {
       fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', optifine: 'OptiFine', vanilla: 'Vanilla',
     }[activeLoader] || activeLoader;
     const catName = currentCategory === 'modpacks' ? 'Модпаки' : 'Моды';
-    setText(badge, `${catName} • Версия: ${verText} • Загрузчик: ${loaderText}`);
+    setContextWords(badge, [catName, verText, loaderText]);
   } else if (currentCategory === 'shaders') {
-    setText(badge, `Версия: ${verText} • Шейдеры (OptiFine / Iris)`);
+    setContextWords(badge, ['Шейдеры', verText, '(OptiFine / Iris)']);
   } else if (currentCategory === 'resourcepacks') {
-    setText(badge, `Версия: ${verText} • Текстуры`);
+    setContextWords(badge, ['Текстуры', verText]);
   } else if (currentCategory === 'maps') {
     setText(badge, 'Карты и сохранения миров');
   }
@@ -916,8 +925,9 @@ export async function refreshInstalledMods() {
 
       if (item.modified) {
         const dateSpan = document.createElement('span');
+        dateSpan.className = 'mod-file-date';
         const d = new Date(item.modified * 1000);
-        setText(dateSpan, ` • ${d.toLocaleDateString(getLanguage())}`);
+        setText(dateSpan, d.toLocaleDateString(getLanguage()));
         metaRow.appendChild(dateSpan);
       }
 
@@ -1035,7 +1045,7 @@ function updateCategoryUI() {
   document.querySelector('.content-provider-field')?.classList.toggle('hidden', currentCategory === 'plugins');
   const tabLabel = document.getElementById('catalog-provider-label');
   if (tabLabel) setText(tabLabel, `Каталог ${providerName()}`);
-  const loadingLabel = document.querySelector('#mods-catalog-loading span');
+  const loadingLabel = document.getElementById('mods-catalog-loading-label');
   if (loadingLabel) setText(loadingLabel, `Поиск на ${providerName()}...`);
 
   if (btnOpenFolder) {

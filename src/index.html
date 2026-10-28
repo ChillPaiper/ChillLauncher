@@ -66,9 +66,8 @@
     </aside>
 
     <main id="main">
-      <section id="main-banner" class="stage">
+      <section id="main-banner" class="stage is-entering">
         <div class="stage-copy">
-          <p class="stage-eyebrow">ChillLauncher <span id="stage-version">1.8.5</span></p>
           <h1 class="stage-title">Мир начинается<br><span class="stage-title-accent">здесь</span></h1>
           <p class="stage-text">Выбери версию и тип внизу и нажми «Играть». Моды, скины и комнаты для игры с друзьями находятся слева.</p>
         </div>
@@ -238,8 +237,14 @@
                 <span class="setting-desc">Максимум памяти для Minecraft. Обычно хватает 4 ГБ, для больших сборок — 6–8 ГБ.</span>
               </div>
               <div class="setting-control ram">
-                <div class="ram-head"><span class="ram-value"><span id="ram-value">2048</span> МБ</span></div>
-                <input type="range" id="ram-slider" min="512" max="16384" step="256" value="2048" class="slider" />
+                <div class="ram-head">
+                  <label class="ram-field"><input id="ram-input" class="ram-input" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" value="2048" aria-label="Память в МБ" /><span>МБ</span></label>
+                </div>
+                <div class="ram-track" id="ram-track">
+                  <span class="ram-fill" aria-hidden="true"></span>
+                  <span class="ram-knob" aria-hidden="true"></span>
+                  <input type="range" id="ram-slider" class="ram-range" min="512" max="16384" step="1" value="2048" aria-label="Оперативная память" />
+                </div>
                 <div class="ram-presets">
                   <button class="ram-preset" data-val="2048" type="button">2 ГБ</button>
                   <button class="ram-preset" data-val="4096" type="button">4 ГБ</button>
@@ -371,7 +376,7 @@
           </section>
 
           <section class="settings-section" aria-labelledby="settings-update-heading">
-            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.8.5</span></h3>
+            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.9.0</span></h3>
             <div class="setting">
               <div class="setting-text">
                 <label class="setting-title" for="toggle-launcher-updates">Сообщать о новых версиях</label>
@@ -386,9 +391,12 @@
         </div>
       </div>
 
-      <div class="page-footer">
-        <span class="hint">Изменения применяются после сохранения.</span>
-        <button class="btn btn-primary" id="btn-settings-save" type="button">Сохранить настройки</button>
+      <div class="save-bar" id="settings-save-bar">
+        <span class="save-bar-text">Есть несохранённые изменения</span>
+        <div class="save-bar-actions">
+          <button class="btn btn-ghost" id="btn-settings-reset" type="button">Сбросить</button>
+          <button class="btn btn-primary" id="btn-settings-save" type="button">Сохранить настройки</button>
+        </div>
       </div>
     </div>
   </div>
@@ -419,7 +427,7 @@
       <div class="mods-toolbar">
         <div class="segmented" role="tablist">
           <button class="mods-tab active" id="tab-mods-catalog" type="button"><span id="catalog-provider-label">Каталог Modrinth</span></button>
-          <button class="mods-tab" id="tab-mods-installed" type="button">Установленные · <span id="installed-mods-count">0</span></button>
+          <button class="mods-tab" id="tab-mods-installed" type="button">Установленные <span id="installed-mods-count" class="tab-count">0</span></button>
         </div>
         <p id="mods-catalog-info" class="mods-context">Все версии</p>
       </div>
@@ -476,7 +484,7 @@
           <input autocomplete="off" type="search" id="mods-search-input" class="input search-input" placeholder="Поиск модов на Modrinth" />
         </div>
         <div class="page-scroll mods-scroll">
-          <div id="mods-catalog-loading" class="state-msg hidden"><span class="spinner"></span><span>Поиск на Modrinth...</span></div>
+          <div id="mods-catalog-loading" class="state-msg hidden"><span class="spinner"></span><span id="mods-catalog-loading-label">Поиск на Modrinth...</span></div>
           <div id="mods-catalog-empty" class="state-msg hidden">Ничего не найдено</div>
           <div id="mods-catalog-grid" class="content-list"></div>
         </div>

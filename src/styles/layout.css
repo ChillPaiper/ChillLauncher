@@ -1,5 +1,5 @@
 /* Window frame: title bar, navigation rail, stage and launch dock.
-   The rail and the main area are rounded panels on the window frame. */
+   The rail sits flat on the window frame; the main area is one rounded panel. */
 
 #titlebar {
   position: fixed; inset: 0 0 auto 0; z-index: 1000;
@@ -28,20 +28,34 @@
 
 /* ── Rail ─────────────────────────────────────────────────── */
 #rail {
-  display: flex; flex-direction: column; min-height: 0;
-  padding: 12px 10px 10px;
+  position: relative; display: flex; flex-direction: column; min-height: 0;
+  padding: 12px 4px 16px 2px;
   background: var(--rail);
-  border-radius: var(--radius-lg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
 }
 
 .rail-account {
   display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px;
   padding: 8px; margin-bottom: 14px; border-radius: var(--radius);
-  background: color-mix(in srgb, var(--panel) 70%, transparent);
   cursor: pointer; transition: background var(--fast);
 }
-.rail-account:hover { background: var(--panel); }
+.rail-account:hover { background: var(--hover); }
+/* A switch of profile: a soft light washes over the account, the avatar pops in
+   and the name rises out of a blur (accounts.js adds .is-switching). */
+.rail-account { position: relative; isolation: isolate; }
+.rail-account::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(130% 150% at 0% 50%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 72%);
+  opacity: 0;
+}
+@keyframes account-glow { 18% { opacity: 1; } }
+@keyframes avatar-pop { from { opacity: 0; scale: .5; rotate: -8deg; } }
+@keyframes name-rise { from { opacity: 0; translate: 0 9px; filter: blur(5px); } }
+.rail-account.is-switching::before { animation: account-glow 1200ms var(--ease-out); }
+.rail-account.is-switching .account-avatar { animation: avatar-pop 680ms var(--spring) backwards; }
+.rail-account.is-switching .account-name { animation: name-rise 560ms 80ms var(--ease-out) backwards; }
+.rail-account.is-switching .rail-account-meta { animation: name-rise 560ms 150ms var(--ease-out) backwards; }
+.rail-account .account-avatar { transition: box-shadow var(--fast), scale 420ms var(--spring); }
+.rail-account:hover .account-avatar { scale: 1.06; }
 .account-avatar {
   width: 44px; height: 44px; flex: none; overflow: hidden;
   border-radius: var(--radius); background: var(--panel-2);
@@ -49,7 +63,7 @@
   font-size: var(--text-sm); font-weight: 600; color: var(--muted);
 }
 .account-avatar img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
-.rail-account .account-avatar { cursor: pointer; outline-offset: 1px; transition: box-shadow var(--fast); }
+.rail-account .account-avatar { cursor: pointer; outline-offset: 1px; }
 .rail-account .account-avatar:hover { box-shadow: 0 0 0 2px var(--accent); }
 .avatar-initials { font-weight: 600; }
 .rail-account-text { min-width: 0; }
@@ -65,18 +79,35 @@
 .rail-nav { display: flex; flex-direction: column; gap: 2px; }
 .rail-link {
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  height: 40px; padding: 0 12px 0 14px; border-radius: var(--radius);
-  font-size: var(--text-md); font-weight: 500; color: var(--muted); text-align: left;
-  transition: background var(--fast), color var(--fast);
+  height: 36px; padding: 0 10px 0 12px; border-radius: var(--radius);
+  z-index: 1; font-size: var(--text-md); font-weight: 500; color: var(--muted); text-align: left;
+  transition: background var(--fast), color var(--fast), scale 320ms var(--spring);
 }
 .rail-link:hover { background: var(--hover); color: var(--text); }
-.rail-link.is-current { color: var(--text); background: var(--panel); font-weight: 600; }
-.rail-link.is-current::before {
-  content: ''; position: absolute; left: 5px; top: 13px; bottom: 13px; width: 3px;
-  border-radius: 3px; background: var(--accent);
-  animation: rail-mark 220ms var(--ease) both;
+.rail-link:active { scale: .97; }
+.rail-link.is-current { color: var(--text); font-weight: 600; }
+.rail-link.is-current:hover { background: none; }
+
+/* One highlight glides to the current link (nav.js, motion.js), across both link groups. */
+.rail-indicator {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; transform-origin: 0 0;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
+  transition: opacity 200ms;
+  animation: fade-in 400ms 300ms backwards;
 }
-@keyframes rail-mark { from { scale: 1 0; } to { scale: 1 1; } }
+
+/* First paint: the rail items drop in from the left one after another. The items move,
+   not their groups, so the links keep their offsets for the indicator. */
+@keyframes rail-in { from { opacity: 0; translate: -12px 0; } }
+.rail-account, .rail-link { animation: rail-in 600ms var(--ease-out) backwards; }
+.rail-nav > .rail-link:nth-child(1) { animation-delay: 60ms; }
+.rail-nav > .rail-link:nth-child(2) { animation-delay: 100ms; }
+.rail-nav > .rail-link:nth-child(3) { animation-delay: 140ms; }
+.rail-nav > .rail-link:nth-child(4) { animation-delay: 180ms; }
+.rail-nav-bottom > .rail-link:nth-child(1) { animation-delay: 220ms; }
+.rail-nav-bottom > .rail-link:nth-child(2) { animation-delay: 260ms; }
 .rail-count {
   min-width: 22px; padding: 1px 7px; border-radius: 99px; text-align: center;
   font-size: var(--text-xs); font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums;
@@ -85,13 +116,10 @@
 .rail-count:empty { display: none; }
 .rail-link:hover .rail-count, .rail-link.is-current .rail-count { color: var(--muted); }
 .rooms-sidebar-state.is-active { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
-.rooms-sidebar-state.is-active::before {
-  content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
-  background: var(--ok); vertical-align: 1px;
-}
 .rooms-sidebar-state.is-error { color: var(--danger); }
 .rail-spacer { flex: 1; }
-.rail-nav-bottom { padding-top: 8px; border-top: 1px solid var(--line); }
+/* 1 + 7 + 36 + 2 + 36 px over the rail's 16 px bottom padding: the line meets the launch bar's (98 px tall). */
+.rail-nav-bottom { padding-top: 7px; border-top: 1px solid var(--line); }
 
 /* ── Main stage ───────────────────────────────────────────── */
 #main {
@@ -99,7 +127,7 @@
   overflow: hidden;
   background: var(--bg);
   border-radius: var(--radius-lg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .stage {
@@ -108,20 +136,25 @@
   padding: 0 56px;
 }
 .stage-copy { position: relative; z-index: 2; max-width: 560px; }
-.stage-eyebrow {
-  display: inline-flex; align-items: center; gap: 8px;
-  margin-bottom: 18px; padding: 5px 12px 5px 10px; border-radius: 99px;
-  font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em;
-  color: var(--accent-light); background: var(--accent-soft);
-}
-.stage-eyebrow::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .stage-title {
-  font-family: var(--font-pixel); font-weight: 700;
-  font-size: 54px; line-height: 1.2; letter-spacing: .02em;
+  font-weight: 600;
+  font-size: 56px; line-height: 1.1; letter-spacing: -.02em;
   color: var(--text);
 }
-.stage-title-accent { color: var(--accent); }
+/* The accent word is painted by a wide gradient, so a light can sweep across it. */
+.stage-title-accent {
+  display: inline-block; color: transparent;
+  background: linear-gradient(100deg, var(--accent-light) 42%, #fff 50%, var(--accent-light) 58%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text;
+}
 .stage-text { margin-top: 22px; max-width: 440px; font-size: var(--text-lg); line-height: 1.55; color: var(--muted); }
+
+/* Home entrance, played at start and whenever the last page closes (nav.js). */
+@keyframes stage-rise { from { opacity: 0; translate: 0 26px; filter: blur(10px); } }
+@keyframes accent-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.stage.is-entering .stage-title { animation: stage-rise 1000ms var(--ease-out) backwards; }
+.stage.is-entering .stage-title-accent { animation: stage-rise 1000ms 140ms var(--ease-out) backwards, accent-sheen 1500ms 700ms var(--ease-out) backwards; }
+.stage.is-entering .stage-text { animation: stage-rise 1000ms 260ms var(--ease-out) backwards; }
 
 .seasonal-weather { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 
@@ -129,23 +162,30 @@
 .progress, .launchbar { position: relative; z-index: 110; margin: 0 10px; }
 .progress {
   margin-bottom: 8px; padding: 12px 18px 10px;
-  background: var(--rail); border-radius: var(--radius);
+  background: var(--panel); border-radius: var(--radius);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: var(--text-sm);
 }
 .progress-row { display: flex; justify-content: space-between; gap: 16px; color: var(--text); }
 .progress-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .progress-track { height: 6px; margin: 8px 0 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; }
-.progress-fill { height: 100%; border-radius: 99px; background: var(--accent); transition: width var(--base) linear; }
+.progress-fill { position: relative; overflow: hidden; height: 100%; border-radius: 99px; background: var(--accent); transition: width var(--base) linear; }
+.progress-fill::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, #fff 45%, transparent), transparent);
+  translate: -100% 0; animation: progress-sheen 1.6s var(--ease) infinite;
+}
+@keyframes progress-sheen { to { translate: 100% 0; } }
 .progress-fill.is-indeterminate { width: 30% !important; animation: indeterminate 1.2s linear infinite; }
 @keyframes indeterminate { from { translate: -100% 0; } to { translate: 340% 0; } }
 .progress-file { min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-family: var(--font-mono); font-size: var(--text-xs); }
 
+/* The launch bar is a strip under a hairline, not a floating card. */
 .launchbar {
   flex: none; display: flex; align-items: flex-end; gap: 14px;
-  min-height: var(--launchbar-h); margin-bottom: 10px; padding: 12px 12px 12px 18px;
-  background: var(--rail); border-radius: var(--radius-lg);
-  box-shadow: inset 0 0 0 1px var(--line), 0 10px 30px color-mix(in srgb, #000 30%, transparent);
+  height: var(--launchbar-h); margin: 0; padding: 14px 16px 16px 24px;
+  border-top: 1px solid var(--line);
+  animation: fade-in 600ms 200ms backwards;
 }
 .launch-field { width: 210px; min-width: 0; }
 .launch-field + .launch-field { width: 170px; }
@@ -155,34 +195,37 @@
 .install-status.is-installed::before { content: '✓ '; }
 .install-status.not-installed::before { content: '↓ '; color: var(--faint); }
 
-/* The Play button: a chunky key that sinks when pressed. */
+/* The Play button: one solid accent key that lights up on hover; a gleam runs across it. */
 .btn-play {
-  position: relative; flex: none; min-width: 232px; height: 56px; margin-bottom: 5px; padding: 0 30px;
-  font-family: var(--font-pixel); font-size: 18px; font-weight: 700; letter-spacing: .05em;
+  position: relative; overflow: hidden; isolation: isolate; flex: none; min-width: 232px; height: 52px; padding: 0 30px;
+  font-size: 17px; font-weight: 700; letter-spacing: .08em;
   color: var(--accent-ink);
-  background: linear-gradient(180deg, var(--accent-light), var(--accent) 55%);
+  background: var(--accent);
   border-radius: var(--radius);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent),
-    0 5px 0 var(--accent-deep),
-    0 12px 26px color-mix(in srgb, var(--accent) 22%, transparent);
-  transition: translate var(--fast) var(--ease), box-shadow var(--fast) var(--ease), filter var(--fast);
+    inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, #fff 8%, transparent),
+    0 8px 24px color-mix(in srgb, var(--accent) 22%, transparent);
+  transition: background var(--fast), box-shadow var(--fast) var(--ease), filter var(--fast), scale 420ms var(--spring);
 }
+.btn-play::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, #fff 55%, transparent) 50%, transparent 70%);
+  translate: -110% 0;
+}
+.btn-play:hover:not(:disabled)::after { translate: 110% 0; transition: translate 800ms var(--ease-out); }
 .btn-play:hover:not(:disabled) {
-  translate: 0 -1px; filter: brightness(1.06);
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, #fff 50%, transparent),
-    0 6px 0 var(--accent-deep),
-    0 16px 34px color-mix(in srgb, var(--accent) 34%, transparent);
+    inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, #fff 10%, transparent),
+    0 10px 32px color-mix(in srgb, var(--accent) 38%, transparent);
 }
-.btn-play:active:not(:disabled) {
-  translate: 0 4px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent), 0 1px 0 var(--accent-deep);
-}
-.btn-play:disabled { opacity: .45; filter: saturate(.6); }
+.btn-play:active:not(:disabled) { filter: brightness(.92); scale: .97; }
+.btn-play:disabled { opacity: .45; filter: saturate(.6); box-shadow: none; }
 .btn-play.is-running {
   color: var(--ok); background: var(--panel-2);
-  box-shadow: inset 0 0 0 1px var(--line), 0 5px 0 color-mix(in srgb, var(--panel-2) 55%, #000);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 /* ── Linux: the window is opaque and square, there is no tray. ── */
@@ -192,7 +235,7 @@ html:not([data-platform="linux"]) .only-linux, html[data-platform="linux"] .only
 @media (max-width: 1100px) {
   :root { --rail-w: 208px; }
   .stage { padding: 0 40px; }
-  .stage-title { font-size: 45px; }
+  .stage-title { font-size: 46px; }
   .launch-field { width: 170px; }
   .launch-field + .launch-field { width: 140px; }
   .btn-play { min-width: 190px; }
@@ -200,6 +243,5 @@ html:not([data-platform="linux"]) .only-linux, html[data-platform="linux"] .only
 @media (max-height: 720px) {
   .stage-title { font-size: 36px; }
   .stage-text { margin-top: 14px; font-size: var(--text-md); }
-  .stage-eyebrow { margin-bottom: 12px; }
   .rail-account { margin-bottom: 10px; }
 }

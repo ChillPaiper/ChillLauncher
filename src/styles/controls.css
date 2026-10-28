@@ -1,33 +1,28 @@
 /* Buttons, inputs, selects, switches, tabs, toasts. */
 
-/* Buttons are soft keys: a lit top edge and a darker base that sinks when pressed. */
+/* Buttons are flat keys with a faint lit top edge; hover lights them up. */
 .btn {
-  --key-face: var(--panel-2);
-  --key-base: color-mix(in srgb, var(--panel-2) 55%, #000);
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 38px; padding: 0 18px; margin-bottom: 3px; border-radius: var(--radius);
+  height: 38px; padding: 0 16px; border-radius: var(--radius);
   font-size: var(--text-md); font-weight: 600; white-space: nowrap;
-  transition: background var(--fast), color var(--fast), box-shadow var(--fast) var(--ease), translate var(--fast) var(--ease);
+  transition: background var(--fast), color var(--fast), box-shadow var(--fast) var(--ease), filter var(--fast), scale 320ms var(--spring);
 }
-.btn-sm { height: 32px; padding: 0 14px; font-size: var(--text-sm); border-radius: var(--radius-sm); }
-.btn-primary, .btn-secondary {
-  background: var(--key-face);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 3px 0 var(--key-base);
-}
+.btn:active:not(:disabled) { scale: .97; }
+.btn-sm { height: 30px; padding: 0 12px; font-size: var(--text-sm); border-radius: var(--radius-sm); }
 .btn-primary {
-  --key-face: var(--accent); --key-base: var(--accent-deep);
-  color: var(--accent-ink);
-  background: linear-gradient(180deg, var(--accent-light), var(--accent) 60%);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 40%, transparent), 0 3px 0 var(--key-base);
+  color: var(--accent-ink); background: var(--accent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 8%, transparent);
 }
-.btn-secondary { color: var(--text); }
-.btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { translate: 0 -1px; filter: brightness(1.08); }
-.btn-primary:hover:not(:disabled) { box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent), 0 4px 0 var(--key-base), 0 8px 20px color-mix(in srgb, var(--accent) 24%, transparent); }
-.btn-secondary:hover:not(:disabled) { box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent), 0 4px 0 var(--key-base); }
-.btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) {
-  translate: 0 2px; filter: none;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent), 0 1px 0 var(--key-base);
+.btn-secondary {
+  color: var(--text); background: var(--panel-2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent), inset 0 0 0 1px var(--line);
 }
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 10%, transparent), 0 6px 18px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.btn-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--panel-2) 86%, var(--text)); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent), inset 0 0 0 1px var(--line-strong); }
+.btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) { filter: brightness(.92); }
 .btn-ghost { color: var(--muted); }
 .btn-ghost:hover:not(:disabled) { color: var(--text); background: var(--hover); }
 .btn-danger-text { color: var(--danger); }
@@ -36,14 +31,15 @@
 
 /* Confirm dialog buttons are styled by class from confirm.js. */
 .btn-modal-cancel, .btn-modal-danger, .btn-modal-primary {
-  height: 38px; padding: 0 20px; margin-bottom: 3px; border-radius: var(--radius); font-weight: 600;
-  transition: box-shadow var(--fast) var(--ease), translate var(--fast) var(--ease), filter var(--fast);
+  height: 38px; padding: 0 18px; border-radius: var(--radius); font-weight: 600;
+  transition: background var(--fast), box-shadow var(--fast) var(--ease), filter var(--fast), scale 320ms var(--spring);
 }
-.btn-modal-cancel { background: var(--panel-2); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 3px 0 color-mix(in srgb, var(--panel-2) 55%, #000); }
-.btn-modal-danger { background: var(--danger); color: #2a0b07; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent), 0 3px 0 #a8463c; }
-.btn-modal-primary { background: linear-gradient(180deg, var(--accent-light), var(--accent) 60%); color: var(--accent-ink); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 40%, transparent), 0 3px 0 var(--accent-deep); }
-.btn-modal-cancel:hover, .btn-modal-danger:hover, .btn-modal-primary:hover { translate: 0 -1px; filter: brightness(1.08); }
-.btn-modal-cancel:active, .btn-modal-danger:active, .btn-modal-primary:active { translate: 0 2px; filter: none; }
+.btn-modal-cancel:active, .btn-modal-danger:active, .btn-modal-primary:active { scale: .97; }
+.btn-modal-cancel { background: var(--panel-2); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent), inset 0 0 0 1px var(--line); }
+.btn-modal-danger { background: var(--danger); color: #2a0b07; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 25%, transparent); }
+.btn-modal-primary { background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent); }
+.btn-modal-cancel:hover, .btn-modal-danger:hover, .btn-modal-primary:hover { filter: brightness(1.12); }
+.btn-modal-cancel:active, .btn-modal-danger:active, .btn-modal-primary:active { filter: brightness(.92); }
 
 .modal-close {
   width: 34px; height: 34px; display: grid; place-items: center; flex: none;
@@ -54,7 +50,7 @@
 
 /* ── Text inputs ─────────────────────────────────────────── */
 .input {
-  width: 100%; height: 40px; padding: 0 14px; min-width: 0;
+  width: 100%; height: 38px; padding: 0 14px; min-width: 0;
   background: var(--panel); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--radius);
   font-size: var(--text-md);
@@ -62,7 +58,7 @@
 }
 .input::placeholder { color: var(--faint); }
 .input:hover { border-color: var(--line-strong); }
-.input:focus { border-color: var(--accent); background: color-mix(in srgb, var(--panel) 85%, var(--bg)); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input:focus { border-color: var(--accent); background: color-mix(in srgb, var(--panel) 85%, var(--bg)); }
 .input:disabled { opacity: .5; }
 .input-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 .input-error, .input[aria-invalid="true"] { border-color: var(--danger); }
@@ -78,19 +74,17 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .select-wrap { position: relative; min-width: 0; }
 .select-wrap > select.select-styled { width: 100%; }
 .custom-select-trigger {
-  display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px 0 14px;
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 12px 0 14px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   font-size: var(--text-md); font-weight: 500; cursor: pointer;
   transition: border-color var(--fast), background var(--fast), box-shadow var(--fast);
 }
 .custom-select-trigger:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--panel) 90%, var(--text)); }
-.custom-select-trigger.open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.custom-select-trigger.open { border-color: var(--accent); }
 .custom-select-trigger[aria-disabled="true"] { opacity: .5; cursor: default; }
 .custom-select-value { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; }
 .select-item-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-item-check { color: var(--ok); font-size: var(--text-sm); }
-.select-arrow { color: var(--faint); font-size: 12px; transition: rotate var(--base) var(--ease); }
-.custom-select-trigger.open .select-arrow { rotate: 180deg; color: var(--text); }
 .launch-select .custom-select-trigger { height: 44px; font-size: var(--text-lg); font-weight: 600; }
 .version-select-wrap .custom-select-menu { right: auto; width: 280px; }
 
@@ -100,18 +94,29 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
   background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
   box-shadow: 0 18px 44px color-mix(in srgb, #000 50%, transparent);
   overflow: hidden;
-  animation: menu-in 160ms var(--ease) both;
+  animation: menu-in 420ms var(--spring) backwards;
 }
-.custom-select-menu.open-up { top: auto; bottom: calc(100% + 6px); }
-@keyframes menu-in { from { opacity: 0; scale: .98; } to { opacity: 1; scale: 1; } }
+.custom-select-menu.open-up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom center; animation-name: menu-in-up; }
+.custom-select-menu { transform-origin: top center; }
+@keyframes menu-in { from { opacity: 0; scale: .94; translate: 0 -8px; } }
+@keyframes menu-in-up { from { opacity: 0; scale: .94; translate: 0 8px; } }
 .custom-select-items-scroll { overflow-y: auto; padding: 6px; min-height: 0; flex: 1; }
 .custom-select-item {
   display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px;
   border-radius: var(--radius-sm); font-size: var(--text-md); cursor: pointer;
+  animation: option-in 360ms var(--ease-out) backwards;
 }
+/* Options settle from above: moving down from below would overflow the list for a
+   moment and flash its scrollbar. */
+@keyframes option-in { from { opacity: 0; translate: 0 -6px; } }
+.custom-select-item:nth-child(2) { animation-delay: 20ms; }
+.custom-select-item:nth-child(3) { animation-delay: 40ms; }
+.custom-select-item:nth-child(4) { animation-delay: 60ms; }
+.custom-select-item:nth-child(5) { animation-delay: 80ms; }
+.custom-select-item:nth-child(6) { animation-delay: 100ms; }
+.custom-select-item:nth-child(n+7) { animation-delay: 120ms; }
 .custom-select-item:hover, .custom-select-item:focus { background: var(--hover); }
 .custom-select-item.selected { color: var(--accent-light); font-weight: 600; background: var(--accent-soft); }
-.custom-select-item.selected::after { content: ''; margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .custom-select-action { color: var(--muted); }
 .custom-select-group {
   padding: 10px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em;
@@ -138,23 +143,39 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .slider-round::before {
   content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%;
   background: var(--muted); box-shadow: 0 1px 3px color-mix(in srgb, #000 40%, transparent);
-  transition: translate var(--base) var(--ease), background var(--fast);
+  transition: translate 460ms var(--spring), width 260ms var(--ease-out), background var(--fast);
 }
 .switch input:checked + .slider-round { background: var(--accent); box-shadow: none; }
 .switch input:checked + .slider-round::before { translate: 18px 0; background: #fff; }
-.switch input:focus-visible + .slider-round { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Pressed, the knob stretches toward the side it will move to. */
+.switch:active .slider-round::before { width: 23px; }
+.switch:active input:checked + .slider-round::before { translate: 13px 0; }
+.switch input:focus-visible + .slider-round { box-shadow: inset 0 0 0 2px var(--accent-light); }
 .switch input:disabled + .slider-round { opacity: .45; }
 
-/* ── Range slider ────────────────────────────────────────── */
-.slider { width: 100%; height: 22px; appearance: none; background: transparent; cursor: pointer; }
-.slider::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: var(--panel-2); }
-.slider::-webkit-slider-thumb {
-  appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 0 4px var(--accent), 0 2px 6px color-mix(in srgb, #000 40%, transparent);
-  transition: box-shadow var(--fast);
+/* ── Memory track (ram.js) ───────────────────────────────── */
+/* A long switch: the white knob rides inside, the accent fills up to it. An invisible
+   native range on top does dragging and keys; its 34 px thumb matches the knob's travel. */
+.ram-track { --ram-p: 0; position: relative; height: 34px; border-radius: 99px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.ram-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: calc(34px + (100% - 34px) * var(--ram-p));
+  border-radius: inherit; background: var(--accent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 32%, transparent);
 }
-.slider:hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px var(--accent), 0 2px 8px color-mix(in srgb, #000 45%, transparent); }
-.slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent-light); outline-offset: 4px; }
+.ram-knob {
+  position: absolute; top: 3px; left: calc(3px + (100% - 34px) * var(--ram-p)); width: 28px; height: 28px;
+  border-radius: 50%; background: #fff; pointer-events: none;
+  box-shadow: 0 2px 8px color-mix(in srgb, #000 40%, transparent);
+  transition: scale 420ms var(--spring), box-shadow var(--fast);
+}
+.ram-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: grab; -webkit-appearance: none; appearance: none; background: transparent; }
+.ram-range:active { cursor: grabbing; }
+.ram-range::-webkit-slider-runnable-track { height: 34px; }
+.ram-range::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; }
+.ram-range::-moz-range-thumb { width: 34px; height: 34px; border: 0; }
+.ram-track:hover .ram-knob { box-shadow: 0 2px 10px color-mix(in srgb, #000 45%, transparent), 0 0 0 5px color-mix(in srgb, #fff 14%, transparent); }
+.ram-track:has(.ram-range:active) .ram-knob { scale: 1.16; }
+.ram-track:has(.ram-range:focus-visible) .ram-knob { box-shadow: 0 2px 8px color-mix(in srgb, #000 40%, transparent), 0 0 0 3px color-mix(in srgb, var(--accent-light) 70%, transparent); }
 
 /* ── Check box ───────────────────────────────────────────── */
 .check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-sm); color: var(--muted); cursor: pointer; }
@@ -165,23 +186,30 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .tab {
   position: relative; display: inline-flex; align-items: center; gap: 7px;
   height: 36px; padding: 0 14px; border-radius: 99px; color: var(--muted); font-weight: 500;
-  transition: color var(--fast), background var(--fast);
+  transition: color var(--fast), background var(--fast), scale 320ms var(--spring);
 }
+.tab:active, .segmented > button:active, .auth-tab:active { scale: .96; }
 .tab:hover { color: var(--text); background: var(--hover); }
-.tab.active { color: var(--accent-ink); background: var(--accent); font-weight: 600; }
+.tab.active { color: var(--text); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; }
 .tab-count { color: var(--faint); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.tab.active .tab-count { color: color-mix(in srgb, var(--accent-ink) 65%, transparent); }
+.tab.active .tab-count { color: var(--muted); }
 
 .segmented { display: inline-flex; padding: 4px; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .segmented > button {
   height: 30px; padding: 0 14px; border-radius: var(--radius-sm); color: var(--muted); font-size: var(--text-sm); font-weight: 600;
-  transition: background var(--fast), color var(--fast), box-shadow var(--fast);
+  transition: background var(--fast), color var(--fast), box-shadow var(--fast), scale 320ms var(--spring);
 }
 .segmented > button:hover { color: var(--text); }
-.segmented > button.active {
-  background: var(--panel-2); color: var(--text);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 2px 0 color-mix(in srgb, var(--panel-2) 50%, #000);
-}
+.segmented > button.active { background: var(--panel-2); color: var(--text); box-shadow: var(--lift); }
+
+/* Sliding highlight behind the active tab or segment (motion.js). */
+.has-pill { position: relative; isolation: isolate; }
+.has-pill > :not(.pill-indicator) { position: relative; z-index: 1; }
+:is(.tabs, .segmented, .auth-tabs).has-pill > .active { background: none; box-shadow: none; }
+.pill-indicator { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; transform-origin: 0 0; transition: opacity 160ms; }
+.tabs > .pill-indicator { border-radius: 99px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.segmented > .pill-indicator { border-radius: var(--radius-sm); background: var(--panel-2); box-shadow: var(--lift); }
+.auth-tabs > .pill-indicator { border-radius: var(--radius); background: var(--panel-2); box-shadow: var(--lift); }
 
 /* ── Spinner ─────────────────────────────────────────────── */
 .spinner {
@@ -199,15 +227,12 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
 }
 .toast {
-  --toast-color: var(--accent);
-  display: flex; align-items: flex-start; gap: 10px; max-width: 420px; padding: 11px 16px 11px 14px;
+  display: flex; align-items: flex-start; gap: 10px; max-width: 420px; padding: 11px 16px;
   background: var(--panel); border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg); box-shadow: 0 12px 32px color-mix(in srgb, #000 45%, transparent);
   font-size: var(--text-sm); line-height: 1.45; pointer-events: auto;
-  animation: toast-in 260ms var(--ease) both;
+  animation: toast-in 560ms var(--spring) backwards;
 }
-.toast::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--toast-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--toast-color) 22%, transparent); }
-.toast.success { --toast-color: var(--ok); }
-.toast.error { --toast-color: var(--danger); }
-.toast.warning { --toast-color: var(--warn); }
-@keyframes toast-in { from { opacity: 0; translate: 0 10px; scale: .98; } to { opacity: 1; translate: 0 0; scale: 1; } }
+.toast.error { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); }
+.toast.warning { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+@keyframes toast-in { from { opacity: 0; translate: 28px 0; scale: .94; } }

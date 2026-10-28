@@ -6,6 +6,7 @@ import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from 
 import { beginThemeSettings, discardThemeSettings, prepareThemeSettings, commitThemeSettings, unlockThemeSettings } from './themes.js';
 import { applyDownloadProxy, readProxySettings, renderDownloadProxyNote, DEFAULT_WISP } from './download-proxy.js';
 import { initVersions } from './versions.js';
+import { setRam, getRam } from './ram.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -166,8 +167,15 @@ export function initSettings() {
   const modal = document.getElementById('modal-settings');
   const save = document.getElementById('btn-settings-save');
   const input = id => document.getElementById(id);
+  const bar = document.getElementById('settings-save-bar');
   let saving = false;
-  const restore = () => {
+  // The save bar shows only while the form differs from what was last restored or saved.
+  const fields = () => [...modal.querySelectorAll('input, select, textarea')].filter(el => !el.closest('.custom-select-menu, .ram'));
+  const snapshot = () => JSON.stringify([getRam(), ...fields().map(el => el.type === 'checkbox' ? el.checked : el.value)]);
+  let clean = '';
+  const syncBar = () => bar.classList.toggle('is-visible', saving || snapshot() !== clean);
+  for (const type of ['input', 'change', 'ram-change']) modal.addEventListener(type, syncBar);
+  const restore = (animate = false) => {
     input('language-select').value = getLanguage();
     const proxy = readProxySettings();
     input('toggle-gust-proxy').checked = proxy.enabled;
@@ -175,8 +183,7 @@ export function initSettings() {
     input('game-dir-input').value = localStorage.getItem('game_dir') || '';
     input('game-dir-input').classList.remove('input-error');
     input('game-dir-input').setAttribute('aria-invalid', 'false');
-    input('ram-slider').value = localStorage.getItem('ram_mb') || '2048';
-    setText(input('ram-value'), input('ram-slider').value);
+    setRam(localStorage.getItem('ram_mb') || '2048', animate);
     input('extra-jvm-args').value = localStorage.getItem('extra_jvm_args') || '';
     input('quick-server-input').value = localStorage.getItem('quick_server') || '';
     input('toggle-snapshots').checked = localStorage.getItem('show_snapshots') === 'true';
@@ -186,6 +193,8 @@ export function initSettings() {
       ? localStorage.getItem('launcher_behavior') : 'hide_restore';
     renderDownloadProxyNote();
     window.dispatchEvent(new CustomEvent('settings-form-restored'));
+    clean = snapshot();
+    syncBar();
   };
   restore();
   document.getElementById('btn-settings').addEventListener('click', async () => {
@@ -204,6 +213,12 @@ export function initSettings() {
     modal.classList.add('hidden');
   };
   document.getElementById('modal-settings-close').addEventListener('click', close);
+  document.getElementById('btn-settings-reset').addEventListener('click', () => {
+    if (saving) return;
+    discardThemeSettings();
+    restore(true);
+    beginThemeSettings();
+  });
   modal.addEventListener('click', event => { if (event.target === modal) close(); });
   save.addEventListener('click', async () => {
     if (saving) return;
@@ -217,7 +232,7 @@ export function initSettings() {
     // Capture all values before awaits, so they form one consistent save.
     const values = {
       game_dir: gameDir,
-      ram_mb: input('ram-slider').value,
+      ram_mb: String(getRam()),
       extra_jvm_args: input('extra-jvm-args').value.trim(),
       quick_server: input('quick-server-input').value.trim(),
       show_snapshots: String(input('toggle-snapshots').checked),
@@ -242,6 +257,7 @@ export function initSettings() {
       await invoke('remember_game_directory', { gameDir });
       if (sourceChanged) await applyDownloadProxy({ enabled: values.chill_gust_proxy === 'true', endpoint: values.chill_gust_endpoint });
       for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
+      clean = snapshot();
       await commitThemeSettings(prepared);
       setLanguage(language);
       renderVersionOptions();
@@ -257,6 +273,7 @@ export function initSettings() {
       saving = false;
       controls.forEach((el, i) => { el.disabled = disabled[i]; });
       setText(save, 'Сохранить настройки');
+      syncBar();
     }
   });
 }

@@ -372,7 +372,7 @@ async function renderAccountsList() {
   accountsList.querySelectorAll('.account-item').forEach(el => {
     el.addEventListener('click', e => {
       if (e.target.closest('.btn-delete')) return;
-      setActiveAccount(el.dataset.uuid);
+      setActiveAccount(el.dataset.uuid, true);
       closeAccountsModal();
     });
   });
@@ -406,11 +406,19 @@ async function renderAccountsList() {
 }
 
 // ── Set active account ────────────────────────────────────────
-function setActiveAccount(uuid) {
+// Picking a profile in the dialog replays the rail account's entrance.
+function replaySwitch() {
+  activeAccountCard.classList.remove('is-switching');
+  void activeAccountCard.offsetWidth;
+  activeAccountCard.classList.add('is-switching');
+}
+
+function setActiveAccount(uuid, animate = false) {
   activeAccountUUID = uuid;
   localStorage.setItem('active_account_uuid', uuid);
   const acc = accounts.find(a => a.uuid === uuid);
   updateActiveBadge(acc);
+  if (animate) replaySwitch();
   renderAccountsList();
   btnPlay.disabled = !acc;
   window.dispatchEvent(new CustomEvent('account-changed', { detail: acc }));

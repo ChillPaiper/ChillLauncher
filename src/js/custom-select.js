@@ -11,10 +11,6 @@ export function setupCustomSelect(selectEl) {
   // Visually hide native select, keeping it fully functional in DOM
   selectEl.style.display = 'none';
 
-  // Remove old static select-arrow if present
-  const oldArrow = wrap.querySelector('.select-arrow');
-  if (oldArrow) oldArrow.remove();
-
   // Create custom trigger button
   const trigger = document.createElement('div');
   trigger.className = 'custom-select-trigger select-styled';
@@ -28,12 +24,7 @@ export function setupCustomSelect(selectEl) {
   valueSpan.className = 'custom-select-value';
   valueSpan.id = selectEl.id + '-value';
 
-  const arrow = document.createElement('div');
-  arrow.className = 'select-arrow';
-  setText(arrow, '▾');
-
   trigger.appendChild(valueSpan);
-  trigger.appendChild(arrow);
   wrap.appendChild(trigger);
 
   // Create dropdown menu container
@@ -266,11 +257,12 @@ export function setupCustomSelect(selectEl) {
       }, 50);
     }
 
+    // The list opens at its start; it scrolls (only itself, never the page) just far
+    // enough to show the selected item when that item would be out of sight.
     const selectedItem = itemsScroll.querySelector('.custom-select-item.selected');
-    if (selectedItem) {
-      // Safely scroll only the dropdown menu container itself, avoiding document/sidebar scroll
-      itemsScroll.scrollTop = Math.max(0, selectedItem.offsetTop - 36);
-    }
+    const itemTop = selectedItem ? selectedItem.offsetTop - itemsScroll.offsetTop : 0;
+    const inSight = !selectedItem || itemTop + selectedItem.offsetHeight <= itemsScroll.clientHeight;
+    itemsScroll.scrollTop = inSight ? 0 : Math.max(0, itemTop - 36);
   };
 
   const closeMenu = () => {

@@ -90,7 +90,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 {0} включены!|{0} enabled!
 {0} отключены!|{0} disabled!
 {0} нельзя установить для {1}. Выберите Fabric, Forge или NeoForge в поле «Тип» внизу.|{0} cannot be installed for {1}. Select Fabric, Forge or NeoForge in the “Type” field below.
-{0} • Версия: {1} • Загрузчик: {2}|{0} • Version: {1} • Loader: {2}
 {0}. Попроси хозяина открыть мир для сети и указать в комнате порт из чата Minecraft.|{0}. Ask the host to open the world to LAN and use the port shown in Minecraft chat for the room.
 АДРЕС ХОЗЯИНА В КОМНАТЕ|HOST ADDRESS IN THE ROOM
 АККАУНТ|ACCOUNT
@@ -122,8 +121,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Версия {0} успешно удалена|Version {0} deleted successfully
 Версия игры и набор модов должны совпадать с версией друга.|Your game version and mods must match your friend's.
 Версия или тип игры изменились. Выберите мод или модпак ещё раз.|The game version or loader changed. Select the mod or modpack again.
-Версия: {0} • Текстуры|Version: {0} • Resource packs
-Версия: {0} • Шейдеры (OptiFine / Iris)|Version: {0} • Shaders (OptiFine / Iris)
 Весна|Spring
 Весь контент успешно отключен ({0} элементов)!|All content disabled successfully ({0} items)!
 Видеодрайвер не предоставляет нужную версию OpenGL. Обновите драйвер видеокарты и проверьте поддержку Minecraft вашим GPU.|Your graphics driver does not support the required OpenGL version. Update it and check whether your GPU supports Minecraft.
@@ -372,7 +369,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Перейди по ссылке и введи код:|Open the link and enter the code:
 Плагин|Plugin
 Плагины|Plugins
-Плагины • {0} {1}|Plugins • {0} {1}
 Подготавливаем виртуальную сеть…|Preparing the virtual network…
 Подготовка Java|Preparing Java
 Подготовка Java: {0}|Preparing Java: {0}
@@ -652,8 +648,9 @@ Minecraft, Java и загрузчики качаются с официальны
 Установленные версии|Installed versions
 Обновления|Updates
 Сообщать о новых версиях|Tell me about new versions
-Изменения применяются после сохранения.|Changes apply after saving.
-Установленные ·|Installed ·
+Есть несохранённые изменения|You have unsaved changes
+Память в МБ|Memory in MB
+Установленные|Installed
 Выбери ядро и версию. Плагины ставятся только на этот сервер.|Choose a server platform and version. Plugins are installed only on this server.
 Память|Memory
 Папка|Folder

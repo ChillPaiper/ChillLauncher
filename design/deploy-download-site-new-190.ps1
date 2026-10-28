@@ -1,4 +1,4 @@
-# Publish the 1.8.5 download site on the existing download VPS.
+# Publish the 1.9.0 download site on the existing download VPS.
 # -Deploy stages the site; -VerifyLive confirms public traffic after DNS changes.
 param([switch]$Deploy, [switch]$PackageOnly, [switch]$VerifyLive,
     [string]$DeploymentId)
@@ -8,8 +8,8 @@ $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $siteRoot = Join-Path $projectRoot 'download-site-beta'
-$releaseRoot = Join-Path $projectRoot 'release-1.8.5'
-$siteRelease = Join-Path $siteRoot 'release-1.8.5'
+$releaseRoot = Join-Path $projectRoot 'release-1.9.0'
+$siteRelease = Join-Path $siteRoot 'release-1.9.0'
 $server = '185.236.24.82'
 $domain = 'download.chillpaiper.ru'
 $remote = "root@$server"
@@ -20,7 +20,7 @@ $scp = $Tools.scp
 $scan = $Tools.keyscan
 $keygen = $Tools.keygen
 $key = Join-Path $env:USERPROFILE '.ssh\chilllauncher_vps_ed25519'
-$applySource = Join-Path $PSScriptRoot 'apply-download-site-new-185.sh'
+$applySource = Join-Path $PSScriptRoot 'apply-download-site-new-190.sh'
 $curl = 'C:\Windows\System32\curl.exe'
 $selectedModes = @($Deploy, $PackageOnly, $VerifyLive) | Where-Object { $_ }
 if (@($selectedModes).Count -gt 1) {
@@ -62,13 +62,13 @@ if ($VerifyLive) {
     $public = & $curl --fail --silent --show-error --max-time 20 $url
     Assert-LastExit 'Public download site is unavailable'
     if ($public.Trim() -cne $DeploymentId) { throw 'Public DNS or proxy still serves the old VPS' }
-    $paths = @('/', '/release-1.8.5/ChillLauncher.exe',
-        '/release-1.8.5/ChillLauncher-Setup-1.8.5.exe', '/release-1.8.5/SHA256SUMS.txt', '/release-1.8.5/Wintun-LICENSE.txt')
+    $paths = @('/', '/release-1.9.0/ChillLauncher.exe',
+        '/release-1.9.0/ChillLauncher-Setup-1.9.0.exe', '/release-1.9.0/SHA256SUMS.txt', '/release-1.9.0/Wintun-LICENSE.txt')
     $paths += '/downloads.js', '/downloads.css'
-    $paths += '/release-1.8.5/ChillLauncher-1.8.5-linux-amd64.deb'
-    $paths += '/release-1.8.5/ChillLauncher-1.8.5-linux-x86_64.AppImage'
-    $paths += '/release-1.8.5/ChillLauncher-1.8.5-linux-x86_64.pkg.tar.zst'
-    $paths += '/release-1.8.5/INSTALL-LINUX.md'
+    $paths += '/release-1.9.0/ChillLauncher-1.9.0-linux-amd64.deb'
+    $paths += '/release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.AppImage'
+    $paths += '/release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.pkg.tar.zst'
+    $paths += '/release-1.9.0/INSTALL-LINUX.md'
     $paths += '/google3d6c0f92114ea1a6.html'
     $paths += '/themes/v2/end.json', '/themes/v2/end.png'
     foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year', 'spring', 'summer')) {
@@ -92,9 +92,7 @@ if ($VerifyLive) {
 
 $siteFiles = @(
     'google3d6c0f92114ea1a6.html', 'index.html', 'downloads.css', 'downloads.js', 'assets/icon.png', 'launcher/latest.json',
-    'assets/launcher-main.jpg', 'assets/fonts/onest-cyrillic.woff2', 'assets/fonts/onest-latin.woff2',
-    'assets/fonts/onest-latin-ext.woff2', 'assets/fonts/monocraft-bold.woff2',
-    'assets/fonts/OFL-Onest.txt', 'assets/fonts/OFL-Monocraft.txt',
+    'assets/launcher-main.jpg', 'assets/fonts/tektur.woff2', 'assets/fonts/OFL-Tektur.txt',
     'themes/v2/end.json', 'themes/v2/end.png',
     'themes/v2/autumn.json',
     'themes/v2/autumn.png',
@@ -113,19 +111,19 @@ $siteFiles = @(
     'themes/v1/spring.json', 'themes/v1/summer.json',
     'themes/v1/autumn.png', 'themes/v1/halloween.png',
     'themes/v1/winter.png', 'themes/v1/new-year.png',
-    'release-1.8.5/ChillLauncher.exe',
-    'release-1.8.5/ChillLauncher-Setup-1.8.5.exe',
-    'release-1.8.5/SHA256SUMS.txt',
-    'release-1.8.5/Wintun-LICENSE.txt',
-    'release-1.8.5/ChillLauncher-1.8.5-linux-amd64.deb',
-    'release-1.8.5/ChillLauncher-1.8.5-linux-x86_64.AppImage',
-    'release-1.8.5/ChillLauncher-1.8.5-linux-x86_64.pkg.tar.zst',
-    'release-1.8.5/INSTALL-LINUX.md'
+    'release-1.9.0/ChillLauncher.exe',
+    'release-1.9.0/ChillLauncher-Setup-1.9.0.exe',
+    'release-1.9.0/SHA256SUMS.txt',
+    'release-1.9.0/Wintun-LICENSE.txt',
+    'release-1.9.0/ChillLauncher-1.9.0-linux-amd64.deb',
+    'release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.AppImage',
+    'release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.pkg.tar.zst',
+    'release-1.9.0/INSTALL-LINUX.md'
 )
 # Older releases are not kept locally. They stay on the server: their entries are
 # copied from the live manifest and the apply script hard-links the files.
 # Releases before 1.8.1 were already removed from the server.
-$carriedReleases = @('release-1.8.1', 'release-1.8.2', 'release-1.8.3', 'release-1.8.4')
+$carriedReleases = @('release-1.8.1', 'release-1.8.2', 'release-1.8.3', 'release-1.8.4', 'release-1.8.5')
 foreach ($relative in $siteFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $siteRoot $relative) -PathType Leaf)) {
         throw "Site file missing: $relative"
@@ -162,19 +160,19 @@ foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year')) {
 
 $html = Get-Content -LiteralPath (Join-Path $siteRoot 'index.html') -Raw -Encoding UTF8
 $updateMetadata = Get-Content -LiteralPath (Join-Path $siteRoot 'launcher/latest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$updateBinary = Join-Path $siteRelease 'ChillLauncher-Setup-1.8.5.exe'
-if ($updateMetadata.version -cne '1.8.5' -or
-    $updateMetadata.url -cne 'https://download.chillpaiper.ru/release-1.8.5/ChillLauncher-Setup-1.8.5.exe?build=20261026-release185' -or
+$updateBinary = Join-Path $siteRelease 'ChillLauncher-Setup-1.9.0.exe'
+if ($updateMetadata.version -cne '1.9.0' -or
+    $updateMetadata.url -cne 'https://download.chillpaiper.ru/release-1.9.0/ChillLauncher-Setup-1.9.0.exe?build=20261028-release190' -or
     $updateMetadata.size -ne (Get-Item -LiteralPath $updateBinary).Length -or
     $updateMetadata.sha256 -cne (Get-FileHash -LiteralPath $updateBinary -Algorithm SHA256).Hash.ToLowerInvariant()) {
     throw 'Launcher update metadata differs from the verified installer'
 }
-foreach ($reference in @('downloads.css', 'release-1.8.5/ChillLauncher.exe', 'release-1.8.5/ChillLauncher-Setup-1.8.5.exe')) {
+foreach ($reference in @('downloads.css', 'release-1.9.0/ChillLauncher.exe', 'release-1.9.0/ChillLauncher-Setup-1.9.0.exe')) {
     if (-not $html.Contains($reference)) { throw "The page does not link to $reference" }
 }
-if (-not $html.Contains('1.8.5')) { throw 'The page does not identify release 1.8.5' }
+if (-not $html.Contains('1.9.0')) { throw 'The page does not identify release 1.9.0' }
 
-foreach ($fileName in @('ChillLauncher.exe', 'ChillLauncher-Setup-1.8.5.exe')) {
+foreach ($fileName in @('ChillLauncher.exe', 'ChillLauncher-Setup-1.9.0.exe')) {
     $source = Join-Path $releaseRoot $fileName
     $siteCopy = Join-Path $siteRelease $fileName
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Release file missing: $source" }
@@ -306,7 +304,7 @@ try {
     $applyHash = (Get-FileHash -LiteralPath $applyStaged -Algorithm SHA256).Hash.ToLowerInvariant()
     Invoke-Ssh "printf '%s  %s\n' '$applyHash' '$remoteApply' | sha256sum --status -c - && bash $remoteApply $deploymentId"
     Assert-LastExit 'Remote deployment failed; check the rollback message and Caddy logs'
-    Write-Host "After the DNS cutover, run: .\design\deploy-download-site-new-185.ps1 -VerifyLive -DeploymentId $deploymentId"
+    Write-Host "After the DNS cutover, run: .\design\deploy-download-site-new-190.ps1 -VerifyLive -DeploymentId $deploymentId"
 } finally {
     $resolvedTemp = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
     $resolvedStage = [IO.Path]::GetFullPath($stageRoot)

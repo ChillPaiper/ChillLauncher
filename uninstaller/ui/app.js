@@ -7,10 +7,8 @@ async function close() { try { await invoke('win_close'); } catch (error) { fail
 for (const id of ['btn-close','cancel','finish','error-close']) byId(id).addEventListener('click', close);
 byId('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
 byId('btn-maximize').addEventListener('click', () => invoke('win_maximize'));
-byId('full').addEventListener('change', () => {
-  byId('warning').classList.toggle('hidden', !byId('full').checked);
-  document.querySelector('.mode-hint').classList.toggle('hidden', byId('full').checked);
-});
+// The data warning folds open under the switch (setup.css animates the fold).
+byId('full').addEventListener('change', () => byId('warning').classList.toggle('is-open', byId('full').checked));
 async function plan(extraGameDir = null) {
   ready = false; byId('remove').disabled = true;
   try {

@@ -29,7 +29,7 @@ test('project titles, nicknames and paths are opaque placeholder values', () => 
 test('nested owned diagnostics translate without changing technical details', () => {
   assert.equal(tr('Ошибка: Неверный файл темы', 'en'), 'Error: Invalid theme file');
   assert.equal(tr('Ошибка: HTTP 404: https://example.com/foo.jar', 'en'), 'Error: HTTP 404: https://example.com/foo.jar');
-  assert.equal(tr('Моды • Версия: 1.7.10 • Загрузчик: Forge', 'en'), 'Mods • Version: 1.7.10 • Loader: Forge');
+  assert.equal(tr('Ошибка установки: Неверный файл темы', 'en'), 'Installation error: Invalid theme file');
 });
 
 test('mod toggle notifications and deletion prompts translate their category labels', () => {

@@ -23,6 +23,8 @@ import { initDownloadProxy } from './download-proxy.js';
 import { initLauncherUpdates } from './updates.js';
 import { initPlatform } from './platform.js';
 import { initNavigation } from './nav.js';
+import { initMotion } from './motion.js';
+import { initRam, setRam, setRamMax, getRam } from './ram.js';
 
 // ── Titlebar Controls ────────────────────────────────────────
 document.getElementById('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
@@ -34,29 +36,8 @@ document.getElementById('titlebar').addEventListener('mousedown', (e) => {
   invoke('win_drag');
 });
 
-// ── RAM Slider ───────────────────────────────────────────────
-const ramSlider = document.getElementById('ram-slider');
-const ramValue  = document.getElementById('ram-value');
-
-function updateRam(val) {
-  ramSlider.value = val;
-  setText(ramValue, val);
-}
-
-ramSlider.addEventListener('input', () => {
-  updateRam(ramSlider.value);
-});
-
-// Restore saved RAM setting
-const savedRam = localStorage.getItem('ram_mb');
-if (savedRam) { updateRam(savedRam); }
-
-// RAM Presets
-document.querySelectorAll('.ram-preset').forEach(btn => {
-  btn.addEventListener('click', () => {
-    updateRam(btn.dataset.val);
-  });
-});
+// ── RAM ──────────────────────────────────────────────────────
+initRam();
 
 // ── Game Directory ───────────────────────────────────────────
 const gameDirInput = document.getElementById('game-dir-input');
@@ -266,7 +247,7 @@ async function launchSelectedGame(serverOverride = null) {
     if (!proceed) return;
   }
 
-  const ramMb = parseInt(localStorage.getItem('ram_mb') || ramSlider.value, 10);
+  const ramMb = parseInt(localStorage.getItem('ram_mb') || String(getRam()), 10);
 
   isLaunching = true;
   launchStage = 'preparing';
@@ -344,10 +325,9 @@ async function initRamMax() {
       const maxAlloc = Math.min(totalMb, 32768);
       // Safer default: 25% of RAM, capped at 4GB (Vanilla Minecraft doesn't need 8GB, which causes OOM on loaded systems)
       const recommended = Math.floor(Math.min(totalMb * 0.25, 4096) / 256) * 256;
-      ramSlider.max = maxAlloc;
+      setRamMax(maxAlloc);
     if (!localStorage.getItem('ram_mb')) {
-      ramSlider.value = recommended;
-      setText(ramValue, recommended);
+      setRam(recommended);
       localStorage.setItem('ram_mb', recommended);
     }
   } catch (_) {}
@@ -366,6 +346,7 @@ async function boot() {
   const platform = await initPlatform();
   initCustomSelects();
   initNavigation();
+  initMotion();
   await initDownloadProxy();
   await initThemes();
   initSeasonalWeather();

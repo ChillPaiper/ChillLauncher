@@ -331,19 +331,19 @@ export function updateVersionBadge() {
   versionBadge.className = 'version-badge'; // reset
 
   if (loader === 'fabric') {
-    setText(versionBadge, `${id} · Fabric`);
+    setText(versionBadge, `${id} Fabric`);
     versionBadge.classList.add('is-fabric');
   } else if (loader === 'forge') {
-    setText(versionBadge, `${id} · Forge`);
+    setText(versionBadge, `${id} Forge`);
     versionBadge.classList.add('is-forge');
   } else if (loader === 'neoforge') {
-    setText(versionBadge, `${id} · NeoForge`);
+    setText(versionBadge, `${id} NeoForge`);
     versionBadge.classList.add('is-neoforge');
   } else if (loader === 'optifine') {
-    setText(versionBadge, `${id} · OptiFine`);
+    setText(versionBadge, `${id} OptiFine`);
     versionBadge.classList.add('is-optifine');
   } else if (loader === 'forgeoptifine') {
-    setText(versionBadge, `${id} · ForgeOptiFine`);
+    setText(versionBadge, `${id} ForgeOptiFine`);
     versionBadge.classList.add('is-forge');
   } else {
     setText(versionBadge, id);

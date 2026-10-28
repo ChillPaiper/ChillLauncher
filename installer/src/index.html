@@ -12,7 +12,7 @@
       <div class="titlebar-title" data-tauri-drag-region>
         <img src="icon.png" alt="" class="titlebar-icon" data-tauri-drag-region>
         <span data-tauri-drag-region>ChillLauncher</span>
-        <span class="setup-version" data-tauri-drag-region>Установка 1.8.5</span>
+        <span class="setup-version" data-tauri-drag-region>Установка 1.9.0</span>
       </div>
       <div class="titlebar-controls">
         <button id="btn-minimize" class="titlebar-btn" title="Свернуть">
@@ -31,7 +31,7 @@
       <section id="screen-welcome" class="installer-screen active">
         <div class="screen-head">
           <div>
-            <h1 class="screen-title">Установка ChillLauncher</h1>
+            <h1 class="screen-title">Установка <span class="title-accent">ChillLauncher</span></h1>
             <p class="screen-subtitle">Лаунчер Minecraft с модами, скинами и комнатами для игры с друзьями. Java установится сама, если её нет.</p>
           </div>
         </div>
@@ -43,7 +43,7 @@
         </div>
 
         <label class="check">
-          <input type="checkbox" id="chk-clean-install">
+          <input type="checkbox" id="chk-clean-install"><span class="toggle" aria-hidden="true"></span>
           <span class="check-title">Чистая установка</span>
           <span class="check-hint">Удалить все файлы в выбранной папке перед установкой.</span>
         </label>
@@ -133,14 +133,14 @@
       </section>
 
       <section id="screen-success" class="installer-screen screen-done">
-        <h1 class="screen-title">Готово</h1>
+        <h1 class="screen-title"><span class="title-accent">Готово</span></h1>
         <p class="screen-subtitle">ChillLauncher установлен.</p>
         <label class="check">
-          <input type="checkbox" id="chk-desktop-shortcut">
+          <input type="checkbox" id="chk-desktop-shortcut"><span class="toggle" aria-hidden="true"></span>
           <span class="check-title">Ярлык на рабочем столе</span>
         </label>
         <label class="check">
-          <input type="checkbox" id="chk-launch-app" checked>
+          <input type="checkbox" id="chk-launch-app" checked><span class="toggle" aria-hidden="true"></span>
           <span class="check-title">Запустить ChillLauncher</span>
         </label>
         <div class="actions-row">

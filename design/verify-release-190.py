@@ -1,13 +1,13 @@
-"""Verify the 1.8.5 setup embeds the exact launcher and uninstaller."""
+"""Verify the 1.9.0 setup embeds the exact launcher and uninstaller."""
 from pathlib import Path
 import gzip
 import hashlib
 
 root = Path(__file__).resolve().parents[1]
-release = root / "release-1.8.5"
-site = root / "download-site-beta/release-1.8.5"
+release = root / "release-1.9.0"
+site = root / "download-site-beta/release-1.9.0"
 portable = release / "ChillLauncher.exe"
-setup = release / "ChillLauncher-Setup-1.8.5.exe"
+setup = release / "ChillLauncher-Setup-1.9.0.exe"
 payloads = list((root / "installer/src-tauri/target/release/build").glob("installer-*/out/payload.gz"))
 assert payloads, "No embedded setup payload found"
 latest_payload = max(payloads, key=lambda path: path.stat().st_mtime_ns)
@@ -35,8 +35,8 @@ print("Launcher SHA256:", launcher_hash)
 print("Setup SHA256:", digest(setup_bytes))
 print("Embedded payloads and site downloads match release: yes")
 checksums = []
-names = ['ChillLauncher.exe', 'ChillLauncher-Setup-1.8.5.exe', 'Wintun-LICENSE.txt']
-linux_names = ['ChillLauncher-1.8.5-linux-amd64.deb', 'ChillLauncher-1.8.5-linux-x86_64.AppImage', 'ChillLauncher-1.8.5-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']
+names = ['ChillLauncher.exe', 'ChillLauncher-Setup-1.9.0.exe', 'Wintun-LICENSE.txt']
+linux_names = ['ChillLauncher-1.9.0-linux-amd64.deb', 'ChillLauncher-1.9.0-linux-x86_64.AppImage', 'ChillLauncher-1.9.0-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']
 if any((release / name).exists() for name in linux_names):
     assert all((release / name).is_file() for name in linux_names), 'Incomplete Linux release'
     names.extend(linux_names)
@@ -49,7 +49,7 @@ for name in ['SHA256SUMS.txt', 'Wintun-LICENSE.txt']:
     (site / name).write_bytes((release / name).read_bytes())
 
 import json
-manifest = {'version':'1.8.5', 'url':'https://download.chillpaiper.ru/release-1.8.5/ChillLauncher-Setup-1.8.5.exe?build=20261026-release185', 'sha256':digest(setup_bytes), 'size':len(setup_bytes)}
+manifest = {'version':'1.9.0', 'url':'https://download.chillpaiper.ru/release-1.9.0/ChillLauncher-Setup-1.9.0.exe?build=20261028-release190', 'sha256':digest(setup_bytes), 'size':len(setup_bytes)}
 updates = root / 'download-site-beta/launcher'
 updates.mkdir(exist_ok=True)
 (updates / 'latest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')

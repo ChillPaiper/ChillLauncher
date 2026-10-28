@@ -1,55 +1,44 @@
-/* ChillLauncher download site — same palette and type as the launcher 1.8.5. */
+/* ChillLauncher download site — same palette and type as the launcher 1.9.0. */
 
 @font-face {
-  font-family: 'Onest';
-  src: url('assets/fonts/onest-cyrillic.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: swap;
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-@font-face {
-  font-family: 'Onest';
-  src: url('assets/fonts/onest-latin-ext.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: swap;
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Onest';
-  src: url('assets/fonts/onest-latin.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-/* Pixel font for headings only; crisp at multiples of 9px. */
-@font-face {
-  font-family: 'Monocraft';
-  src: url('assets/fonts/monocraft-bold.woff2') format('woff2');
-  font-weight: 700;
+  font-family: 'Tektur';
+  src: url('assets/fonts/tektur.woff2') format('woff2');
+  font-weight: 400 900;
+  font-stretch: 75% 100%;
   font-display: swap;
 }
 
 :root {
   color-scheme: dark;
-  --bg: #121613;
-  --rail: #171c18;
-  --panel: #1f2621;
-  --panel-2: #283029;
-  --line: #323c34;
-  --line-strong: #4f5a51;
-  --text: #eef2ea;
-  --muted: #a5b0a4;
-  --faint: #6f7a6f;
-  --accent: #b29bff;
-  --accent-light: #d0c2ff;
-  --accent-ink: #1b1233;
-  --accent-deep: #6e56c6;
-  --hover: rgba(238, 242, 234, .06);
-  --font-ui: 'Onest', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-pixel: 'Monocraft', 'Onest', monospace;
+  --bg: #08090a;
+  --rail: #0f1011;
+  --panel: #161719;
+  --panel-2: #1f2023;
+  --line: #1e1f21;
+  --line-strong: #37383b;
+  --text: #f7f8f8;
+  --muted: #8a8f98;
+  --faint: #62666d;
+  --accent: #4593ff;
+  --accent-light: #8fc1ff;
+  --accent-ink: #04101f;
+  --accent-deep: #2c6fd1;
+  --hover: rgba(247, 248, 248, .05);
+  --lift: 0 1px 3px rgba(0, 0, 0, .4);
+  --font-ui: 'Tektur', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace;
   --radius: 10px;
   --radius-lg: 16px;
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  /* Springs: --spring overshoots about 8 %, --spring-soft about 1 %. Older engines get a bezier. */
+  --spring: cubic-bezier(.34, 1.45, .64, 1);
+  --spring-soft: cubic-bezier(.22, 1.1, .36, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.038, 0.134, 0.264, 0.407, 0.549, 0.68, 0.794, 0.888, 0.961, 1.015, 1.051, 1.073, 1.082, 1.083, 1.077, 1.068, 1.057, 1.045, 1.033, 1.023, 1.014, 1.007, 1.001, 0.997, 0.995, 0.993, 0.993, 0.993, 0.994, 0.995, 0.996, 0.997, 0.998, 1);
+    --spring-soft: linear(0, 0.022, 0.078, 0.155, 0.243, 0.336, 0.428, 0.515, 0.596, 0.669, 0.733, 0.789, 0.836, 0.876, 0.908, 0.935, 0.956, 0.972, 0.985, 0.994, 1.001, 1.006, 1.008, 1.01, 1.011, 1.011, 1.011, 1.01, 1.009, 1.008, 1.007, 1.006, 1.005, 1.004, 1);
+  }
 }
 
 [hidden] { display: none !important; }
@@ -63,7 +52,9 @@ body {
 }
 h1, h2, p, dd { overflow-wrap: anywhere; }
 a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Keyboard focus is one ring; on controls with their own edge it is drawn over that edge. */
+:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 3px; }
+.button:focus-visible, .install-command button:focus-visible { outline-offset: -1px; }
 .container { width: min(1180px, calc(100% - 48px)); margin-inline: auto; }
 
 /* ── Header ──────────────────────────────────────────────── */
@@ -81,15 +72,15 @@ a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transpar
   align-items: start; gap: 56px; padding-block: 64px 88px;
 }
 .hero-copy, .download-picker { min-width: 0; }
-.eyebrow { margin: 0; color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
-h1 { margin: 14px 0 16px; font: 700 45px/1.2 var(--font-pixel); letter-spacing: .02em; overflow-wrap: normal; }
+.eyebrow { margin: 0; color: var(--accent-light); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+h1 { margin: 14px 0 16px; font: 600 56px/1.08 var(--font-ui); letter-spacing: -.02em; overflow-wrap: normal; }
 .hero-description { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.6; }
 
 .hero-shot {
   margin: 8px 0 0; overflow: hidden;
-  border: 1px solid var(--line); border-radius: 14px; background: var(--rail);
-  box-shadow: 0 32px 64px rgba(0, 0, 0, .45);
-  position: sticky; top: 24px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--rail);
+  box-shadow: 0 40px 80px rgba(0, 0, 0, .6);
+  position: relative;
 }
 .hero-shot img { display: block; width: 100%; height: auto; }
 
@@ -100,12 +91,21 @@ h1 { margin: 14px 0 16px; font: 700 45px/1.2 var(--font-pixel); letter-spacing: 
 .os-options input, .distro-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 /* Segmented control, as in the launcher. */
-.os-options { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--rail); }
+.os-options { position: relative; isolation: isolate; display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--rail); }
+.os-options label { position: relative; z-index: 1; }
+/* downloads.js glides one pill under the checked system. The group draws the outline;
+   the pill only lifts with a shadow, so no edge is doubled. */
+.os-pill { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 7px; background: var(--panel-2); box-shadow: var(--lift); pointer-events: none; transform-origin: 0 0; }
+.os-options.has-pill input:checked + span { background: none; box-shadow: none; }
 .os-options label { cursor: pointer; }
 .os-options span { display: block; min-width: 120px; padding: 7px 20px; border-radius: 7px; text-align: center; color: var(--muted); font-size: 14px; font-weight: 600; transition: background 120ms, color 120ms; }
 .os-options label:hover span { color: var(--text); }
-.os-options input:checked + span { background: var(--panel-2); color: var(--text); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 2px 0 color-mix(in srgb, var(--panel-2) 50%, #000); }
-.os-options input:focus-visible + span, .distro-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.os-options input:checked + span { background: var(--panel-2); color: var(--text); box-shadow: var(--lift); }
+.os-options input:focus-visible + span, .distro-options input:focus-visible + span { outline: 2px solid var(--accent-light); outline-offset: -1px; }
+
+/* The Linux blocks open and close inside folds (downloads.js animates their height). */
+.fold { display: flow-root; }
+.fold.is-folding { overflow: hidden; }
 
 /* Distributions: a plain radio list. */
 .linux-family { margin-top: 20px; }
@@ -117,35 +117,37 @@ h1 { margin: 14px 0 16px; font: 700 45px/1.2 var(--font-pixel); letter-spacing: 
 .distro-options strong { font-size: 14px; font-weight: 500; line-height: 1.35; color: var(--muted); }
 .distro-options small { color: var(--faint); font: 12px/1.3 var(--font-mono); }
 .distro-options input:checked + span::before { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 8px var(--accent); }
-.distro-options input:checked + span { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.distro-options input:checked + span { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .distro-options input:checked + span strong { color: var(--text); }
-.distro-options input:checked + span small { color: var(--accent); }
+.distro-options input:checked + span small { color: var(--accent-light); }
 
 .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; margin-bottom: 4px; border-radius: var(--radius); transition: translate 120ms, box-shadow 120ms, filter 120ms; }
-.button:hover { translate: 0 -1px; filter: brightness(1.07); }
-.button:active { translate: 0 3px; filter: none; }
-.button-primary { min-width: 250px; padding: 8px 24px; background: linear-gradient(180deg, var(--accent-light), var(--accent) 60%); color: var(--accent-ink); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 40%, transparent), 0 4px 0 var(--accent-deep), 0 12px 28px color-mix(in srgb, var(--accent) 22%, transparent); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; border-radius: var(--radius); transition: background 120ms, box-shadow 120ms, filter 120ms, scale 320ms var(--spring); }
+.button:hover { filter: brightness(1.1); }
+.button:active { filter: brightness(.92); scale: .97; }
+.button-primary { min-width: 250px; padding: 8px 24px; background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 8%, transparent), 0 12px 32px color-mix(in srgb, var(--accent) 24%, transparent); }
+.button-primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 88%, #fff); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 10%, transparent), 0 14px 40px color-mix(in srgb, var(--accent) 38%, transparent); }
 .button-copy { display: grid; gap: 1px; text-align: center; }
 .button-copy strong { font-size: 16px; font-weight: 700; line-height: 1.25; }
 .button-copy small { font-size: 12px; font-weight: 500; opacity: .75; }
-.button-secondary { min-width: 140px; padding: 0 22px; background: var(--panel-2); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 4px 0 color-mix(in srgb, var(--panel-2) 55%, #000); font-size: 15px; font-weight: 600; }
+.button-secondary { min-width: 140px; padding: 0 22px; background: var(--panel-2); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent), inset 0 0 0 1px var(--line-strong); font-size: 15px; font-weight: 600; }
 .hero-footnote { margin: 14px 0 0; color: var(--faint); font-size: 13px; }
 
 .install-guide { margin-top: 24px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--rail); color: var(--muted); font-size: 14px; line-height: 1.55; }
-.install-guide summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.install-guide summary { cursor: pointer; list-style: none; color: var(--text); font-weight: 600; }
+.install-guide summary::-webkit-details-marker { display: none; }
 .install-guide p { margin: 12px 0; }
 .install-command { display: flex; gap: 8px; align-items: flex-start; padding: 10px 10px 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .install-command pre { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--accent-light); font: 13px/1.7 var(--font-mono); }
 .install-command button { flex: none; padding: 5px 12px; border: 0; border-radius: 99px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: 600 12px var(--font-ui); cursor: pointer; transition: background 120ms; }
-.install-command button:hover { background: #333d35; }
+.install-command button:hover { background: color-mix(in srgb, var(--panel-2) 86%, var(--text)); }
 .install-guide .install-compatibility { font-size: 13px; color: var(--faint); }
 .install-more, .install-fallback a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .install-fallback { font-size: 14px; color: var(--muted); }
 
 /* ── Features ────────────────────────────────────────────── */
 .features { padding-bottom: 96px; }
-.features h2 { margin: 0 0 20px; font: 700 27px/1.3 var(--font-pixel); letter-spacing: .02em; }
+.features h2 { margin: 0 0 20px; font: 600 28px/1.3 var(--font-ui); letter-spacing: -.01em; }
 .feature-list { margin: 0; border-top: 1px solid var(--line); }
 .feature-list > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
 .feature-list dt { font-weight: 600; font-size: 16px; }
@@ -156,22 +158,86 @@ h1 { margin: 14px 0 16px; font: 700 45px/1.2 var(--font-pixel); letter-spacing: 
 .footer-inner { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 20px; color: var(--faint); font-size: 13px; }
 
 /* ── Motion ──────────────────────────────────────────────── */
-/* `translate`, not `transform`, so filled animations never fight other properties. */
-@keyframes rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: none; } }
-@keyframes label-swap { from { opacity: .3; } to { opacity: 1; } }
-.hero-copy > * { animation: rise 420ms cubic-bezier(.2, .7, .2, 1) both; }
-.hero-copy > :nth-child(2) { animation-delay: 40ms; }
-.hero-copy > :nth-child(3) { animation-delay: 80ms; }
-.hero-copy > :nth-child(4) { animation-delay: 120ms; }
-.hero-shot { animation: rise 600ms 120ms cubic-bezier(.2, .7, .2, 1) both; }
-.linux-family:not([hidden]), .install-guide:not([hidden]) { animation: rise 240ms cubic-bezier(.2, .7, .2, 1) both; }
-.button.is-swapping > span:first-child { animation: label-swap 220ms ease both; }
+/* `translate`, not `transform`, so filled animations never fight other properties.
+   Only small areas blur; the screenshot tilts only under a mouse (downloads.js). */
+@keyframes rise { from { opacity: 0; translate: 0 18px; } }
+@keyframes rise-blur { from { opacity: 0; translate: 0 24px; filter: blur(10px); } }
+@keyframes drop { from { opacity: 0; translate: 0 -14px; } }
+@keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes shot-in { from { opacity: 0; translate: 0 48px; scale: .95; } }
+@keyframes label-swap { from { opacity: 0; translate: 0 8px; filter: blur(4px); } }
+@keyframes dot-pop { 45% { scale: 1.35; } }
+@keyframes copy-pop { from { scale: .82; } }
+
+.site-header { animation: drop 800ms var(--ease-out) backwards; }
+.hero-copy > * { animation: rise 900ms var(--ease-out) backwards; }
+.hero-copy > .eyebrow { animation-delay: 80ms; }
+.hero-copy > h1 { animation: rise-blur 1100ms 150ms var(--ease-out) backwards, sheen 1800ms 900ms var(--ease-out) backwards; }
+.hero-copy > .hero-description { animation-delay: 280ms; }
+.hero-copy > .download-picker { animation-delay: 400ms; }
+.hero-shot { animation: shot-in 1300ms 320ms var(--spring-soft) backwards; }
+.linux-family:not([hidden]), .install-guide:not([hidden]) { animation: rise 700ms var(--ease-out) backwards; }
+.linux-family:not([hidden]) .distro-options label { animation: rise 640ms var(--ease-out) backwards; }
+.linux-family:not([hidden]) .distro-options label:nth-child(2) { animation-delay: 60ms; }
+.linux-family:not([hidden]) .distro-options label:nth-child(3) { animation-delay: 120ms; }
+.install-guide:not([hidden]) { animation-delay: 160ms; }
+.distro-options input:checked + span::before { animation: dot-pop 460ms var(--ease-out); }
+.button.is-swapping > span:first-child { animation: label-swap 520ms var(--spring) backwards; }
+.install-command button.is-copied { color: var(--accent-light); animation: copy-pop 520ms var(--spring); }
+
+/* The brand name: a light sweeps across it on load and again on hover. */
+.hero-copy > h1 {
+  color: transparent;
+  background: linear-gradient(100deg, var(--text) 40%, var(--accent-light) 50%, var(--text) 60%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  transition: background-position 1400ms var(--ease-out);
+}
+.hero-copy > h1:hover { background-position: 0 0; }
+
+.brand img { transition: rotate 600ms var(--spring), scale 600ms var(--spring); }
+.brand:hover img { rotate: -10deg; scale: 1.1; }
+.site-nav a { position: relative; }
+.site-nav a::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -5px; height: 1px;
+  background: currentColor; scale: 0 1; transform-origin: left; transition: scale 420ms var(--ease-out);
+}
+.site-nav a:hover::after { scale: 1 1; }
+
+/* The screenshot leans toward the pointer and a soft glare follows it. */
+.hero-shot { transform: perspective(1400px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition: transform 900ms var(--spring-soft); }
+.hero-shot.is-tilting { transition: transform 240ms var(--ease-out); }
+.hero-shot::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(560px circle at var(--glare-x, 50%) var(--glare-y, 0%), rgba(255, 255, 255, .09), transparent 48%);
+  transition: opacity 500ms;
+}
+.hero-shot.is-tilting::after { opacity: 1; }
+
+/* The primary button: a gleam runs across it on hover. */
+.button { position: relative; overflow: hidden; isolation: isolate; }
+.button-primary::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%);
+  translate: -110% 0;
+}
+.button-primary:hover::after { translate: 110% 0; transition: translate 850ms var(--ease-out); }
+
+/* Scroll reveal (downloads.js adds .can-reveal): rows rise in and their hairlines draw from the left. */
+.feature-list > div { position: relative; border-bottom: 0; }
+.feature-list > div::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); transform-origin: left; }
+.feature-list dt, .feature-list dd { transition: color 200ms, translate 520ms var(--spring); }
+.feature-list > div:hover dt { color: var(--accent-light); translate: 6px 0; }
+.feature-list > div:hover dd { color: var(--text); }
+.can-reveal .reveal { opacity: 0; translate: 0 28px; transition: opacity 800ms var(--ease-out) var(--d, 0ms), translate 1100ms var(--spring-soft) var(--d, 0ms); }
+.can-reveal .reveal.is-revealed { opacity: 1; translate: 0 0; }
+.can-reveal .feature-list > div::after { scale: 0 1; transition: scale 1300ms var(--ease-out) calc(var(--d, 0ms) + 150ms); }
+.can-reveal .feature-list > div.is-revealed::after { scale: 1 1; }
 
 /* ── Smaller screens ─────────────────────────────────────── */
 @media (max-width: 960px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: 48px; padding-block: 48px 72px; }
   .hero-copy { max-width: 560px; }
-  .hero-shot { position: static; margin-top: 0; }
+  .hero-shot { margin-top: 0; }
 }
 @media (max-width: 640px) {
   .container { width: calc(100% - 32px); }
@@ -179,7 +245,7 @@ h1 { margin: 14px 0 16px; font: 700 45px/1.2 var(--font-pixel); letter-spacing: 
   .site-nav { gap: 18px; font-size: 13px; }
   .site-nav a + a { display: none; }
   .hero { padding-block: 36px 56px; gap: 40px; }
-  h1 { font-size: 36px; }
+  h1 { font-size: 40px; }
   .hero-description { font-size: 16px; }
   .os-options { display: grid; width: 100%; }
   .os-options span { min-width: 0; }
@@ -193,7 +259,7 @@ h1 { margin: 14px 0 16px; font: 700 45px/1.2 var(--font-pixel); letter-spacing: 
   .features { padding-bottom: 72px; }
 }
 @media (max-width: 340px) {
-  h1 { font-size: 27px; }
+  h1 { font-size: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

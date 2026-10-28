@@ -1,66 +1,54 @@
-/* ChillLauncher setup and removal — same palette and type as the launcher 1.8.5.
+/* ChillLauncher setup and removal — the launcher's 1.9.0 look: near-black surfaces, one azure
+   accent, Tektur, hairlines instead of cards, and the same spring motion.
    uninstaller/build.rs copies this file and fonts/ into the uninstaller UI. */
 
 @font-face {
-  font-family: 'Onest';
-  src: url('fonts/onest-cyrillic.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: block;
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-@font-face {
-  font-family: 'Onest';
-  src: url('fonts/onest-latin-ext.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: block;
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Onest';
-  src: url('fonts/onest-latin.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: block;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-/* Pixel font for headings only; crisp at multiples of 9px. */
-@font-face {
-  font-family: 'Monocraft';
-  src: url('fonts/monocraft-bold.woff2') format('woff2');
-  font-weight: 700;
+  font-family: 'Tektur';
+  src: url('fonts/tektur.woff2') format('woff2');
+  font-weight: 400 900;
+  font-stretch: 75% 100%;
   font-display: block;
 }
 
 :root {
   color-scheme: dark;
-  --bg: #121613;
-  --frame: #0f120f;
-  --rail: #171c18;
-  --panel: #1f2621;
-  --panel-2: #283029;
-  --line: #323c34;
-  --line-strong: #4f5a51;
-  --text: #eef2ea;
-  --muted: #a5b0a4;
-  --faint: #6f7a6f;
-  --accent: #b29bff;
-  --accent-light: #d0c2ff;
-  --accent-ink: #1b1233;
-  --accent-deep: #6e56c6;
-  --ok: #94d27f;
-  --danger: #f07a6e;
-  --warn: #e9b955;
-  --hover: rgba(238, 242, 234, .06);
-  --font-ui: 'Onest', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-pixel: 'Monocraft', 'Onest', monospace;
-  --font-mono: 'Cascadia Mono', Consolas, monospace;
+  --bg: #0f1011;
+  --frame: #08090a;
+  --panel: #161719;
+  --panel-2: #1f2023;
+  --line: #222326;
+  --line-strong: color-mix(in srgb, var(--line) 86%, var(--text));
+  --text: #f7f8f8;
+  --muted: #8a8f98;
+  --faint: color-mix(in srgb, var(--muted) 62%, var(--bg));
+  --accent: #4593ff;
+  --accent-light: #8fc1ff;
+  --accent-ink: #04101f;
+  --ok: #4cb782;
+  --danger: #eb5757;
+  --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
+  --warn: #f2c94c;
+  --hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --font-ui: 'Tektur', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --radius: 10px;
   --radius-lg: 16px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  /* Springs: --spring overshoots about 8 %, --spring-soft about 1 %. Older engines get a bezier. */
+  --spring: cubic-bezier(.34, 1.45, .64, 1);
+  --spring-soft: cubic-bezier(.22, 1.1, .36, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.038, 0.134, 0.264, 0.407, 0.549, 0.68, 0.794, 0.888, 0.961, 1.015, 1.051, 1.073, 1.082, 1.083, 1.077, 1.068, 1.057, 1.045, 1.033, 1.023, 1.014, 1.007, 1.001, 0.997, 0.995, 0.993, 0.993, 0.993, 0.994, 0.995, 0.996, 0.997, 0.998, 1);
+    --spring-soft: linear(0, 0.022, 0.078, 0.155, 0.243, 0.336, 0.428, 0.515, 0.596, 0.669, 0.733, 0.789, 0.836, 0.876, 0.908, 0.935, 0.956, 0.972, 0.985, 0.994, 1.001, 1.006, 1.008, 1.01, 1.011, 1.011, 1.011, 1.01, 1.009, 1.008, 1.007, 1.006, 1.005, 1.004, 1);
+  }
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
   height: 100%; overflow: hidden;
-  background: var(--bg); color: var(--text);
+  background: var(--frame); color: var(--text);
   font: 14px/1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -69,35 +57,67 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; }
 button:disabled { cursor: default; opacity: .45; }
 :focus { outline: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Keyboard focus is one ring drawn over the element's own edge, so it never doubles a border. */
+:focus-visible { outline: 2px solid var(--accent-light); outline-offset: -1px; }
+.input:focus-visible { outline: none; }
 .hidden { display: none !important; }
 
-.window-frame { display: flex; flex-direction: column; height: 100vh; }
+/* The window frame is flat; the content sits in one rounded panel, as the launcher's main area. */
+.window-frame { display: flex; flex-direction: column; height: 100vh; padding: 0 8px 8px; }
 
 /* ── Title bar ───────────────────────────────────────────── */
 .titlebar {
-  flex: none; height: 36px; display: flex; align-items: center; justify-content: space-between;
-  background: var(--frame); border-bottom: 1px solid var(--line);
+  flex: none; height: 36px; margin: 0 -8px; display: flex; align-items: center; justify-content: space-between;
+  background: var(--frame);
 }
-.titlebar-title { display: flex; align-items: center; gap: 9px; padding-left: 14px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.titlebar-title { display: flex; align-items: center; gap: 9px; padding-left: 16px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .titlebar-icon { width: 16px; height: 16px; }
 .setup-version { color: var(--faint); font-weight: 500; }
 .titlebar-controls { display: flex; height: 100%; }
-.titlebar-btn { width: 46px; height: 100%; display: grid; place-items: center; color: var(--muted); font-size: 16px; transition: background 120ms, color 120ms; }
+.titlebar-btn { width: 46px; height: 100%; display: grid; place-items: center; color: var(--muted); transition: background 120ms, color 120ms; }
 .titlebar-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .titlebar-btn.btn-close:hover:not(:disabled) { background: #c42b1c; color: #fff; }
 
 /* ── Screens ─────────────────────────────────────────────── */
-.content-container, .removal-content { flex: 1; min-height: 0; overflow: auto; padding: 32px 36px 28px; }
-.installer-screen { display: none; flex-direction: column; min-height: 100%; animation: screen-in 200ms cubic-bezier(.2, .7, .2, 1) both; }
+.content-container, .removal-content {
+  flex: 1; min-height: 0; overflow: auto; padding: 34px 38px 26px;
+  background: var(--bg); border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--line);
+  animation: fade-in 500ms var(--ease-out) backwards;
+}
+.installer-screen { display: none; flex-direction: column; min-height: 100%; }
 .installer-screen.active { display: flex; }
 .removal-content section { display: flex; flex-direction: column; min-height: 100%; }
-@keyframes screen-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+#working, #complete, #error { justify-content: center; }
+
+/* A screen shows at once and its content rises in a cascade; only the title blurs in. */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes content-rise { from { opacity: 0; translate: 0 16px; } }
+@keyframes header-rise { from { opacity: 0; translate: 0 18px; filter: blur(8px); } }
+@keyframes accent-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.installer-screen.active > *, .removal-content section > * { animation: content-rise 640ms var(--ease-out) backwards; }
+.installer-screen.active > :nth-child(2), .removal-content section > :nth-child(2) { animation-delay: 60ms; }
+.installer-screen.active > :nth-child(3), .removal-content section > :nth-child(3) { animation-delay: 110ms; }
+.installer-screen.active > :nth-child(4), .removal-content section > :nth-child(4) { animation-delay: 160ms; }
+.installer-screen.active > :nth-child(5), .removal-content section > :nth-child(5) { animation-delay: 210ms; }
+.installer-screen.active > :nth-child(n+6), .removal-content section > :nth-child(n+6) { animation-delay: 260ms; }
+.installer-screen.active .screen-title, .removal-content .screen-title { animation: header-rise 800ms var(--ease-out) backwards; }
+.installer-screen.active .screen-head .screen-subtitle { animation: content-rise 640ms 60ms var(--ease-out) backwards; }
+.actions-row { animation-delay: 220ms !important; }
 
 .screen-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
-.screen-title { font-family: var(--font-pixel); font-weight: 700; font-size: 27px; line-height: 1.25; letter-spacing: .02em; margin-bottom: 10px; }
-.screen-subtitle { color: var(--muted); max-width: 460px; margin-bottom: 24px; }
-.error-desc { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); padding: 10px 14px; border-radius: var(--radius); background: rgba(240, 122, 110, .1); box-shadow: inset 0 0 0 1px rgba(240, 122, 110, .35); max-width: none; }
+.screen-title { font-weight: 600; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; margin-bottom: 10px; }
+/* The accent word is painted by a wide gradient, so a light can sweep across it. */
+.title-accent {
+  display: inline-block; color: transparent;
+  background: linear-gradient(100deg, var(--accent-light) 42%, #fff 50%, var(--accent-light) 58%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  animation: accent-sheen 1500ms 600ms var(--ease-out) backwards;
+}
+.screen-subtitle { color: var(--muted); max-width: 470px; margin-bottom: 24px; }
+.error-desc {
+  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); max-width: none;
+  padding: 10px 14px; border-radius: var(--radius); background: var(--danger-soft);
+}
 
 /* ── Fields ──────────────────────────────────────────────── */
 .field-label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
@@ -105,61 +125,122 @@ button:disabled { cursor: default; opacity: .45; }
 .input {
   flex: 1; min-width: 0; height: 40px; padding: 0 14px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-  font-family: var(--font-mono); font-size: 13px; color: var(--text);
+  font-size: 14px; color: var(--text);
+  transition: border-color 120ms, background 120ms;
 }
-.check { display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; align-items: start; margin-top: 18px; cursor: pointer; }
-.check input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
-.check-title { font-weight: 600; }
-.check-hint { grid-column: 2; color: var(--muted); font-size: 13px; }
-.check + .check { margin-top: 12px; }
+.input:hover { border-color: var(--line-strong); }
+.input:focus { border-color: var(--accent); }
+
+/* Options are rows with a switch on the right, as in the launcher's settings. */
+.check {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center;
+  margin-top: 22px; cursor: pointer;
+}
+.check input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.check-title { grid-column: 1; grid-row: 1; font-weight: 600; }
+.check-hint { grid-column: 1; grid-row: 2; color: var(--muted); font-size: 13px; }
+.check + .check { margin-top: 16px; }
+.toggle {
+  grid-column: 2; grid-row: 1 / span 2; position: relative; width: 42px; height: 24px; border-radius: 99px;
+  background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background 200ms var(--ease);
+}
+.toggle::before {
+  content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--muted); box-shadow: 0 1px 3px color-mix(in srgb, #000 40%, transparent);
+  transition: translate 460ms var(--spring), width 260ms var(--ease-out), background 120ms;
+}
+.check input:checked + .toggle { background: var(--accent); box-shadow: none; }
+.check input:checked + .toggle::before { translate: 18px 0; background: #fff; }
+/* Pressed, the knob stretches toward the side it will move to. */
+.check:active .toggle::before { width: 23px; }
+.check:active input:checked + .toggle::before { translate: 13px 0; }
+.check input:focus-visible + .toggle { box-shadow: inset 0 0 0 2px var(--accent-light); }
+.check:hover .check-title { color: #fff; }
+.check:not(:has(.check-hint)) .toggle { grid-row: 1; }
 
 /* ── Buttons ─────────────────────────────────────────────── */
-.actions-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 24px; }
-/* Soft keys, as in the launcher: a lit top edge and a base that sinks when pressed. */
-.btn-primary, .btn-secondary, .btn-text {
-  height: 40px; padding: 0 20px; margin-bottom: 3px; border-radius: var(--radius); font-weight: 600; white-space: nowrap;
-  transition: translate 120ms, box-shadow 120ms, filter 120ms;
+/* The buttons stay in sight at the bottom when a screen is taller than the window. */
+.actions-row {
+  position: sticky; bottom: -25px; z-index: 2; display: flex; justify-content: flex-end; gap: 8px;
+  margin: auto -37px -25px; padding: 24px 37px 25px; border-radius: 0 0 15px 15px;
+  background: linear-gradient(transparent, var(--bg) 22px);
 }
-.btn-primary { min-width: 180px; background: linear-gradient(180deg, var(--accent-light), var(--accent) 60%); color: var(--accent-ink); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 40%, transparent), 0 3px 0 var(--accent-deep); }
-.btn-primary.is-danger { background: var(--danger); color: #2a0b07; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent), 0 3px 0 #a8463c; }
-.btn-secondary, .btn-text { background: var(--panel-2); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 3px 0 color-mix(in srgb, var(--panel-2) 55%, #000); }
-.btn-text { height: 38px; padding: 0 16px; }
-.btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled), .btn-text:hover { translate: 0 -1px; filter: brightness(1.08); }
-.btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled), .btn-text:active { translate: 0 2px; filter: none; }
+/* Flat keys with a faint lit top edge: hover lights them up, pressing scales them down. */
+.btn-primary, .btn-secondary, .btn-text {
+  position: relative; overflow: hidden; isolation: isolate;
+  height: 40px; padding: 0 20px; border-radius: var(--radius); font-weight: 600; white-space: nowrap;
+  transition: background 120ms, box-shadow 120ms var(--ease), filter 120ms, scale 320ms var(--spring);
+}
+.btn-primary {
+  min-width: 180px; background: var(--accent); color: var(--accent-ink);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent), 0 8px 24px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent), 0 10px 32px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+/* A gleam runs across the main button on hover, as on the launcher's Play button. */
+.btn-primary::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, #fff 55%, transparent) 50%, transparent 70%);
+  translate: -110% 0;
+}
+.btn-primary:hover:not(:disabled)::after { translate: 110% 0; transition: translate 800ms var(--ease-out); }
+.btn-primary.is-danger { background: var(--danger); color: #2a0b07; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 25%, transparent), 0 8px 24px color-mix(in srgb, var(--danger) 18%, transparent); }
+.btn-primary.is-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, #fff); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent), 0 10px 32px color-mix(in srgb, var(--danger) 30%, transparent); }
+.btn-secondary, .btn-text { background: var(--panel-2); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent), inset 0 0 0 1px var(--line); }
+.btn-secondary:hover:not(:disabled), .btn-text:hover:not(:disabled) { background: color-mix(in srgb, var(--panel-2) 86%, var(--text)); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent), inset 0 0 0 1px var(--line-strong); }
+.btn-text { height: 40px; padding: 0 16px; }
+.btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled), .btn-text:active:not(:disabled) { scale: .97; filter: brightness(.92); }
 
 /* ── Progress ────────────────────────────────────────────── */
 .progress-box { margin-top: 8px; }
-.progress-bar-track { height: 8px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
-.progress-bar-fill { height: 100%; border-radius: 99px; background: var(--accent); transition: width 200ms linear; }
+.progress-bar-track { height: 6px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.progress-bar-fill { position: relative; overflow: hidden; height: 100%; border-radius: 99px; background: var(--accent); transition: width 200ms linear; }
+/* A light keeps running along the filled part. */
+.progress-bar-fill::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, #fff 45%, transparent), transparent);
+  translate: -100% 0; animation: progress-sheen 1.6s var(--ease) infinite;
+}
+@keyframes progress-sheen { to { translate: 100% 0; } }
 .progress-bar-fill.indeterminate { width: 30% !important; animation: indeterminate 1.2s linear infinite; }
 @keyframes indeterminate { from { translate: -100% 0; } to { translate: 340% 0; } }
 .progress-meta { display: flex; justify-content: space-between; gap: 16px; margin-top: 10px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .progress-meta-left { display: flex; gap: 14px; }
 .progress-percent { color: var(--text); font-weight: 600; }
 
+/* A step in progress spins; a finished one gets a check mark. */
 .status-list { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
-.status-line { display: flex; align-items: center; gap: 10px; color: var(--muted); }
-.status-line::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: blink 1.4s ease-in-out infinite; }
+.status-line { display: flex; align-items: center; gap: 10px; color: var(--muted); animation: content-rise 520ms var(--ease-out) backwards; }
+.status-line::before {
+  content: ''; width: 14px; height: 14px; flex: none; border-radius: 50%;
+  border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: spin .8s linear infinite;
+}
 .status-line.is-done { color: var(--text); }
-.status-line.is-done::before { background: var(--ok); animation: none; }
-@keyframes blink { 50% { opacity: .3; } }
+.status-line.is-done::before { content: '✓'; width: 14px; height: 14px; border: 0; color: var(--ok); font-weight: 700; line-height: 14px; text-align: center; animation: check-pop 520ms var(--spring) backwards; }
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes check-pop { from { opacity: 0; scale: .4; } }
 
-.note { padding: 16px 18px; background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: var(--radius-lg); }
-.note strong { display: block; margin-bottom: 4px; }
+.note { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--line); }
 .note span { color: var(--muted); font-size: 13px; }
-.clean-target { font-family: var(--font-mono); font-size: 13px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; margin-bottom: 16px; user-select: text; }
-
-.screen-done .screen-title { color: var(--ok); }
+.clean-target { font-size: 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; margin-bottom: 16px; user-select: text; }
 
 /* ── Removal ─────────────────────────────────────────────── */
-.mode-hint { margin-top: 10px; color: var(--muted); font-size: 13px; }
-.removal-warning { margin: 18px 0 0; padding: 16px 18px; background: rgba(233, 185, 85, .08); box-shadow: inset 0 0 0 1px rgba(233, 185, 85, .3); border-radius: var(--radius-lg); font-size: 13px; }
+.mode-hint { color: var(--muted); font-size: 13px; }
+/* The data warning folds open under its switch: the row's height springs, the text fades in. */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 620ms var(--spring-soft); }
+.fold > * { min-height: 0; overflow: hidden; opacity: 0; translate: 0 -8px; transition: opacity 260ms ease, translate 520ms var(--ease-out); }
+.fold.is-open { grid-template-rows: 1fr; }
+.fold.is-open > * { opacity: 1; translate: 0 0; transition: opacity 420ms 80ms ease, translate 620ms 40ms var(--spring); }
+.fold:not(.is-open) { transition-timing-function: cubic-bezier(.45, 0, .2, 1); transition-duration: 480ms; }
+.removal-warning { font-size: 13px; }
+.warning-box { margin-top: 14px; padding: 14px 16px; border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
 .removal-warning strong { color: var(--warn); }
-.removal-warning p { margin: 6px 0 10px; color: var(--muted); }
-.removal-warning ul { padding-left: 18px; max-height: clamp(70px, 18vh, 180px); overflow: auto; font-family: var(--font-mono); font-size: 12px; user-select: text; }
+.removal-warning p { margin: 4px 0 8px; color: var(--muted); }
+.removal-warning ul { padding-left: 18px; max-height: clamp(48px, 12vh, 150px); overflow: auto; font-size: 13px; user-select: text; }
 .removal-warning li { overflow-wrap: anywhere; margin: 3px 0; }
 .removal-warning .btn-text { margin-top: 10px; height: 32px; font-size: 13px; }
-#working, #complete, #error { justify-content: center; }
 
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
