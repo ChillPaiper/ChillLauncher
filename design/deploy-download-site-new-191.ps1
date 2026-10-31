@@ -135,8 +135,8 @@ $siteFiles = @(
 )
 # Older releases are not kept locally. They stay on the server: their entries are
 # copied from the live manifest and the apply script hard-links the files.
-# Releases before 1.8.1 were already removed from the server.
-$carriedReleases = @('release-1.8.1', 'release-1.8.2', 'release-1.8.3', 'release-1.8.4', 'release-1.8.5', 'release-1.9.0')
+# Only the current release and the previous one stay on the server; GitHub keeps the rest.
+$carriedReleases = @('release-1.9.0')
 foreach ($relative in $siteFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $siteRoot $relative) -PathType Leaf)) {
         throw "Site file missing: $relative"

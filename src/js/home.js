@@ -1,5 +1,5 @@
-// Home, right column: the active account's skin in 3D, playing one animation for the whole
-// launcher session, and the player's own numbers from the local play history.
+// Home, right column: the active account's skin in 3D, standing still (animations come later),
+// and the player's own numbers from the local play history.
 // The skin and its body type come from skins.js ('chill-skin'), so home and the Skin page match.
 
 import { setText, t, getLanguage } from './i18n.js';
@@ -15,52 +15,20 @@ const LOADER_NAMES = { vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neo
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const WEEKS = 12;
 
-// ── Animations: one random pick per launcher session ─────────
-const dance = (player, time) => {
-  const skin = player.skin, a = time * 7;
-  skin.rightArm.rotation.x = Math.sin(a) * 1.1;
-  skin.leftArm.rotation.x = -Math.sin(a) * 1.1;
-  skin.rightArm.rotation.z = -0.35;
-  skin.leftArm.rotation.z = 0.35;
-  skin.rightLeg.rotation.x = -Math.max(0, Math.sin(a)) * 0.5;
-  skin.leftLeg.rotation.x = -Math.max(0, -Math.sin(a)) * 0.5;
-  skin.head.rotation.x = Math.abs(Math.sin(a)) * 0.25 - 0.1;
-  player.position.y = Math.abs(Math.cos(a)) * 0.8;
-};
-const lookAround = (player, time) => {
-  const skin = player.skin;
-  skin.head.rotation.y = Math.sin(time * 0.9) * 0.7;
-  skin.head.rotation.x = Math.sin(time * 0.45) * 0.12;
-  skin.rightArm.rotation.z = -0.03 - Math.cos(time * 2) * 0.02;
-  skin.leftArm.rotation.z = 0.03 + Math.cos(time * 2) * 0.02;
-};
-const ANIMATIONS = {
-  idle: lib => new lib.IdleAnimation(),
-  walk: lib => new lib.WalkingAnimation(),
-  run: lib => Object.assign(new lib.RunningAnimation(), { speed: 0.7 }),
-  wave: lib => new lib.WaveAnimation('right'),
-  crouch: lib => new lib.CrouchAnimation(),
-  hit: lib => new lib.HitAnimation(),
-  dance: lib => new lib.FunctionAnimation(dance),
-  look: lib => new lib.FunctionAnimation(lookAround),
-};
-
-function sessionAnimation() {
-  try {
-    const kept = sessionStorage.getItem('home_animation');
-    if (kept && ANIMATIONS[kept]) return kept;
-  } catch {}
-  const names = Object.keys(ANIMATIONS);
-  const pick = names[Math.floor(Math.random() * names.length)];
-  try { sessionStorage.setItem('home_animation', pick); } catch {}
-  return pick;
-}
-
 // ── 3D skin ──────────────────────────────────────────────────
-// Draws at most 30 frames a second and stops completely while the window is hidden or
-// unfocused or a page covers home, so integrated graphics barely notice it.
+// The skin stands still, so the view draws only while it is being turned (at the display's
+// full rate, like the Skin page) and for a moment after, while the turn eases out.
+// The rest of the time it costs nothing, even on integrated graphics.
 let viewer = null;
 let viewerFailed = false;
+let settle = 0;
+
+function drawFor(ms) {
+  if (!viewer) return;
+  clearTimeout(settle);
+  viewer.renderPaused = false;
+  if (ms) settle = setTimeout(() => { viewer.renderPaused = true; }, ms);
+}
 
 function ensureViewer() {
   if (viewer || viewerFailed) return viewer;
@@ -71,6 +39,7 @@ function ensureViewer() {
     const canvas = document.createElement('canvas');
     host.append(canvas);
     viewer = new lib.SkinViewer({ canvas, width: host.clientWidth || 300, height: host.clientHeight || 400 });
+    viewer.renderPaused = true;
     viewer.fov = 38;
     viewer.zoom = 0.86;
     viewer.controls.enablePan = false;
@@ -78,21 +47,17 @@ function ensureViewer() {
     viewer.playerWrapper.rotation.y = -0.5;
     viewer.playerWrapper.position.y = -1.5;
     viewer.cameraLight.intensity = 0.9;
-    viewer.animation = reduce.matches ? null : ANIMATIONS[sessionAnimation()](lib);
+    viewer.animation = null;
 
-    const step = Object.getPrototypeOf(viewer).draw;
-    let last = 0;
-    viewer.draw = function () {
-      const now = performance.now();
-      if (now - last >= 1000 / 30) { last = now; step.call(this); }
-      else this.animationID = requestAnimationFrame(() => this.draw());
-    };
-
+    canvas.addEventListener('pointerdown', () => drawFor(0));
+    window.addEventListener('pointerup', () => { if (!viewer.renderPaused) drawFor(1200); });
+    window.addEventListener('pointercancel', () => { if (!viewer.renderPaused) drawFor(1200); });
     new ResizeObserver(() => {
       const { clientWidth: width, clientHeight: height } = host;
-      if (width && height) viewer.setSize(width, height);
+      if (!width || !height) return;
+      viewer.setSize(width, height);
+      viewer.render();
     }).observe(host);
-    syncPause();
   } catch (error) {
     console.warn('Home 3D skin is unavailable:', error);
     viewerFailed = true;
@@ -102,19 +67,11 @@ function ensureViewer() {
   return viewer;
 }
 
-const pages = [...document.querySelectorAll('.modal-overlay.page')];
-function syncPause() {
-  if (!viewer) return;
-  const covered = pages.some(page => !page.classList.contains('hidden'));
-  const paused = document.hidden || !document.hasFocus() || covered;
-  if (!paused && viewer.renderPaused) viewer.clock.getDelta(); // no jump after a pause
-  viewer.renderPaused = paused;
-}
-
 function showSkin({ image, model }) {
   if (!ensureViewer()) return;
   try {
     viewer.loadSkin(image, { model: model === 'slim' ? 'slim' : 'default' });
+    viewer.render();
   } catch (error) {
     console.warn('Home skin texture rejected:', error);
   }
@@ -298,11 +255,6 @@ export function initHome() {
   window.addEventListener('chill-skin', event => showSkin(event.detail));
   window.addEventListener('account-changed', renderAccount);
   window.addEventListener('language-changed', () => refreshStats());
-  window.addEventListener('blur', syncPause);
-  window.addEventListener('focus', syncPause);
-  document.addEventListener('visibilitychange', syncPause);
-  const watch = new MutationObserver(syncPause);
-  for (const page of pages) watch.observe(page, { attributes: true, attributeFilter: ['class'] });
   listen('game-exit', () => refreshStats()).catch(() => {});
   listen('game-started', () => setTimeout(refreshStats, 500)).catch(() => {});
   // Replays the count with the home entrance (nav.js re-adds .is-entering when the last page closes).

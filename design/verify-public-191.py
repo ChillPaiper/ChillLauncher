@@ -49,7 +49,7 @@ def verify(line):
 with ThreadPoolExecutor(max_workers=3) as pool:
     list(pool.map(verify, (release/'SHA256SUMS.txt').read_text().splitlines()))
 # Older releases are no longer kept locally; the server must still serve them in full.
-for previous in ['1.9.0','1.8.5','1.8.4','1.8.3','1.8.2','1.8.1']:
+for previous in ['1.9.0']:
     for name in ['ChillLauncher.exe',f'ChillLauncher-Setup-{previous}.exe']:
         with read(f'/release-{previous}/{name}', method='HEAD') as response:
             assert int(response.headers['Content-Length']) > 1048576, f'release-{previous}/{name}'
