@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "installer"
-version = "1.9.0"
+version = "1.9.1"
 dependencies = [
  "directories",
  "flate2",
@@ -1924,6 +1924,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tokio",

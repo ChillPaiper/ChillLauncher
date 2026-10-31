@@ -27,7 +27,7 @@ $Tools = @{
     keyscan = Resolve-ChillTool 'ssh-keyscan.exe' @((Join-Path $gitSsh 'ssh-keyscan.exe'))
     keygen  = Resolve-ChillTool 'ssh-keygen.exe'  @((Join-Path $gitSsh 'ssh-keygen.exe'))
 }
-$Tools.sshKey = Join-Path $env:USERPROFILE '.ssh\chilllauncher_vps_ed25519'
+$Tools.sshKey = Join-Path $env:USERPROFILE '.ssh\id_ed25519'
 
 # Child processes (cargo -> tauri, go) must find the same tools.
 $toolDirs = 'cargo', 'node', 'go', 'git' | ForEach-Object { Split-Path -Parent $Tools[$_] }

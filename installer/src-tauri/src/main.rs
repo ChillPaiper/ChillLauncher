@@ -13,6 +13,8 @@ use winreg::RegKey;
 
 #[path = "../../../setup-common/filesystem.rs"]
 mod filesystem;
+#[path = "../../../setup-common/webview2.rs"]
+mod webview2;
 
 static DOWNLOADED_JAVA_MSI: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 static INSTALLED_LAUNCHER_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
@@ -963,6 +965,13 @@ fn launch_app_and_exit(launch_app: bool, create_desktop_shortcut: bool) -> Resul
 }
 
 fn main() {
+    // No window can open without WebView2, so check and repair it first.
+    if let Some(code) = webview2::handle_repair_flag() {
+        std::process::exit(code);
+    }
+    if !webview2::ensure_runtime() {
+        return;
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             win_minimize,

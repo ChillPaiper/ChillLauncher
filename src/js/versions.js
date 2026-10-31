@@ -24,6 +24,17 @@ export function getSelectedForgeVersion()    { return latestForgeVersion; }
 export function getSelectedNeoForgeVersion() { return latestNeoForgeVersion; }
 export function getSelectedForgeOptiFine()   { return availableLoaders[selectedVersion?.id]?.forgeoptifine || null; }
 export function getInstalledMap()            { return installedMap; }
+export function getVersionCatalog()          { return versions; }
+
+// Points the launch bar at a version and loader, as picking them by hand would.
+export function selectVersionAndLoader(id, loader) {
+  saveSelectedLoader(localStorage, id, loader);
+  if (!versionSelect.querySelector(`option[value="${CSS.escape(id)}"]`)) renderVersionOptions('');
+  if (!versionSelect.querySelector(`option[value="${CSS.escape(id)}"]`)) return false;
+  versionSelect.value = id;
+  versionSelect.dispatchEvent(new Event('change'));
+  return true;
+}
 
 export function isCurrentCombinationInstalled() {
   if (!selectedVersion) return false;
@@ -319,6 +330,8 @@ versionSelect.addEventListener('change', onVersionChange);
 
 // ── Badge and Status ──────────────────────────────────────────
 export function updateVersionBadge() {
+  // Builds and the home screen follow the launch bar's version and loader.
+  window.dispatchEvent(new CustomEvent('launch-target-changed'));
   const id = selectedVersion?.id;
   if (!id) {
     setText(versionBadge, '—');

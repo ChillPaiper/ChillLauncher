@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles/layout.css" />
   <link rel="stylesheet" href="styles/controls.css" />
   <link rel="stylesheet" href="styles/pages.css" />
+  <link rel="stylesheet" href="styles/home.css" />
 </head>
 <body>
   <div id="titlebar" data-tauri-drag-region>
@@ -71,6 +72,7 @@
           <h1 class="stage-title">Мир начинается<br><span class="stage-title-accent">здесь</span></h1>
           <p class="stage-text">Выбери версию и тип внизу и нажми «Играть». Моды, скины и комнаты для игры с друзьями находятся слева.</p>
         </div>
+        <aside class="stage-side" id="home-side" aria-label="Игрок и статистика"></aside>
       </section>
 
       <div id="progress-area" class="progress hidden">
@@ -104,6 +106,12 @@
         <!-- The latest compatible loader build is picked automatically. -->
         <select id="fabric-loader-select" hidden></select>
         <div class="launch-state">
+          <div id="launch-build" class="launch-build hidden">
+            <span id="launch-build-name" class="launch-build-name" data-i18n-ignore></span>
+            <button type="button" id="launch-build-clear" class="launch-build-clear" aria-label="Играть без сборки">
+              <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.4"/></svg>
+            </button>
+          </div>
           <div id="version-badge" class="version-badge visually-hidden">—</div>
           <div id="install-status" class="install-status not-installed">Не установлено</div>
         </div>
@@ -376,7 +384,7 @@
           </section>
 
           <section class="settings-section" aria-labelledby="settings-update-heading">
-            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.9.0</span></h3>
+            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.9.1</span></h3>
             <div class="setting">
               <div class="setting-text">
                 <label class="setting-title" for="toggle-launcher-updates">Сообщать о новых версиях</label>
@@ -416,12 +424,18 @@
       </div>
 
       <div class="tabs content-tabs" role="tablist">
+        <button class="tab builds-tab" id="tab-builds" type="button" role="tab" aria-selected="false"><span class="category-label">Сборки</span><span class="tab-count" id="builds-count">0</span></button>
         <button class="category-chip tab active" data-type="mods" id="chip-type-mods" type="button"><span class="category-label">Моды</span><span class="chip-count-badge tab-count" id="chip-count-mods">0</span></button>
         <button class="category-chip tab" data-type="shaders" id="chip-type-shaders" type="button"><span class="category-label">Шейдеры</span><span class="chip-count-badge tab-count" id="chip-count-shaders">0</span></button>
         <button class="category-chip tab" data-type="resourcepacks" id="chip-type-resourcepacks" type="button"><span class="category-label">Текстуры</span><span class="chip-count-badge tab-count" id="chip-count-resourcepacks">0</span></button>
         <button class="category-chip tab" data-type="maps" id="chip-type-maps" type="button"><span class="category-label">Карты</span><span class="chip-count-badge tab-count" id="chip-count-maps">0</span></button>
         <button class="category-chip tab" data-type="modpacks" id="chip-type-modpacks" type="button"><span class="category-label">Модпаки</span><span class="chip-count-badge tab-count" id="chip-count-modpacks">0</span></button>
         <button class="category-chip tab" data-type="plugins" id="chip-type-plugins" type="button"><span class="category-label">Плагины</span><span class="chip-count-badge tab-count" id="chip-count-plugins">0</span></button>
+      </div>
+
+      <div id="mods-build-note" class="mods-build-note hidden">
+        <span id="mods-build-note-text" data-i18n-ignore></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="mods-build-leave">Выйти из сборки</button>
       </div>
 
       <div class="mods-toolbar">
@@ -469,6 +483,46 @@
         <p id="server-platform-note" class="hint"></p>
         <label id="server-eula-wrap" class="check hidden"><input type="checkbox" id="server-eula" /> <span>Я принимаю <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> для своего сервера</span></label>
         <p class="hint">Сервер откроется в отдельном терминале. Для остановки напиши <code>stop</code>. При первом запуске Paper может скачать файлы сервера — твоя игра не затрагивается.</p>
+      </section>
+
+      <section class="builds-panel hidden" id="panel-builds" aria-label="Сборки">
+        <div class="builds-head">
+          <p class="builds-intro">Сборка — это версия, тип и свой набор модов под твоим названием. Моды каждой сборки хранятся отдельно и не мешают другим.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-build-new">Новая сборка</button>
+        </div>
+        <div class="build-form-fold" id="build-form-fold" inert>
+          <form class="build-form" id="build-form" autocomplete="off">
+            <div class="build-field build-field-name">
+              <label class="field-label" for="build-name">Название</label>
+              <input id="build-name" class="input" maxlength="48" placeholder="Например, Выживание с друзьями" required />
+            </div>
+            <div class="build-field">
+              <label class="field-label" for="build-version">Версия</label>
+              <div class="select-wrap"><select id="build-version" class="select-styled"></select></div>
+            </div>
+            <div class="build-field">
+              <label class="field-label" for="build-loader">Тип</label>
+              <div class="select-wrap">
+                <select id="build-loader" class="select-styled">
+                  <option value="fabric">Fabric</option>
+                  <option value="forge">Forge</option>
+                  <option value="neoforge">NeoForge</option>
+                  <option value="optifine">OptiFine</option>
+                  <option value="vanilla">Vanilla</option>
+                </select>
+              </div>
+            </div>
+            <div class="build-form-actions">
+              <button type="submit" class="btn btn-primary btn-sm" id="build-save">Создать</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="build-cancel">Отмена</button>
+            </div>
+          </form>
+        </div>
+        <p id="builds-isolation-off" class="hint builds-note hidden">Сборкам нужны отдельные моды для каждой версии. Включи это в настройках, в разделе «Игра».</p>
+        <div class="page-scroll builds-scroll">
+          <div id="builds-list" class="builds-list"></div>
+          <div id="builds-empty" class="state-msg hidden">Сборок пока нет. Создай первую: назови её, выбери версию и тип, потом добавь моды.</div>
+        </div>
       </section>
 
       <div class="mods-panel" id="panel-mods-catalog">

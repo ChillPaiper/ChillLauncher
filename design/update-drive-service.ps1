@@ -15,8 +15,8 @@ $utf8=New-Object Text.UTF8Encoding $false
 $manifest=foreach($name in @('mirror','update.sh')) {'{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $work $name)).Hash.ToLowerInvariant(),$name}
 [IO.File]::WriteAllText((Join-Path $work 'update.sha256'),($manifest -join "`n")+"`n",$utf8)
 if(!$Deploy){Write-Output 'Drive gateway update prepared.';return}
-$options=@('-i',(Join-Path $env:USERPROFILE '.ssh/chilllauncher_vps_ed25519'),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes')
-$ssh=$Tools.ssh;$scp=$Tools.scp;$remote='root@185.236.24.82'
+$options=@('-i',(Join-Path $env:USERPROFILE '.ssh/id_ed25519'),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes')
+$ssh=$Tools.ssh;$scp=$Tools.scp;$remote='root@201.8.90.9'
 $id=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
 $stage="/tmp/chilllauncher-drive-update-$id"
 & $ssh @options $remote "mkdir -m 700 $stage"

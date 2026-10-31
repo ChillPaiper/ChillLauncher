@@ -15,7 +15,7 @@ export function initLauncherUpdates({ supported = true, version } = {}) {
   const status = document.getElementById('launcher-update-status');
   const dismiss = document.getElementById('launcher-update-dismiss');
   if (!supported) {
-    setText(document.getElementById('launcher-current-version'), version || '1.9.0', false);
+    setText(document.getElementById('launcher-current-version'), version || '1.9.1', false);
     setText(check, 'Обновления через пакет Linux');
     check.disabled = true;
     document.getElementById('toggle-launcher-updates').disabled = true;

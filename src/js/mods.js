@@ -7,6 +7,7 @@ import { setText, setAttr, setHTML, getLanguage } from './i18n.js';
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { getSelectedVersion } from './versions.js';
+import { getActiveBuild, buildModsKey } from './builds.js';
 import { initServerPanel, getSelectedServerId, getServerMinecraftVersion, getServerPlatform, isServerInstalled } from './servers.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -192,6 +193,8 @@ export function isModIsolationEnabled() {
 
 export function getModsSubfolder() {
   if (!isModIsolationEnabled()) return null;
+  const build = getActiveBuild();
+  if (build) return buildModsKey(build);
   const ver = getSelectedVersion();
   return ver ? ver.id : null;
 }
@@ -1311,6 +1314,11 @@ export function initModsManager() {
     loaderSelect.addEventListener('change', onEnvironmentChanged);
   }
   window.addEventListener('settings-saved', onEnvironmentChanged);
+  // A chosen build has its own mods folder.
+  window.addEventListener('build-changed', async () => {
+    await updateAllContentCounts();
+    if (!modalMods.classList.contains('hidden') && currentTab === 'installed') await refreshInstalledMods();
+  });
 
   // Initial UI state & content check
   updateCategoryUI();

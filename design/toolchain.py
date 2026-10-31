@@ -4,8 +4,8 @@ import shutil
 from pathlib import Path
 
 TOOLS_ROOT = Path(os.environ.get('CHILL_TOOLS', r'D:\DlyaClode'))
-VPS = 'root@185.236.24.82'
-SSH_KEY = Path.home() / '.ssh' / 'chilllauncher_vps_ed25519'
+VPS = 'root@201.8.90.9'
+SSH_KEY = Path.home() / '.ssh' / 'id_ed25519'
 
 
 def tool(name, *candidates):

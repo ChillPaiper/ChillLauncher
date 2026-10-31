@@ -696,6 +696,69 @@ mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
 Вернуть стандартный скин|Restore the default skin
 Код|Code
 Установлен собственный скин ({0})|Custom skin installed ({0})
+Сборки|Builds
+Игрок и статистика|Player and statistics
+Играть без сборки|Play without the build
+Выйти из сборки|Leave the build
+Сборка — это версия, тип и свой набор модов под твоим названием. Моды каждой сборки хранятся отдельно и не мешают другим.|A build is a version, a loader and your own set of mods under a name you choose. Each build keeps its mods separately, so builds never clash.
+Новая сборка|New build
+Название|Name
+Например, Выживание с друзьями|For example, Survival with friends
+Создать|Create
+Сохранить|Save
+Изменить|Edit
+Добавить моды|Add mods
+Сборкам нужны отдельные моды для каждой версии. Включи это в настройках, в разделе «Игра».|Builds need separate mods for each version. Turn that on in Settings, under “Game”.
+Сборок пока нет. Создай первую: назови её, выбери версию и тип, потом добавь моды.|No builds yet. Create one: name it, pick a version and a loader, then add mods.
+Моды ставятся в сборку «{0}», {1}|Mods install into the build “{0}”, {1}
+Версия этой сборки не найдена в списке версий|This build’s version is not in the version list
+Сборка «{0}» создана. Теперь добавь в неё моды.|Build “{0}” created. Now add mods to it.
+{0} мод|{0} mod
+{0} мода|{0} mods
+{0} модов|{0} mods
+без модов|no mods
+Модов пока нет. Нажми «Добавить моды», и они установятся прямо в эту сборку.|No mods yet. Click “Add mods” and they will install straight into this build.
+выбрана внизу|selected below
+Удаление сборки|Delete build
+Удалить сборку «{0}» вместе с её модами? Миры и версии Minecraft останутся.|Delete the build “{0}” with its mods? Your worlds and Minecraft versions stay.
+Сборки работают, когда в настройках включено «Отдельные моды для каждой версии»|Builds work when “Separate mods for each version” is on in Settings
+Назови сборку|Name the build
+Название длиннее 48 символов|The name is longer than 48 characters
+Название содержит недопустимые символы|The name contains invalid characters
+Сборка не найдена|Build not found
+Можно создать не больше 100 сборок|You can create up to 100 builds
+Не удалось удалить папку сборки: {0}|Could not delete the build folder: {0}
+Потяни, чтобы повернуть|Drag to turn
+Без аккаунта|No account
+Без входа|Offline
+{0}, играет с {1}|{0}, playing since {1}
+сегодня|today
+вчера|yesterday
+{0} день назад|{0} day ago
+{0} дня назад|{0} days ago
+{0} дней назад|{0} days ago
+час|hour
+часа|hours
+часов|hours
+минута|minute
+минуты|minutes
+минут|minutes
+{0} час|{0} hour
+{0} часа|{0} hours
+{0} часов|{0} hours
+{0} минута|{0} minute
+{0} минуты|{0} minutes
+{0} минут|{0} minutes
+в игре через ChillLauncher|played through ChillLauncher
+12 недель назад|12 weeks ago
+эта неделя|this week
+Версии|Versions
+Версий|Versions
+Сборка|Build
+Сборок|Builds
+На диске|On disk
+Последняя игра {0}{1} на {2}|Last game {0}{1} on {2}
+Здесь появится твоя статистика, когда сыграешь первую игру.|Your statistics will appear here after your first game.
 `.trim().split('\n').map(line => {
   const split = line.indexOf('|');
   if (split < 1) throw new Error('Invalid locale entry');

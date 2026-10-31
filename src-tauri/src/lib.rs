@@ -225,6 +225,7 @@ async fn launch_game(
     server: Option<String>,
     isolate_mods: Option<bool>,
     launcher_behavior: Option<crate::launch::window_behavior::WindowBehavior>,
+    build: Option<String>,
 ) -> Result<(), String> {
     let root = crate::path_safety::game_directory(&game_dir, false).map_err(|e| e.to_string())?;
     crate::installation::remember_game_directory(&root)?;
@@ -238,7 +239,26 @@ async fn launch_game(
         return Err("Закрой Minecraft перед переключением ForgeOptiFine, чтобы активная игра сохранила свой набор модов".into());
     }
     crate::version::forgeoptifine::deactivate(&root)?;
-    if isolate_mods.unwrap_or(false) {
+    // A build's mods are one more set in the per-version store (`version_mods/build-<id>`).
+    let build_key = match build.as_deref() {
+        Some(id) => Some(crate::storage::builds::mods_key(id)?),
+        None => None,
+    };
+    let active_set = std::fs::read_to_string(root.join("mods").join(".active_version"))
+        .map(|value| value.trim().to_string())
+        .ok();
+    if let Some(key) = build_key.as_deref() {
+        if !isolate_mods.unwrap_or(false) {
+            return Err("Сборки работают, когда в настройках включено «Отдельные моды для каждой версии»".into());
+        }
+        // The very first isolated launch parks the shared mods under the version, not inside the build.
+        if active_set.is_none() {
+            crate::mods::sync_isolated_mods_for_launch(&game_dir, Some(&version_id), true)?;
+        }
+        crate::mods::sync_isolated_mods_for_launch(&game_dir, Some(key), true)?;
+    } else if isolate_mods.unwrap_or(false)
+        || active_set.as_deref().is_some_and(|set| set.starts_with("build-"))
+    {
         crate::mods::sync_isolated_mods_for_launch(&game_dir, Some(&version_id), true)?;
     }
     if loader.as_deref() == Some("forgeoptifine") {
@@ -257,6 +277,7 @@ async fn launch_game(
         loader.as_deref(),
         server.as_deref(),
         launcher_behavior.unwrap_or_default(),
+        build.as_deref(),
     )
     .await
     .map_err(|e| e.to_string())
@@ -429,6 +450,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             platform::get_launcher_platform,
+            storage::history::get_play_history,
+            storage::builds::list_builds,
+            storage::builds::save_build,
+            storage::builds::delete_build,
             // Auth
             microsoft_start_auth,
             microsoft_poll_auth,

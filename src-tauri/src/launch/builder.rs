@@ -348,6 +348,7 @@ impl LaunchBuilder {
         loader: Option<&str>,
         server: Option<&str>,
         window_behavior: super::window_behavior::WindowBehavior,
+        build: Option<&str>,
     ) -> Result<(), LauncherError> {
         crate::version::installed::validate_version_id(version_id)
             .map_err(LauncherError::Launch)?;
@@ -836,6 +837,7 @@ impl LaunchBuilder {
             .spawn()
             .map_err(|e| LauncherError::Launch(format!("Failed to start Java: {}", e)))?;
 
+        let session = crate::storage::history::begin(version_id, loader, build);
         let running_now = super::window_behavior::started(&app, window_behavior);
         let _ = app.emit(
             "game-started",
@@ -894,6 +896,9 @@ impl LaunchBuilder {
             std::thread::spawn(move || {
                 let _launch_runtime_guard = launch_runtime_guard;
                 let status = child.wait();
+                if let Some(session) = session.as_deref() {
+                    crate::storage::history::finish(session);
+                }
                 // Release temporary launch files before an optional app exit.
                 drop(_launch_runtime_guard);
                 match status {

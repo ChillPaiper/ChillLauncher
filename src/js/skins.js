@@ -32,85 +32,20 @@ let currentSkinData = null; // { data_url, model, width, height, has_custom_skin
 let currentModel = 'classic';
 let cachedImageObj = null;
 
-// ── Default Steve Fallback Drawing ───────────────────────────
-function drawDefaultSteve(ctx, model = 'classic', targetWidth = 128, targetHeight = 256) {
-  ctx.clearRect(0, 0, targetWidth, targetHeight);
-  ctx.imageSmoothingEnabled = false;
+// ── Default skins: classic Steve and slim Alex ───────────────
+// Accounts without a skin of their own show these, matching the chosen body type.
+const DEFAULT_SKINS = { classic: 'assets/skins/steve.png', slim: 'assets/skins/alex.png' };
+const defaultSkinImages = {};
 
-  const scale = targetWidth / 16;
-  const isSlim = model === 'slim';
-  const armW = isSlim ? 3 : 4;
-  const armPxW = armW * scale;
-
-  // Head (8x8)
-  const headX = 4 * scale;
-  const headY = 0;
-  const headSize = 8 * scale;
-  // Hair & face base
-  ctx.fillStyle = '#b87b5c';
-  ctx.fillRect(headX, headY, headSize, headSize);
-  // Hair top and bangs
-  ctx.fillStyle = '#271b11';
-  ctx.fillRect(headX, headY, headSize, 2 * scale);
-  ctx.fillRect(headX, headY, 1 * scale, 4 * scale);
-  ctx.fillRect(headX + 7 * scale, headY, 1 * scale, 4 * scale);
-  // Eyes
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(headX + 1 * scale, headY + 4 * scale, 2 * scale, 1 * scale);
-  ctx.fillRect(headX + 5 * scale, headY + 4 * scale, 2 * scale, 1 * scale);
-  ctx.fillStyle = '#2c3770';
-  ctx.fillRect(headX + 2 * scale, headY + 4 * scale, 1 * scale, 1 * scale);
-  ctx.fillRect(headX + 5 * scale, headY + 4 * scale, 1 * scale, 1 * scale);
-  // Nose
-  ctx.fillStyle = '#9b6348';
-  ctx.fillRect(headX + 3 * scale, headY + 5 * scale, 2 * scale, 1 * scale);
-  // Mouth / Beard
-  ctx.fillStyle = '#59301f';
-  ctx.fillRect(headX + 2 * scale, headY + 6 * scale, 4 * scale, 1 * scale);
-  ctx.fillRect(headX + 3 * scale, headY + 7 * scale, 2 * scale, 1 * scale);
-
-  // Torso (8x12) - Cyan shirt
-  const torsoX = 4 * scale;
-  const torsoY = 8 * scale;
-  ctx.fillStyle = '#00a8a8';
-  ctx.fillRect(torsoX, torsoY, 8 * scale, 12 * scale);
-  // Neck cut
-  ctx.fillStyle = '#b87b5c';
-  ctx.fillRect(torsoX + 3 * scale, torsoY, 2 * scale, 2 * scale);
-
-  // Arms (Cyan sleeves + skin)
-  // Right Arm (screen left)
-  const rArmX = (4 - armW) * scale;
-  const rArmY = 8 * scale;
-  ctx.fillStyle = '#00a8a8';
-  ctx.fillRect(rArmX, rArmY, armPxW, 3 * scale);
-  ctx.fillStyle = '#b87b5c';
-  ctx.fillRect(rArmX, rArmY + 3 * scale, armPxW, 9 * scale);
-
-  // Left Arm (screen right)
-  const lArmX = 12 * scale;
-  const lArmY = 8 * scale;
-  ctx.fillStyle = '#00a8a8';
-  ctx.fillRect(lArmX, lArmY, armPxW, 3 * scale);
-  ctx.fillStyle = '#b87b5c';
-  ctx.fillRect(lArmX, lArmY + 3 * scale, armPxW, 9 * scale);
-
-  // Legs (Jeans + Shoes)
-  // Right Leg
-  const rLegX = 4 * scale;
-  const rLegY = 20 * scale;
-  ctx.fillStyle = '#2c3577';
-  ctx.fillRect(rLegX, rLegY, 4 * scale, 10 * scale);
-  ctx.fillStyle = '#4c4c4c';
-  ctx.fillRect(rLegX, rLegY + 10 * scale, 4 * scale, 2 * scale);
-
-  // Left Leg
-  const lLegX = 8 * scale;
-  const lLegY = 20 * scale;
-  ctx.fillStyle = '#27306e';
-  ctx.fillRect(lLegX, lLegY, 4 * scale, 10 * scale);
-  ctx.fillStyle = '#444444';
-  ctx.fillRect(lLegX, lLegY + 10 * scale, 4 * scale, 2 * scale);
+function defaultSkin(model) {
+  const key = model === 'slim' ? 'slim' : 'classic';
+  if (!defaultSkinImages[key]) {
+    const img = new Image();
+    img.onload = () => { if (!cachedImageObj) renderPreview(); };
+    img.src = DEFAULT_SKINS[key];
+    defaultSkinImages[key] = img;
+  }
+  return defaultSkinImages[key];
 }
 
 // ── Draw Skin Front from Image Object ────────────────────────
@@ -210,47 +145,12 @@ export function extractHeadDataUrl(img, size = 32) {
   return canvas.toDataURL();
 }
 
-// ── Default Steve texture for the 3D viewer ──────────────────
-// A plain 64×64 skin in the standard UV layout, with the same colours as
-// drawDefaultSteve, so offline accounts without a skin still get a model.
-function makeDefaultSkinTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  const fill = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-  // Head: skin, hair on top, back and the upper rows of every side.
-  fill('#b87b5c', 0, 0, 32, 16);
-  fill('#271b11', 8, 0, 8, 8);
-  fill('#271b11', 0, 8, 32, 2);
-  fill('#271b11', 24, 8, 8, 8);
-  fill('#271b11', 8, 10, 1, 2); fill('#271b11', 15, 10, 1, 2);
-  fill('#ffffff', 9, 12, 2, 1); fill('#ffffff', 13, 12, 2, 1);
-  fill('#2c3770', 10, 12, 1, 1); fill('#2c3770', 13, 12, 1, 1);
-  fill('#9b6348', 11, 13, 2, 1);
-  fill('#59301f', 10, 14, 4, 1); fill('#59301f', 11, 15, 2, 1);
-  // Body, arms (sleeve then skin) and legs (jeans then shoes).
-  fill('#00a8a8', 16, 16, 24, 16);
-  for (const [x, y] of [[40, 16], [32, 48]]) {
-    fill('#b87b5c', x, y, 16, 16);
-    fill('#00a8a8', x + 4, y, 4, 4);
-    fill('#00a8a8', x, y + 4, 16, 3);
-  }
-  for (const [x, y] of [[0, 16], [16, 48]]) {
-    fill('#2c3577', x, y, 16, 16);
-    fill('#444444', x + 8, y, 4, 4);
-    fill('#444444', x, y + 14, 16, 2);
-  }
-  return canvas;
-}
-
 // ── 3D preview (skinview3d), with the flat canvas as fallback ─
 const skinViewerHost = document.getElementById('skin-viewer');
 const animationButtons = document.querySelectorAll('#skin-animation [data-animation]');
 const ANIMATION_KEY = 'skin_animation';
 let viewer = null;
 let viewerFailed = false;
-let defaultSkinTexture = null;
 
 function currentAnimationName() {
   const saved = localStorage.getItem(ANIMATION_KEY);
@@ -300,34 +200,39 @@ function ensureViewer() {
   return viewer;
 }
 
+// Tells the home screen which skin and body type to show, so both views always match.
+function publishSkin(image, model) {
+  window.dispatchEvent(new CustomEvent('chill-skin', { detail: { image, model } }));
+}
+
 function renderPreview() {
+  const source = cachedImageObj || defaultSkin(currentModel);
+  const ready = source.complete && source.naturalWidth > 0;
+  if (ready) publishSkin(source, currentModel);
   // The WebGL context is created on first open, not at startup.
   if (!viewer && !viewerFailed && modalSkin?.classList.contains('hidden')) return;
+  if (!ready) return; // the default skin's onload renders again
   if (ensureViewer()) {
     const model = currentModel === 'slim' ? 'slim' : 'default';
-    const source = cachedImageObj || (defaultSkinTexture ||= makeDefaultSkinTexture());
     try {
       viewer.loadSkin(source, { model });
-      return;
     } catch (error) {
       console.warn('Skin texture rejected by the 3D preview:', error);
-      viewer.loadSkin(defaultSkinTexture ||= makeDefaultSkinTexture(), { model });
-      return;
+      viewer.loadSkin(defaultSkin(currentModel), { model });
     }
+    return;
   }
   if (!skinCanvas) return;
-  const ctx = skinCanvas.getContext('2d');
-  if (cachedImageObj) {
-    drawSkinFront(ctx, cachedImageObj, currentModel, skinCanvas.width, skinCanvas.height);
-  } else {
-    drawDefaultSteve(ctx, currentModel, skinCanvas.width, skinCanvas.height);
-  }
+  drawSkinFront(skinCanvas.getContext('2d'), source, currentModel, skinCanvas.width, skinCanvas.height);
 }
 
 // ── Load skin for active account ──────────────────────────────
 export async function loadActiveAccountSkin() {
   const acc = getActiveAccount();
   if (!acc) {
+    currentSkinData = null;
+    cachedImageObj = null;
+    renderPreview();
     if (sidebarSkinBadge) {
       setText(sidebarSkinBadge, 'Steve');
       sidebarSkinBadge.className = 'rail-count';

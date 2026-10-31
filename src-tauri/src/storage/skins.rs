@@ -66,7 +66,7 @@ fn remove_regular_file(path: &Path) -> Result<(), String> {
     }
 }
 
-fn atomic_write_regular(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn atomic_write_regular(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
 
     let parent = path

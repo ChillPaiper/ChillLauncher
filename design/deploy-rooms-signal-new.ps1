@@ -6,15 +6,15 @@ if ($Deploy -and $PackageOnly) { throw 'Choose one deployment mode' }
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $serviceRoot = Join-Path $projectRoot 'rooms-service'
-$server = '185.236.24.82'
+$server = '201.8.90.9'
 $domain = 'rooms.chillpaiper.ru'
-$expectedFingerprint = 'SHA256:YOqzOIM1MktAhnvAlhZLMNJoFkVjLLsRcpvfjhazSAY'
+$expectedFingerprint = 'SHA256:PTJ2a+tpXjsaYk+J/L9o90gofARh16AGmI5UB5xvijo'
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 $ssh = $Tools.ssh
 $scp = $Tools.scp
 $scan = $Tools.keyscan
 $keygen = $Tools.keygen
-$key = Join-Path $env:USERPROFILE '.ssh\chilllauncher_vps_ed25519'
+$key = Join-Path $env:USERPROFILE '.ssh\id_ed25519'
 $files = @('package.json', 'package-lock.json', 'server.mjs', 'server.test.mjs',
   'deploy/Caddyfile.new-vps', 'deploy/chilllauncher-rooms-signal.service')
 foreach ($relative in $files) {

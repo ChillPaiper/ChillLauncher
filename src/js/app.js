@@ -14,6 +14,8 @@ import { initThemes } from './themes.js';
 import { initSeasonalWeather } from './seasonal-weather.js';
 import { initModsManager, updateAllContentCounts } from './mods.js';
 import { initSkinManager, loadActiveAccountSkin } from './skins.js';
+import { initBuilds, getActiveBuild } from './builds.js';
+import { initHome } from './home.js';
 import { initCustomSelects } from './custom-select.js';
 import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
@@ -299,6 +301,7 @@ async function launchSelectedGame(serverOverride = null) {
       server: serverOverride ?? (localStorage.getItem('quick_server')?.trim() || null),
       isolateMods: localStorage.getItem('isolate_mods') !== 'false',
       launcherBehavior: localStorage.getItem('launcher_behavior') || 'hide_restore',
+      build: getActiveBuild()?.id || null,
     });
 
     toast(`Minecraft ${version.id} запущен!`, 'success');
@@ -357,10 +360,12 @@ async function boot() {
   initLauncherUpdates({ supported: platform.installerUpdates, version: platform.version });
   await initLogs();
   await initAccounts();
+  initHome();
   initSkinManager();
   await loadActiveAccountSkin();
   await initVersions();
   initRooms({ onPlay: launchSelectedGame, supported: platform.roomsSupported });
+  await initBuilds({ play: launchSelectedGame });
   initModsManager();
   await updateAllContentCounts();
 }

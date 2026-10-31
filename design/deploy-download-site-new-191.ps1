@@ -1,4 +1,4 @@
-# Publish the 1.9.0 download site on the existing download VPS.
+# Publish the 1.9.1 download site on the existing download VPS.
 # -Deploy stages the site; -VerifyLive confirms public traffic after DNS changes.
 param([switch]$Deploy, [switch]$PackageOnly, [switch]$VerifyLive,
     [string]$DeploymentId)
@@ -8,19 +8,19 @@ $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $siteRoot = Join-Path $projectRoot 'download-site-beta'
-$releaseRoot = Join-Path $projectRoot 'release-1.9.0'
-$siteRelease = Join-Path $siteRoot 'release-1.9.0'
-$server = '185.236.24.82'
+$releaseRoot = Join-Path $projectRoot 'release-1.9.1'
+$siteRelease = Join-Path $siteRoot 'release-1.9.1'
+$server = '201.8.90.9'
 $domain = 'download.chillpaiper.ru'
 $remote = "root@$server"
-$expectedHostFingerprint = 'SHA256:YOqzOIM1MktAhnvAlhZLMNJoFkVjLLsRcpvfjhazSAY'
+$expectedHostFingerprint = 'SHA256:PTJ2a+tpXjsaYk+J/L9o90gofARh16AGmI5UB5xvijo'
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 $ssh = $Tools.ssh
 $scp = $Tools.scp
 $scan = $Tools.keyscan
 $keygen = $Tools.keygen
-$key = Join-Path $env:USERPROFILE '.ssh\chilllauncher_vps_ed25519'
-$applySource = Join-Path $PSScriptRoot 'apply-download-site-new-190.sh'
+$key = Join-Path $env:USERPROFILE '.ssh\id_ed25519'
+$applySource = Join-Path $PSScriptRoot 'apply-download-site-new-191.sh'
 $curl = 'C:\Windows\System32\curl.exe'
 $selectedModes = @($Deploy, $PackageOnly, $VerifyLive) | Where-Object { $_ }
 if (@($selectedModes).Count -gt 1) {
@@ -35,18 +35,31 @@ function Assert-LastExit([string]$message) {
 # before the banner. Retry only connection failures: ssh exits with 255 for
 # those, while a remote command reports its own exit code.
 function Invoke-Ssh([string]$command) {
-    for ($attempt = 1; ; $attempt++) {
-        $output = & $ssh @options $remote $command
-        if ($LASTEXITCODE -ne 255 -or $attempt -ge 8) { return $output }
-        Start-Sleep -Seconds 3
+    # ssh writes the banner error to stderr; under Stop that would throw before the retry check.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        for ($attempt = 1; ; $attempt++) {
+            $output = & $ssh @options $remote $command
+            if ($LASTEXITCODE -ne 255 -or $attempt -ge 8) { return $output }
+            Start-Sleep -Seconds 3
+        }
+    } finally {
+        $ErrorActionPreference = $previous
     }
 }
 
 function Invoke-Scp([string]$source, [string]$target) {
-    for ($attempt = 1; ; $attempt++) {
-        & $scp @options $source $target
-        if ($LASTEXITCODE -eq 0 -or $attempt -ge 8) { return }
-        Start-Sleep -Seconds 3
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        for ($attempt = 1; ; $attempt++) {
+            & $scp @options $source $target
+            if ($LASTEXITCODE -eq 0 -or $attempt -ge 8) { return }
+            Start-Sleep -Seconds 3
+        }
+    } finally {
+        $ErrorActionPreference = $previous
     }
 }
 
@@ -62,13 +75,13 @@ if ($VerifyLive) {
     $public = & $curl --fail --silent --show-error --max-time 20 $url
     Assert-LastExit 'Public download site is unavailable'
     if ($public.Trim() -cne $DeploymentId) { throw 'Public DNS or proxy still serves the old VPS' }
-    $paths = @('/', '/release-1.9.0/ChillLauncher.exe',
-        '/release-1.9.0/ChillLauncher-Setup-1.9.0.exe', '/release-1.9.0/SHA256SUMS.txt', '/release-1.9.0/Wintun-LICENSE.txt')
+    $paths = @('/', '/release-1.9.1/ChillLauncher.exe',
+        '/release-1.9.1/ChillLauncher-Setup-1.9.1.exe', '/release-1.9.1/SHA256SUMS.txt', '/release-1.9.1/Wintun-LICENSE.txt')
     $paths += '/downloads.js', '/downloads.css'
-    $paths += '/release-1.9.0/ChillLauncher-1.9.0-linux-amd64.deb'
-    $paths += '/release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.AppImage'
-    $paths += '/release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.pkg.tar.zst'
-    $paths += '/release-1.9.0/INSTALL-LINUX.md'
+    $paths += '/release-1.9.1/ChillLauncher-1.9.1-linux-amd64.deb'
+    $paths += '/release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.AppImage'
+    $paths += '/release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.pkg.tar.zst'
+    $paths += '/release-1.9.1/INSTALL-LINUX.md'
     $paths += '/google3d6c0f92114ea1a6.html'
     $paths += '/themes/v2/end.json', '/themes/v2/end.png'
     foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year', 'spring', 'summer')) {
@@ -111,19 +124,19 @@ $siteFiles = @(
     'themes/v1/spring.json', 'themes/v1/summer.json',
     'themes/v1/autumn.png', 'themes/v1/halloween.png',
     'themes/v1/winter.png', 'themes/v1/new-year.png',
-    'release-1.9.0/ChillLauncher.exe',
-    'release-1.9.0/ChillLauncher-Setup-1.9.0.exe',
-    'release-1.9.0/SHA256SUMS.txt',
-    'release-1.9.0/Wintun-LICENSE.txt',
-    'release-1.9.0/ChillLauncher-1.9.0-linux-amd64.deb',
-    'release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.AppImage',
-    'release-1.9.0/ChillLauncher-1.9.0-linux-x86_64.pkg.tar.zst',
-    'release-1.9.0/INSTALL-LINUX.md'
+    'release-1.9.1/ChillLauncher.exe',
+    'release-1.9.1/ChillLauncher-Setup-1.9.1.exe',
+    'release-1.9.1/SHA256SUMS.txt',
+    'release-1.9.1/Wintun-LICENSE.txt',
+    'release-1.9.1/ChillLauncher-1.9.1-linux-amd64.deb',
+    'release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.AppImage',
+    'release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.pkg.tar.zst',
+    'release-1.9.1/INSTALL-LINUX.md'
 )
 # Older releases are not kept locally. They stay on the server: their entries are
 # copied from the live manifest and the apply script hard-links the files.
 # Releases before 1.8.1 were already removed from the server.
-$carriedReleases = @('release-1.8.1', 'release-1.8.2', 'release-1.8.3', 'release-1.8.4', 'release-1.8.5')
+$carriedReleases = @('release-1.8.1', 'release-1.8.2', 'release-1.8.3', 'release-1.8.4', 'release-1.8.5', 'release-1.9.0')
 foreach ($relative in $siteFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $siteRoot $relative) -PathType Leaf)) {
         throw "Site file missing: $relative"
@@ -160,19 +173,19 @@ foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year')) {
 
 $html = Get-Content -LiteralPath (Join-Path $siteRoot 'index.html') -Raw -Encoding UTF8
 $updateMetadata = Get-Content -LiteralPath (Join-Path $siteRoot 'launcher/latest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$updateBinary = Join-Path $siteRelease 'ChillLauncher-Setup-1.9.0.exe'
-if ($updateMetadata.version -cne '1.9.0' -or
-    $updateMetadata.url -cne 'https://download.chillpaiper.ru/release-1.9.0/ChillLauncher-Setup-1.9.0.exe?build=20261028-release190' -or
+$updateBinary = Join-Path $siteRelease 'ChillLauncher-Setup-1.9.1.exe'
+if ($updateMetadata.version -cne '1.9.1' -or
+    $updateMetadata.url -cne 'https://download.chillpaiper.ru/release-1.9.1/ChillLauncher-Setup-1.9.1.exe?build=20261031-release191' -or
     $updateMetadata.size -ne (Get-Item -LiteralPath $updateBinary).Length -or
     $updateMetadata.sha256 -cne (Get-FileHash -LiteralPath $updateBinary -Algorithm SHA256).Hash.ToLowerInvariant()) {
     throw 'Launcher update metadata differs from the verified installer'
 }
-foreach ($reference in @('downloads.css', 'release-1.9.0/ChillLauncher.exe', 'release-1.9.0/ChillLauncher-Setup-1.9.0.exe')) {
+foreach ($reference in @('downloads.css', 'release-1.9.1/ChillLauncher.exe', 'release-1.9.1/ChillLauncher-Setup-1.9.1.exe')) {
     if (-not $html.Contains($reference)) { throw "The page does not link to $reference" }
 }
-if (-not $html.Contains('1.9.0')) { throw 'The page does not identify release 1.9.0' }
+if (-not $html.Contains('1.9.1')) { throw 'The page does not identify release 1.9.1' }
 
-foreach ($fileName in @('ChillLauncher.exe', 'ChillLauncher-Setup-1.9.0.exe')) {
+foreach ($fileName in @('ChillLauncher.exe', 'ChillLauncher-Setup-1.9.1.exe')) {
     $source = Join-Path $releaseRoot $fileName
     $siteCopy = Join-Path $siteRelease $fileName
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Release file missing: $source" }
@@ -266,8 +279,21 @@ try {
     }
     foreach ($carried in $carriedReleases) {
         $entries = @($oldHashes.Keys | Where-Object { $_.StartsWith("$carried/") } | Sort-Object)
-        if ($entries.Count -eq 0) { throw "The live site has no files for $carried" }
-        foreach ($relative in $entries) { $manifest += "$($oldHashes[$relative])  $relative" }
+        if ($entries.Count -gt 0) {
+            foreach ($relative in $entries) { $manifest += "$($oldHashes[$relative])  $relative" }
+            continue
+        }
+        # The previous server was replaced, so nothing is live to reuse: upload the local copy in full.
+        $localFiles = @(Get-ChildItem -LiteralPath (Join-Path $siteRoot $carried) -File -ErrorAction SilentlyContinue)
+        if ($localFiles.Count -eq 0) { throw "Neither the live site nor the local folder has $carried" }
+        foreach ($file in $localFiles) {
+            $relative = "$carried/$($file.Name)"
+            $destination = Join-Path $stageSite $relative
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            Copy-Item -LiteralPath $file.FullName -Destination $destination
+            $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            $manifest += "$hash  $relative"
+        }
     }
     [IO.File]::WriteAllLines((Join-Path $stageSite 'SHA256SUMS'), [string[]]$manifest,
         [Text.UTF8Encoding]::new($false))
@@ -304,7 +330,7 @@ try {
     $applyHash = (Get-FileHash -LiteralPath $applyStaged -Algorithm SHA256).Hash.ToLowerInvariant()
     Invoke-Ssh "printf '%s  %s\n' '$applyHash' '$remoteApply' | sha256sum --status -c - && bash $remoteApply $deploymentId"
     Assert-LastExit 'Remote deployment failed; check the rollback message and Caddy logs'
-    Write-Host "After the DNS cutover, run: .\design\deploy-download-site-new-190.ps1 -VerifyLive -DeploymentId $deploymentId"
+    Write-Host "After the DNS cutover, run: .\design\deploy-download-site-new-191.ps1 -VerifyLive -DeploymentId $deploymentId"
 } finally {
     $resolvedTemp = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
     $resolvedStage = [IO.Path]::GetFullPath($stageRoot)

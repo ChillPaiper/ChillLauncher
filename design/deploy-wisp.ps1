@@ -10,9 +10,9 @@ if ($Deploy -and $VerifyLive) { throw 'Choose one mode: -Deploy or -VerifyLive' 
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $serviceRoot = Join-Path $projectRoot 'vpn-service'
-$server = '185.236.24.82'
+$server = '201.8.90.9'
 $domain = 'wisp.chillpaiper.ru'
-$expectedFingerprint = 'SHA256:YOqzOIM1MktAhnvAlhZLMNJoFkVjLLsRcpvfjhazSAY'
+$expectedFingerprint = 'SHA256:PTJ2a+tpXjsaYk+J/L9o90gofARh16AGmI5UB5xvijo'
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 
 if ($VerifyLive) {

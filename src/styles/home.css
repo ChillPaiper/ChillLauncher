@@ -1,0 +1,92 @@
+/* Home, right column: the account's 3D skin on top, the player's numbers under it (js/home.js). */
+.stage {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  column-gap: 48px;
+}
+.stage-side {
+  position: relative; z-index: 2; align-self: stretch;
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  padding: 28px 0 24px;
+}
+
+/* The skin takes whatever height the numbers leave. */
+.player-view { position: relative; flex: 1 1 auto; min-height: 150px; cursor: grab; }
+.player-view:active { cursor: grabbing; }
+.player-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage-side.no-player .player-view { display: none; }
+
+.player-head { flex: none; margin-top: 4px; text-align: center; }
+.player-name { font-size: 24px; font-weight: 600; line-height: 1.15; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-sub { margin-top: 4px; min-height: 1.4em; font-size: var(--text-sm); color: var(--muted); }
+
+/* Numbers as a small data sheet: one condensed hero figure, weekly bars, three figures. */
+.stats { flex: none; margin-top: 20px; }
+.stats-hero { display: flex; align-items: flex-end; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.stats-big {
+  font-size: 92px; font-weight: 700; font-stretch: 75%;
+  line-height: .82; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+.stats-big-label { display: flex; flex-direction: column; padding-bottom: .15em; font-size: var(--text-sm); line-height: 1.4; color: var(--muted); }
+.stats-big-label span { max-width: 13em; }
+.stats-big-unit { font-size: 20px; font-weight: 600; line-height: 1.1; color: var(--accent-light); }
+
+.stats-weeks { margin-top: 20px; }
+.stats-bars { display: grid; grid-template-columns: repeat(12, 1fr); align-items: end; gap: 5px; height: 48px; border-bottom: 1px solid var(--line-strong); }
+.stats-bars span {
+  height: calc(var(--h, 0) * 100%); border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  transform-origin: bottom;
+  transition: height 700ms var(--spring), background var(--fast) var(--ease);
+}
+.stats-bars span:hover { background: color-mix(in srgb, var(--text) 34%, transparent); }
+.stats-bars span.is-now { background: var(--accent); }
+.stats-axis { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; font-size: var(--text-xs); color: var(--faint); }
+.stats-axis b { font-weight: 600; color: var(--text); }
+
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; border-top: 1px solid var(--line); }
+.stats-grid > div { min-width: 0; padding: 10px 0 0 14px; border-left: 1px solid var(--line); }
+.stats-grid > div:first-child { padding-left: 0; border-left: 0; }
+.stats-grid dt { font-size: var(--text-xs); color: var(--muted); }
+.stats-grid dd { margin-top: 2px; font-size: 26px; font-weight: 600; font-stretch: 85%; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats-last { margin-top: 16px; font-size: var(--text-sm); line-height: 1.5; color: var(--muted); }
+.stage-side.is-empty .stats-weeks { display: none; }
+
+/* Entrance after the title: the skin rises on the spring, the numbers cascade, the bars grow. */
+@keyframes side-rise { from { opacity: 0; translate: 0 18px; } }
+@keyframes side-bar { from { scale: 1 0; } }
+.stage.is-entering .player-view { animation: side-rise 900ms 160ms var(--spring) backwards; }
+.stage.is-entering .player-head { animation: side-rise 760ms 300ms var(--spring-soft) backwards; }
+.stage.is-entering .stats-hero { animation: side-rise 800ms 380ms var(--spring) backwards; }
+.stage.is-entering .stats-bars span { animation: side-bar 760ms calc(480ms + var(--n, 0) * 35ms) var(--spring) backwards; }
+.stage.is-entering :is(.stats-axis, .stats-grid) { animation: side-rise 700ms 680ms var(--spring-soft) backwards; }
+.stage.is-entering .stats-last { animation: side-rise 700ms 760ms var(--spring-soft) backwards; }
+
+/* Short windows: the last game goes first, then the bars, then the figures shrink. */
+@media (max-height: 860px) {
+  .stage-side:not(.is-empty) .stats-last { display: none; }
+}
+@media (max-height: 720px) {
+  .stage-side { padding: 16px 0 14px; }
+  .player-name { font-size: 20px; }
+  .stats { margin-top: 12px; }
+  .stats-weeks, .stats-last { display: none; }
+  .stats-hero { padding-top: 12px; }
+  .stats-big { font-size: 64px; }
+  .stats-grid { margin-top: 12px; }
+  .stats-grid > div { padding-top: 8px; }
+  .stats-grid dd { font-size: 20px; }
+}
+@media (max-width: 1100px) {
+  .stage { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); column-gap: 28px; }
+  .stage-text { max-width: 340px; }
+}
+
+/* Large windows: more air and a wider column. */
+@media (min-width: 1700px) and (min-height: 900px) {
+  .stage { grid-template-columns: minmax(0, 1fr) 460px; column-gap: 96px; padding: 0 max(88px, calc((100% - 1400px) / 2)); }
+  .stage-side { padding: 40px 0 36px; }
+  .player-name { font-size: 28px; }
+  .stats-big { font-size: 120px; }
+  .stats-bars { height: 64px; }
+  .stats-grid dd { font-size: 30px; }
+}
