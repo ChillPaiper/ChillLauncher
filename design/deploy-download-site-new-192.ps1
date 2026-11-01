@@ -249,7 +249,9 @@ try {
     }
 
     for ($attempt = 1; $attempt -le 8; $attempt++) {
-        $hostKey = & $scan -T 10 -t ed25519 $server 2>$null
+        # Git's ssh-keyscan sometimes dies at start-up (cygwin "add_item ... errno 1"); under
+        # ErrorActionPreference Stop its stderr would end the script, so retry it instead.
+        try { $hostKey = & $scan -T 10 -t ed25519 $server 2>$null } catch { $hostKey = $null }
         if ($LASTEXITCODE -eq 0 -and $hostKey) { break }
         Start-Sleep -Seconds 3
     }
