@@ -33,7 +33,8 @@ def request(path, data=None, method=None, content_type='application/json'):
         'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ChillLauncher-release-publisher'})
     if body is not None: req.add_header('Content-Type', content_type)
     try:
-        with urllib.request.urlopen(req, timeout=180) as response: return json.load(response)
+        # Uploads of the 88 MB AppImage can outlast 180 s on a slow uplink.
+        with urllib.request.urlopen(req, timeout=1800 if url.startswith('https://uploads.github.com/') else 180) as response: return json.load(response)
     except urllib.error.HTTPError as error:
         raise SystemExit(f'GitHub HTTP {error.code}; stopped without printing credentials')
 
