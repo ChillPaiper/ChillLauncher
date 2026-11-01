@@ -10,7 +10,8 @@ use std::sync::Mutex;
 const MAX_BUILDS: usize = 100;
 const MAX_NAME_CHARS: usize = 48;
 const MAX_FILE_BYTES: u64 = 512 * 1024;
-const LOADERS: [&str; 6] = ["vanilla", "fabric", "forge", "neoforge", "optifine", "forgeoptifine"];
+// Builds hold mods, so only mod loaders (vanilla and plain OptiFine take no mods).
+const LOADERS: [&str; 3] = ["fabric", "forge", "neoforge"];
 
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -200,6 +201,11 @@ mod tests {
         let mut bad = input(None, "a");
         bad.loader = "rift".into();
         assert!(upsert(&mut builds, bad, 0).is_err());
+        for loader in ["vanilla", "optifine"] {
+            let mut no_mods = input(None, "a");
+            no_mods.loader = loader.into();
+            assert!(upsert(&mut builds, no_mods, 0).is_err());
+        }
     }
 
     #[test]

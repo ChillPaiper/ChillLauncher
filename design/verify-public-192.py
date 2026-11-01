@@ -14,7 +14,7 @@ args = parser.parse_args()
 assert re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}', args.deployment)
 origin = 'https://download.chillpaiper.ru'
 def read(path, method=None):
-    req = Request(origin + path, method=method, headers={'User-Agent':'ChillLauncher/1.9.1', 'Cache-Control':'no-cache'})
+    req = Request(origin + path, method=method, headers={'User-Agent':'ChillLauncher/1.9.2', 'Cache-Control':'no-cache'})
     return urlopen(req, timeout=45)
 with read('/deployment-id.txt?check='+args.deployment) as response:
     assert response.read().decode().strip() == args.deployment
@@ -32,14 +32,14 @@ for name in ['index.html', 'downloads.js', 'downloads.css', 'google3d6c0f92114ea
 with read('/launcher/latest.json?check='+args.deployment) as response:
     assert 'no-store' in response.headers.get('Cache-Control', '').lower()
     assert json.load(response) == json.loads((root/'download-site-beta/launcher/latest.json').read_bytes())
-release = root/'release-1.9.1'
-with read('/release-1.9.1/SHA256SUMS.txt?check='+args.deployment) as response:
+release = root/'release-1.9.2'
+with read('/release-1.9.2/SHA256SUMS.txt?check='+args.deployment) as response:
     assert response.read() == (release/'SHA256SUMS.txt').read_bytes()
 def verify(line):
     expected, name = line.split('  ', 1)
     size = 0
     digest = hashlib.sha256()
-    with read('/release-1.9.1/'+name+'?check='+args.deployment) as response:
+    with read('/release-1.9.2/'+name+'?check='+args.deployment) as response:
         for chunk in iter(lambda: response.read(1048576), b''):
             digest.update(chunk)
             size += len(chunk)
@@ -49,8 +49,8 @@ def verify(line):
 with ThreadPoolExecutor(max_workers=3) as pool:
     list(pool.map(verify, (release/'SHA256SUMS.txt').read_text().splitlines()))
 # Older releases are no longer kept locally; the server must still serve them in full.
-for previous in ['1.9.0']:
+for previous in ['1.9.1']:
     for name in ['ChillLauncher.exe',f'ChillLauncher-Setup-{previous}.exe']:
         with read(f'/release-{previous}/{name}', method='HEAD') as response:
             assert int(response.headers['Content-Length']) > 1048576, f'release-{previous}/{name}'
-print('Public 1.9.1 site, all installer checksums, updater and older downloads verified')
+print('Public 1.9.2 site, all installer checksums, updater and older downloads verified')

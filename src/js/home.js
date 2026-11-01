@@ -1,9 +1,11 @@
-// Home, right column: the active account's skin in 3D, standing still (animations come later),
-// and the player's own numbers from the local play history.
+// Home, right column: the active account's skin in 3D (now and then it plays a short idle clip
+// and its head follows the cursor, see home-motion.js), and the player's own numbers from the
+// local play history.
 // The skin and its body type come from skins.js ('chill-skin'), so home and the Skin page match.
 
 import { setText, t, getLanguage } from './i18n.js';
 import { getActiveAccount } from './accounts.js';
+import { createMotion } from './home-motion.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -16,8 +18,8 @@ const MONTHS = ['января', 'февраля', 'марта', 'апреля', 
 const WEEKS = 12;
 
 // ── 3D skin ──────────────────────────────────────────────────
-// The skin stands still, so the view draws only while it is being turned (at the display's
-// full rate, like the Skin page) and for a moment after, while the turn eases out.
+// The view draws only while the player turns it (at the display's full rate, like the Skin
+// page) and for a moment after, or while home-motion.js moves the model.
 // The rest of the time it costs nothing, even on integrated graphics.
 let viewer = null;
 let viewerFailed = false;
@@ -48,6 +50,11 @@ function ensureViewer() {
     viewer.playerWrapper.position.y = -1.5;
     viewer.cameraLight.intensity = 0.9;
     viewer.animation = null;
+
+    // Pages lie over the home stage, so home counts as visible while none is open.
+    const motion = createMotion(viewer, { canvas, isVisible: () => !document.querySelector('.modal-overlay.page:not(.hidden)') });
+    fetch('assets/home-animations.json').then(response => response.json()).then(data => motion.load(data))
+      .catch(error => console.warn('Home animations are unavailable:', error));
 
     canvas.addEventListener('pointerdown', () => drawFor(0));
     window.addEventListener('pointerup', () => { if (!viewer.renderPaused) drawFor(1200); });

@@ -1,0 +1,239 @@
+// Home skin motion: short idle clips made in Blender (assets/home-animations.json, built and
+// exported by design/anim/) and a head that follows the cursor. It draws only while something
+// moves, so standing still costs nothing, even on integrated graphics.
+
+const REST = {
+  head: [0, 0, 0], body: [0, -6, 0], rightArm: [-5, -2, 0], leftArm: [5, -2, 0],
+  rightLeg: [-1.9, -12, -0.1], leftLeg: [1.9, -12, -0.1],
+};
+const PARTS = Object.keys(REST);
+const MAX_YAW = 45 * Math.PI / 180;
+const MAX_PITCH = 20 * Math.PI / 180;
+const AHEAD = 28;       // skin pixels in front of the face where the gaze meets the cursor's ray
+const NOTICE = 0.2;     // s: freezes for a moment when the cursor appears
+const BLEND = 0.35;     // s: from the frozen pose into following
+const IDLE = 3.5;       // s without movement before it stops watching
+const HOLD = 0.5;       // s it keeps looking at the last point
+const RETURN = 0.8;     // s back to the rest pose
+const FOLLOW = 8;       // 1/s: how quickly the head catches up with the cursor
+const EVERY = 30;       // s between chances of an idle clip
+// Each clip's chance at a check (the owner's numbers); the remaining 10 % nothing plays.
+// A clip that has played sits out until the others have played too, and its share goes to them.
+const CHANCES = { look: 0.30, stare: 0.20, wave: 0.15, stretch: 0.15, doze: 0.10 };
+const ANY = Object.values(CHANCES).reduce((sum, chance) => sum + chance, 0);
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = x => x * x * (3 - 2 * x);
+const easeOut = x => 1 - Math.pow(1 - x, 3);
+
+export function createMotion(viewer, { canvas, manual = false, isVisible = () => true } = {}) {
+  const skin = viewer.playerObject.skin;
+  const V3 = skin.position.constructor;
+  const Q = skin.quaternion.constructor;
+  const qa = new Q(), qb = new Q(), va = new V3(), vb = new V3();
+  const snap = Object.fromEntries(PARTS.map(name => [name, { p: new V3(), q: new Q() }]));
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const look = { yaw: 0, pitch: 0, roll: 0 };
+  const goal = { yaw: 0, pitch: 0, roll: 0 };
+  const from = { yaw: 0, pitch: 0, roll: 0 };
+  let data = null;
+  let clock = 0;
+  let mode = 'rest';          // rest | clip | follow | return
+  let clip = null, clipAt = 0, lastClip = '';
+  const played = new Set();
+  let pointer = null, movedAt = 0, noticedAt = 0, stillAt = 0, returnAt = 0, blending = false;
+  let raf = 0, last = 0;
+
+  function applyClip(c, t) {
+    skin.resetJoints();
+    const f = Math.min(t * data.fps, c.frames - 1);
+    const i = Math.floor(f), j = Math.min(i + 1, c.frames - 1), a = f - i;
+    for (const name in c.parts) {
+      const track = c.parts[name], part = skin[name];
+      if (track.q) part.quaternion.slerpQuaternions(qa.fromArray(track.q, i * 4), qb.fromArray(track.q, j * 4), a);
+      if (track.p) part.position.lerpVectors(va.fromArray(track.p, i * 3), vb.fromArray(track.p, j * 3), a);
+    }
+  }
+
+  // The torso turns with a fifth of the head's angle; the arms ride along with it.
+  function applyLook(l) {
+    skin.resetJoints();
+    const twist = l.yaw * 0.2, c = Math.cos(twist), s = Math.sin(twist);
+    skin.body.rotation.y = twist;
+    for (const name of ['rightArm', 'leftArm']) {
+      const [x, y, z] = REST[name];
+      skin[name].position.set(x * c + z * s, y, z * c - x * s);
+      skin[name].rotation.y = twist;
+    }
+    skin.head.rotation.set(l.pitch, l.yaw, l.roll, 'YXZ');
+  }
+
+  // Where the head should look: the point on the cursor's ray a little in front of the face.
+  function aim(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const camera = viewer.camera;
+    camera.updateMatrixWorld();
+    skin.updateWorldMatrix(true, false);
+    const origin = camera.getWorldPosition(new V3());
+    const ray = new V3((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2, 0.5)
+      .unproject(camera).sub(origin).normalize();
+    const face = skin.localToWorld(new V3(0, 4, 0));
+    const point = skin.worldToLocal(origin.clone().addScaledVector(ray, face.distanceTo(origin) - AHEAD));
+    point.y -= 4;
+    goal.yaw = clamp(Math.atan2(point.x, point.z), -MAX_YAW, MAX_YAW);
+    goal.pitch = clamp(Math.atan2(-point.y, Math.hypot(point.x, point.z)), -MAX_PITCH, MAX_PITCH);
+    goal.roll = clamp(-0.1 * goal.yaw, -0.07, 0.07);
+  }
+
+  function snapshot() {
+    for (const name of PARTS) {
+      snap[name].p.copy(skin[name].position);
+      snap[name].q.copy(skin[name].quaternion);
+    }
+  }
+
+  function mixSnapshot(w) {
+    for (const name of PARTS) {
+      const part = skin[name];
+      qa.copy(part.quaternion);
+      part.quaternion.copy(snap[name].q).slerp(qa, w);
+      part.position.lerpVectors(snap[name].p, part.position, w);
+    }
+  }
+
+  function startFollowing() {
+    if (mode === 'clip') {
+      snapshot();
+      blending = true;
+      clip = null;
+      look.yaw = look.pitch = look.roll = 0;
+    } else {
+      blending = false;
+    }
+    if (mode !== 'return') noticedAt = clock;
+    mode = 'follow';
+    stillAt = 0;
+  }
+
+  function step(dt) {
+    clock += dt;
+    if (mode === 'clip') {
+      const t = clock - clipAt;
+      if (t >= clip.duration) {
+        mode = 'rest';
+        clip = null;
+        skin.resetJoints();
+      } else {
+        applyClip(clip, t);
+      }
+    } else if (mode === 'follow') {
+      const watching = pointer && clock - movedAt < IDLE && isVisible();
+      if (watching) {
+        stillAt = 0;
+        if (clock - noticedAt >= NOTICE) aim(pointer.x, pointer.y);
+        else Object.assign(goal, look);
+      } else {
+        stillAt ||= clock;
+        Object.assign(goal, look);
+        if (clock - stillAt >= HOLD) {
+          mode = 'return';
+          returnAt = clock;
+          Object.assign(from, look);
+        }
+      }
+      const k = 1 - Math.exp(-FOLLOW * dt);
+      for (const axis in look) look[axis] += (goal[axis] - look[axis]) * k;
+      applyLook(look);
+      if (blending) {
+        const w = smooth(clamp((clock - noticedAt - NOTICE) / BLEND, 0, 1));
+        if (w >= 1) blending = false;
+        else mixSnapshot(w);
+      }
+    }
+    if (mode === 'return') {
+      const u = (clock - returnAt) / RETURN;
+      if (u >= 1) {
+        mode = 'rest';
+        look.yaw = look.pitch = look.roll = 0;
+        skin.resetJoints();
+      } else {
+        const keep = 1 - easeOut(u);
+        for (const axis in look) look[axis] = from[axis] * keep;
+        applyLook(look);
+      }
+    }
+    // While the player turns the model, skinview3d's own loop draws.
+    if (viewer.renderPaused) viewer.render();
+  }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    step(dt);
+    if (mode !== 'rest') raf = requestAnimationFrame(frame);
+  }
+
+  function wake() {
+    if (manual || raf) return;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function play(name) {
+    if (!data || mode !== 'rest') return false;
+    const found = data.clips.find(c => c.name === name);
+    if (!found) return false;
+    clip = found;
+    clipAt = clock;
+    lastClip = name;
+    mode = 'clip';
+    wake();
+    return true;
+  }
+
+  function pointerAt(x, y) {
+    if (reduce.matches || !isVisible()) return;
+    pointer = { x, y };
+    movedAt = clock;
+    if (mode !== 'follow') startFollowing();
+    wake();
+  }
+
+  function pointerLeave() {
+    pointer = null;
+  }
+
+  window.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') pointerAt(event.clientX, event.clientY); });
+  document.documentElement.addEventListener('pointerleave', pointerLeave);
+  window.addEventListener('blur', pointerLeave);
+  function pick() {
+    let left = data.clips.filter(c => CHANCES[c.name] && !played.has(c.name));
+    if (!left.length) {
+      played.clear();
+      left = data.clips.filter(c => CHANCES[c.name] && c.name !== lastClip);
+    }
+    const total = left.reduce((sum, c) => sum + CHANCES[c.name], 0);
+    let roll = Math.random() * total;
+    return left.find(c => (roll -= CHANCES[c.name]) < 0) || left.at(-1);
+  }
+
+  if (!manual) {
+    setInterval(() => {
+      if (!data || mode !== 'rest' || document.hidden || reduce.matches || !isVisible() || Math.random() >= ANY) return;
+      const next = pick();
+      if (next && play(next.name)) played.add(next.name);
+    }, EVERY * 1000);
+  }
+
+  return {
+    load(json) { data = json; },
+    get ready() { return !!data; },
+    play,
+    step,
+    pointerAt,
+    pointerLeave,
+    get mode() { return mode; },
+  };
+}

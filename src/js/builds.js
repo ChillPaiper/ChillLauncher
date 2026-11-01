@@ -98,7 +98,8 @@ function fillVersionOptions(selected) {
 function openForm(build = null) {
   editing = build;
   fillVersionOptions(build?.version);
-  loaderInput.value = build?.loader || (document.getElementById('loader-select')?.value !== 'vanilla' ? document.getElementById('loader-select').value : 'fabric');
+  // Builds are for mods, so only mod loaders are offered; anything else falls back to Fabric.
+  loaderInput.value = build?.loader || document.getElementById('loader-select')?.value || 'fabric';
   if (!loaderInput.value) loaderInput.value = 'fabric';
   nameInput.value = build?.name || '';
   setText(saveButton, build ? 'Сохранить' : 'Создать');

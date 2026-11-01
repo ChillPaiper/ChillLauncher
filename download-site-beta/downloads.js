@@ -82,8 +82,8 @@ function fill(linux) {
   clearTimeout(copyTimer);
   text('copy-install-command', 'Копировать');
   if (!linux) {
-    primary.href = `${base}ChillLauncher-Setup-${version}.exe?build=20261031-release191`;
-    secondary.href = `${base}ChillLauncher.exe?build=20261031-release191`;
+    primary.href = `${base}ChillLauncher-Setup-${version}.exe?build=20261101-release192`;
+    secondary.href = `${base}ChillLauncher.exe?build=20261101-release192`;
     secondary.hidden = false;
     text('download-label', 'Скачать для Windows');
     text('download-detail', `Установщик · ${version} · RU / EN`);

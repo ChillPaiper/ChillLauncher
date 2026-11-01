@@ -113,12 +113,12 @@ PY
 test -s "$incoming/index.html"
 test -s "$incoming/downloads.js"
 test -s "$incoming/downloads.css"
-test -s "$incoming/release-1.9.1/ChillLauncher-1.9.1-linux-amd64.deb"
-test -s "$incoming/release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.AppImage"
-test -s "$incoming/release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.pkg.tar.zst"
-test -s "$incoming/release-1.9.1/INSTALL-LINUX.md"
-test -s "$incoming/release-1.9.1/ChillLauncher.exe"
-test -s "$incoming/release-1.9.1/ChillLauncher-Setup-1.9.1.exe"
+test -s "$incoming/release-1.9.2/ChillLauncher-1.9.2-linux-amd64.deb"
+test -s "$incoming/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.AppImage"
+test -s "$incoming/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.pkg.tar.zst"
+test -s "$incoming/release-1.9.2/INSTALL-LINUX.md"
+test -s "$incoming/release-1.9.2/ChillLauncher.exe"
+test -s "$incoming/release-1.9.2/ChillLauncher-Setup-1.9.2.exe"
 [[ "$(cat "$incoming/deployment-id.txt")" == "$id" ]]
 for theme in autumn halloween winter new-year spring summer; do
   test -s "$incoming/themes/v1/$theme.json"
@@ -198,7 +198,7 @@ for attempt in {1..30}; do
   if [[ "$(curl --fail --silent --max-time 5 'http://127.0.0.1:9087/deployment-id.txt')" == "$id" ]] && \
       curl --fail --silent --max-time 5 'http://127.0.0.1:9087/' -o /dev/null && \
       curl --fail --silent --max-time 5 --head \
-        'http://127.0.0.1:9087/release-1.9.1/ChillLauncher-Setup-1.9.1.exe' -o /dev/null && \
+        'http://127.0.0.1:9087/release-1.9.2/ChillLauncher-Setup-1.9.2.exe' -o /dev/null && \
       curl --fail --silent --max-time 5 --head \
         'http://127.0.0.1:9087/themes/v1/autumn.json' -o /dev/null && \
       curl --fail --silent --max-time 5 --head \
@@ -218,7 +218,7 @@ fi
 systemctl is-active --quiet caddy
 systemctl is-active --quiet chilllauncher-rooms
 curl --fail --silent --max-time 5 --head \
-  'http://127.0.0.1:9087/release-1.9.1/ChillLauncher.exe' -o /dev/null
+  'http://127.0.0.1:9087/release-1.9.2/ChillLauncher.exe' -o /dev/null
 for theme in autumn halloween winter new-year spring summer; do
   curl --fail --silent --max-time 5 --head \
     "http://127.0.0.1:9087/themes/v1/$theme.json" -o /dev/null
@@ -232,10 +232,10 @@ for theme in autumn halloween winter new-year; do
     "http://127.0.0.1:9087/themes/v1/$theme.png" -o /dev/null
 done
 
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.1/ChillLauncher-1.9.1-linux-amd64.deb" -o /dev/null
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.AppImage" -o /dev/null
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.1/ChillLauncher-1.9.1-linux-x86_64.pkg.tar.zst" -o /dev/null
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.1/INSTALL-LINUX.md" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-amd64.deb" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.AppImage" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.pkg.tar.zst" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/INSTALL-LINUX.md" -o /dev/null
 
 committed=1
 rm -f -- "$archive"

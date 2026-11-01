@@ -31,18 +31,18 @@ $env:CHILL_INSTALLER_UNINSTALLER_PATH = Join-Path $projectRoot 'uninstaller/targ
 & $cargoBinary build --locked --release --manifest-path 'installer/src-tauri/Cargo.toml'
 if ($LASTEXITCODE -ne 0) { throw 'Custom installer build failed' }
 
-$releaseDir = Join-Path $projectRoot 'release-1.9.1'
+$releaseDir = Join-Path $projectRoot 'release-1.9.2'
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 $portable = Join-Path $releaseDir 'ChillLauncher.exe'
-$setup = Join-Path $releaseDir 'ChillLauncher-Setup-1.9.1.exe'
+$setup = Join-Path $releaseDir 'ChillLauncher-Setup-1.9.2.exe'
 Copy-Item -LiteralPath $env:CHILL_INSTALLER_LAUNCHER_PATH -Destination $portable -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'installer/src-tauri/target/release/installer.exe') -Destination $setup -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'vpn-service/adapter/WINTUN-LICENSE.txt') -Destination (Join-Path $releaseDir 'Wintun-LICENSE.txt') -Force
 
-$siteReleaseDir = Join-Path $projectRoot 'download-site-beta/release-1.9.1'
+$siteReleaseDir = Join-Path $projectRoot 'download-site-beta/release-1.9.2'
 New-Item -ItemType Directory -Force -Path $siteReleaseDir | Out-Null
 Copy-Item -LiteralPath $portable -Destination (Join-Path $siteReleaseDir 'ChillLauncher.exe') -Force
-Copy-Item -LiteralPath $setup -Destination (Join-Path $siteReleaseDir 'ChillLauncher-Setup-1.9.1.exe') -Force
+Copy-Item -LiteralPath $setup -Destination (Join-Path $siteReleaseDir 'ChillLauncher-Setup-1.9.2.exe') -Force
 
 Get-Item -LiteralPath $portable,$setup | Select-Object FullName,Length
 Get-FileHash -Algorithm SHA256 -LiteralPath $portable,$setup | Select-Object Path,Hash

@@ -8,7 +8,7 @@ const require = createRequire(`${tools}/node-tools/node_modules/playwright-core/
 const { chromium } = require('playwright-core');
 const executablePath = process.env.CHILL_BROWSER || 'C:/chrome-win/Chromium.exe';
 const base = process.argv[2] || 'http://127.0.0.1:4185';
-const proof = new URL('./_work191/', import.meta.url);
+const proof = new URL('./_work192/', import.meta.url);
 await mkdir(proof, { recursive:true });
 const browser = await chromium.launch({ headless:true, executablePath });
 const errors = [];
@@ -17,13 +17,13 @@ try {
   const page = await browser.newPage({ viewport:{width:1280,height:1000} });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base);
-  await page.waitForFunction(() => document.getElementById('download-detail').textContent.includes('1.9.1'));
-  assert.match(await page.locator('#download-primary').getAttribute('href'), /ChillLauncher-Setup-1.9.1\.exe/);
+  await page.waitForFunction(() => document.getElementById('download-detail').textContent.includes('1.9.2'));
+  assert.match(await page.locator('#download-primary').getAttribute('href'), /ChillLauncher-Setup-1.9.2\.exe/);
   await page.screenshot({path:fileURLToPath(new URL('site-windows.png', proof)), fullPage:true});
   await page.locator('.os-options label').nth(1).click();
   await distro(page, 'debian');
-  assert.match(await page.locator('#download-primary').getAttribute('href'), /ChillLauncher-1.9.1-linux-amd64\.deb$/);
-  assert.equal(await page.locator('#install-command').textContent(), 'sudo apt install ./ChillLauncher-1.9.1-linux-amd64.deb');
+  assert.match(await page.locator('#download-primary').getAttribute('href'), /ChillLauncher-1.9.2-linux-amd64\.deb$/);
+  assert.equal(await page.locator('#install-command').textContent(), 'sudo apt install ./ChillLauncher-1.9.2-linux-amd64.deb');
   assert.equal(await page.locator('#linux-install-guide').isVisible(), true);
   await page.screenshot({path:fileURLToPath(new URL('site-linux.png', proof)), fullPage:true});
   await distro(page, 'arch');
