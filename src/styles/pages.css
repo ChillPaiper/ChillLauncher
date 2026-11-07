@@ -172,6 +172,7 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 .setting-control { min-width: 0; }
 .setting-control-inline { display: flex; align-items: center; gap: 16px; }
 .setting-control-end { justify-content: flex-end; gap: 8px; }
+.setting-control-end:has(> .switch) { gap: 16px; }
 .setting-meta { margin-left: 6px; font-weight: 500; color: var(--accent-light); }
 
 /* Оформление (appearance.js): a color is a swatch that opens the system picker plus its HEX,

@@ -775,6 +775,11 @@ mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
 Своя картинка за главным экраном: PNG, JPG или WebP до 10 МБ.|Your own picture behind the home screen: PNG, JPG or WebP up to 10 MB.
 Убрать|Remove
 Размытие|Blur
+Размер картинки|Picture size
+«Заполнить» — на весь экран, края могут обрезаться. «Целиком» — видна вся картинка, а по краям её размытая копия. «Растянуть» — на весь экран без обрезки, но пропорции меняются.|“Fill” covers the whole screen and may cut the edges off. “Whole” shows all of the picture with a blurred copy around it. “Stretch” covers the whole screen without cutting, but changes the proportions.
+Заполнить|Fill
+Целиком|Whole
+Растянуть|Stretch
 0 % — картинка чёткая, 100 % — одни цветные пятна.|0 % keeps the picture sharp, 100 % leaves only patches of color.
 Своя картинка|Your picture
 Картинка больше 10 МБ.|The picture is larger than 10 MB.

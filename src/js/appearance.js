@@ -7,7 +7,7 @@
 
 import { t } from './i18n.js';
 import { toast } from './toast.js';
-import { setHomePicture, setHomePictureBlur } from './home-picture.js';
+import { FITS, setHomePicture, setHomePictureBlur, setHomePictureFit } from './home-picture.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -109,11 +109,12 @@ function fromBase64(data, type) {
 }
 
 const pictureBlur = () => Math.min(100, Math.max(0, Number(read('home_picture_blur')) || 0));
+const pictureFit = () => (FITS.includes(read('home_picture_fit')) ? read('home_picture_fit') : 'cover');
 
 // Shows the picture the launcher keeps for home, or none.
 async function loadPicture() {
   const picture = await invoke('read_home_picture');
-  await setHomePicture(picture ? fromBase64(picture.data, picture.mime) : null, pictureBlur());
+  await setHomePicture(picture ? fromBase64(picture.data, picture.mime) : null, { blur: pictureBlur(), fit: pictureFit() });
   return Boolean(picture);
 }
 
@@ -171,6 +172,7 @@ export function initAppearance() {
   const blur = document.getElementById('look-blur');
   const blurTrack = document.getElementById('look-blur-track');
   const blurValue = document.getElementById('look-blur-value');
+  const pictureFitSelect = document.getElementById('look-picture-fit');
   const customHome = document.getElementById('look-custom-home');
 
   const current = () => storedColors() || { ...DEFAULT_COLORS };
@@ -195,10 +197,15 @@ export function initAppearance() {
     blurTrack.style.setProperty('--ram-p', value / 100);
     blurValue.textContent = `${value} %`;
   };
+  // A custom home page replaces the character and the numbers, so their settings rest meanwhile.
+  const updateHomeRows = () => {
+    for (const control of [showSkin, showStats, motion]) control.disabled = customHome.checked;
+  };
   const updatePictureStatus = () => {
     pictureStatus.textContent = hasPicture ? (read('home_picture_name') || t('Своя картинка')) : '';
     pictureReset.hidden = !hasPicture;
     blur.disabled = !hasPicture;
+    pictureFitSelect.disabled = !hasPicture;
   };
   const syncFields = () => {
     const palette = current();
@@ -208,8 +215,10 @@ export function initAppearance() {
     showSkin.checked = read('home_show_skin') !== 'false';
     showStats.checked = read('home_show_stats') !== 'false';
     showBlur(pictureBlur());
+    pictureFitSelect.value = pictureFit();
     updatePictureStatus();
     customHome.checked = read('home_custom') === 'true';
+    updateHomeRows();
   };
 
   for (const key of COLOR_KEYS) {
@@ -309,9 +318,14 @@ export function initAppearance() {
     write('home_picture_blur', String(value));
     setHomePictureBlur(value);
   });
+  pictureFitSelect.addEventListener('change', () => {
+    write('home_picture_fit', pictureFitSelect.value);
+    setHomePictureFit(pictureFitSelect.value);
+  });
 
   customHome.addEventListener('change', () => {
     write('home_custom', String(customHome.checked));
+    updateHomeRows();
     window.dispatchEvent(new CustomEvent('custom-home-changed'));
   });
   document.getElementById('btn-look-home-folder').addEventListener('click', () => {

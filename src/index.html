@@ -369,7 +369,7 @@
                 <label class="setting-title" for="toggle-launcher-updates">Сообщать о новых версиях</label>
                 <span class="setting-desc" id="launcher-update-status" role="status" aria-live="polite">Лаунчер проверяет версию при запуске.</span>
               </div>
-              <div class="setting-control setting-control-inline">
+              <div class="setting-control setting-control-inline setting-control-end">
                 <button class="btn btn-secondary" id="btn-check-launcher-update" type="button">Проверить</button>
                 <label class="switch"><input type="checkbox" id="toggle-launcher-updates" checked /><span class="slider-round"></span></label>
               </div>
@@ -637,6 +637,19 @@
                   <span class="ram-knob" aria-hidden="true"></span>
                   <input type="range" id="look-blur" class="ram-range" min="0" max="100" step="1" value="0" aria-label="Размытие" />
                 </div>
+              </div>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-picture-fit">Размер картинки</label>
+                <span class="setting-desc">«Заполнить» — на весь экран, края могут обрезаться. «Целиком» — видна вся картинка, а по краям её размытая копия. «Растянуть» — на весь экран без обрезки, но пропорции меняются.</span>
+              </div>
+              <div class="setting-control select-wrap">
+                <select id="look-picture-fit" class="select-styled">
+                  <option value="cover">Заполнить</option>
+                  <option value="contain">Целиком</option>
+                  <option value="stretch">Растянуть</option>
+                </select>
               </div>
             </div>
             <div class="setting">

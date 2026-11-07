@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = 'ChillPaiper/ChillLauncher'
-TAG = 'v1.9.2'
+TAG = 'v1.9.3'
 parser = argparse.ArgumentParser()
 parser.add_argument('--publish', action='store_true')
 parser.add_argument('--verify', action='store_true')
@@ -46,17 +46,17 @@ if branch['commit']['sha'] != args.source_commit:
     comparison = request('/repos/' + REPO + '/compare/' + args.source_commit + '...' + branch['commit']['sha'])
     if comparison['status'] not in ['identical', 'ahead']:
         raise SystemExit('Remote main does not descend from the tagged release source commit')
-assets = [ROOT / 'release-1.9.2' / name for name in ['ChillLauncher-Setup-1.9.2.exe', 'ChillLauncher.exe', 'Wintun-LICENSE.txt', 'SHA256SUMS.txt', 'ChillLauncher-1.9.2-linux-amd64.deb', 'ChillLauncher-1.9.2-linux-x86_64.AppImage', 'ChillLauncher-1.9.2-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']]
+assets = [ROOT / 'release-1.9.3' / name for name in ['ChillLauncher-Setup-1.9.3.exe', 'ChillLauncher.exe', 'Wintun-LICENSE.txt', 'SHA256SUMS.txt', 'ChillLauncher-1.9.3-linux-amd64.deb', 'ChillLauncher-1.9.3-linux-x86_64.AppImage', 'ChillLauncher-1.9.3-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']]
 if not all(path.is_file() for path in assets): raise SystemExit('Missing release files')
 releases = request('/repos/' + REPO + '/releases?per_page=10')
 release = next((item for item in releases if item['tag_name'] == TAG), None)
 if args.publish:
-    notes = (ROOT / 'design/release-notes-192.md').read_text(encoding='utf-8')
+    notes = (ROOT / 'design/release-notes-193.md').read_text(encoding='utf-8')
     if release and not release['draft']:
-        raise SystemExit('Release 1.9.2 is already published; use --verify without changing assets or tags')
+        raise SystemExit('Release 1.9.3 is already published; use --verify without changing assets or tags')
     if release is None:
         release = request('/repos/' + REPO + '/releases', {'tag_name': TAG,
-            'target_commitish': args.source_commit, 'name': 'ChillLauncher 1.9.2',
+            'target_commitish': args.source_commit, 'name': 'ChillLauncher 1.9.3',
             'body': notes, 'draft': True, 'prerelease': False}, 'POST')
     existing = {asset['name']: asset for asset in release['assets']}
     for path in assets:

@@ -113,12 +113,12 @@ PY
 test -s "$incoming/index.html"
 test -s "$incoming/downloads.js"
 test -s "$incoming/downloads.css"
-test -s "$incoming/release-1.9.2/ChillLauncher-1.9.2-linux-amd64.deb"
-test -s "$incoming/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.AppImage"
-test -s "$incoming/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.pkg.tar.zst"
-test -s "$incoming/release-1.9.2/INSTALL-LINUX.md"
-test -s "$incoming/release-1.9.2/ChillLauncher.exe"
-test -s "$incoming/release-1.9.2/ChillLauncher-Setup-1.9.2.exe"
+test -s "$incoming/release-1.9.3/ChillLauncher-1.9.3-linux-amd64.deb"
+test -s "$incoming/release-1.9.3/ChillLauncher-1.9.3-linux-x86_64.AppImage"
+test -s "$incoming/release-1.9.3/ChillLauncher-1.9.3-linux-x86_64.pkg.tar.zst"
+test -s "$incoming/release-1.9.3/INSTALL-LINUX.md"
+test -s "$incoming/release-1.9.3/ChillLauncher.exe"
+test -s "$incoming/release-1.9.3/ChillLauncher-Setup-1.9.3.exe"
 [[ "$(cat "$incoming/deployment-id.txt")" == "$id" ]]
 find "$incoming" -type d -exec chmod 755 {} +
 find "$incoming" -type f -exec chmod 644 {} +
@@ -190,7 +190,7 @@ for attempt in {1..30}; do
   if [[ "$(curl --fail --silent --max-time 5 'http://127.0.0.1:9087/deployment-id.txt')" == "$id" ]] && \
       curl --fail --silent --max-time 5 'http://127.0.0.1:9087/' -o /dev/null && \
       curl --fail --silent --max-time 5 --head \
-        'http://127.0.0.1:9087/release-1.9.2/ChillLauncher-Setup-1.9.2.exe' -o /dev/null && \
+        'http://127.0.0.1:9087/release-1.9.3/ChillLauncher-Setup-1.9.3.exe' -o /dev/null && \
       curl --fail --silent --max-time 5 \
         --resolve 'rooms.chillpaiper.ru:443:127.0.0.1' \
         'https://rooms.chillpaiper.ru/rooms/health' | grep -Fq '"ok":true'; then
@@ -206,12 +206,12 @@ fi
 systemctl is-active --quiet caddy
 systemctl is-active --quiet chilllauncher-rooms
 curl --fail --silent --max-time 5 --head \
-  'http://127.0.0.1:9087/release-1.9.2/ChillLauncher.exe' -o /dev/null
+  'http://127.0.0.1:9087/release-1.9.3/ChillLauncher.exe' -o /dev/null
 
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-amd64.deb" -o /dev/null
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.AppImage" -o /dev/null
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.pkg.tar.zst" -o /dev/null
-curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/INSTALL-LINUX.md" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.3/ChillLauncher-1.9.3-linux-amd64.deb" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.3/ChillLauncher-1.9.3-linux-x86_64.AppImage" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.3/ChillLauncher-1.9.3-linux-x86_64.pkg.tar.zst" -o /dev/null
+curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.3/INSTALL-LINUX.md" -o /dev/null
 
 committed=1
 rm -f -- "$archive"

@@ -203,8 +203,8 @@
       .bars span { transition: none; }
     }
 
-    /* Узкое окно: правая колонка уходит. */
-    @media (max-width: 760px) {
+    /* Узкое окно: правая колонка уходит. Самое маленькое окно лаунчера даёт странице около 720 px. */
+    @media (max-width: 640px) {
       .home { grid-template-columns: 1fr; }
       .side { display: none; }
     }

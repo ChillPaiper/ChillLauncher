@@ -1128,8 +1128,13 @@ export function initModsManager() {
     updateCategoryUI();
     loadCatalog(document.getElementById('mods-search-input')?.value || '');
     fade?.cancel();
-    riseIn(['catalog-provider-label', 'mods-search-input', 'mods-catalog-loading', 'mods-catalog-empty']
-      .map(id => document.getElementById(id)), { step: 40, distance: 10 });
+    // The search row rises as one piece, so the catalog select and the field stay level.
+    riseIn([
+      document.getElementById('catalog-provider-label'),
+      document.querySelector('#panel-mods-catalog .search-row'),
+      document.getElementById('mods-catalog-loading'),
+      document.getElementById('mods-catalog-empty'),
+    ], { step: 40, distance: 10 });
   });
   window.addEventListener('server-selection-change', async () => {
     if (currentCategory !== 'plugins') return;
