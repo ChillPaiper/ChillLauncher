@@ -187,7 +187,6 @@ export function initSettings() {
     input('toggle-launcher-updates').checked = localStorage.getItem('chill_update_notices') !== 'false';
     input('launcher-behavior').value = ['hide_restore', 'hide_exit', 'keep'].includes(localStorage.getItem('launcher_behavior'))
       ? localStorage.getItem('launcher_behavior') : 'hide_restore';
-    renderDownloadProxyNote();
     window.dispatchEvent(new CustomEvent('settings-form-restored'));
     clean = snapshot();
     syncBar();
@@ -255,8 +254,7 @@ export function initSettings() {
       modal.classList.add('hidden');
       window.dispatchEvent(new CustomEvent('settings-saved'));
       toast('Настройки сохранены', 'success');
-      if (sourceChanged) void initVersions();
-      else void refreshInstalledVersions();
+      void refreshInstalledVersions();
     } catch (error) {
       unlockThemeSettings();
       toast(`Не удалось сохранить настройки: ${error}`, 'error');
