@@ -349,8 +349,10 @@ async function boot() {
   initNavigation();
   initMotion();
   initAppearance();
-  // Themes were removed in 1.9.3; drop the choice an earlier version saved.
-  try { localStorage.removeItem('chill_theme'); } catch { /* storage is unavailable */ }
+  // Themes and the GUST proxy were removed in 1.9.3; drop what earlier versions saved for them.
+  try {
+    for (const key of ['chill_theme', 'chill_gust_proxy', 'chill_gust_endpoint']) localStorage.removeItem(key);
+  } catch { /* storage is unavailable */ }
   await initGameDir();
   await initRamMax();
   initDownload();

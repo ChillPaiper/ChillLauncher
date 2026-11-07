@@ -170,6 +170,32 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 .setting-desc:empty { display: none; }
 .setting-control { min-width: 0; }
 .setting-control-inline { display: flex; align-items: center; gap: 16px; }
+.setting-control-end { justify-content: flex-end; gap: 8px; }
+.setting-meta { margin-left: 6px; font-weight: 500; color: var(--accent-light); }
+
+/* Оформление (appearance.js): a color is a swatch that opens the system picker plus its HEX,
+   which can be typed. */
+.setting:has(> .color-field) { grid-template-columns: minmax(0, 1fr) auto; }
+.color-field {
+  display: flex; align-items: center; gap: 10px; width: 168px; height: 38px; padding: 0 12px 0 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  transition: border-color var(--fast), background var(--fast);
+}
+.color-field:hover { border-color: var(--line-strong); }
+.color-field:focus-within { border-color: var(--accent); }
+.color-swatch {
+  --swatch: var(--accent); position: relative; flex: none; width: 26px; height: 26px; border-radius: var(--radius-sm);
+  background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 14%, transparent);
+  cursor: pointer; transition: scale 320ms var(--spring);
+}
+.color-swatch:hover { scale: 1.08; }
+.color-swatch:active { scale: .92; }
+.color-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.color-swatch:has(input:focus-visible) { outline: 2px solid var(--accent-light); outline-offset: 2px; }
+.color-hex {
+  flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0;
+  font-family: var(--font-mono); font-size: var(--text-sm); letter-spacing: .04em; text-transform: uppercase; color: var(--text);
+}
 
 .ram { display: flex; flex-direction: column; gap: 10px; }
 .ram-head { display: flex; justify-content: flex-end; }
@@ -429,16 +455,3 @@ html[lang="en"] .mod-stat-downloads::after { content: ' downloads'; }
   .setting { grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 8px 24px; }
   .mods-context { display: none; }
 }
-
-/* Оформление: colors, font and home picture (appearance.js). */
-.look-body { display: grid; gap: 22px; padding: 4px 0 8px; }
-.look-section { display: grid; gap: 12px; }
-.look-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
-.look-color { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); font-size: var(--text-sm); color: var(--muted); }
-.look-color input[type="color"] { width: 44px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
-.look-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.look-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.look-status { min-height: 1.4em; font-size: var(--text-sm); color: var(--warn); }
-.look-font-name, .look-label { font-size: var(--text-sm); color: var(--muted); }
-.look-font-name b { font-weight: 600; color: var(--text); }
-.look-hint { font-size: var(--text-xs); color: var(--faint); }

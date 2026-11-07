@@ -370,7 +370,7 @@ export function initCustomSelects() {
   const loaderSelect = document.getElementById('loader-select');
   if (versionSelect) setupCustomSelect(versionSelect);
   if (loaderSelect) setupCustomSelect(loaderSelect);
-  ['server-platform', 'server-version', 'server-ram', 'language-select', 'launcher-behavior', 'content-provider', 'build-version', 'build-loader'].forEach(id => {
+  ['server-platform', 'server-version', 'server-ram', 'language-select', 'launcher-behavior', 'content-provider', 'build-version', 'build-loader', 'look-motion'].forEach(id => {
     setupCustomSelect(document.getElementById(id));
   });
 }

@@ -92,3 +92,5 @@
 }
 .stage-side.hide-skin .player-view { display: none; }
 .stage-side.hide-stats .stats { display: none; }
+/* With both parts off the name alone would float there, so the column goes. */
+.stage-side.hide-skin.hide-stats { display: none; }

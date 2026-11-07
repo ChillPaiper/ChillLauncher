@@ -743,24 +743,34 @@ mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
 Панели|Panels
 Текст|Text
 Акцент|Accent
-Вернуть стандартные|Restore defaults
 Шрифт|Font
-Загрузить файл…|Load a file…
 Вернуть Tektur|Restore Tektur
-TTF, OTF или WOFF, до 3 МБ.|TTF, OTF or WOFF, up to 3 MB.
 Главный экран|Home screen
-Показывать персонажа|Show the character
-Показывать статистику|Show statistics
 Анимации персонажа|Character animations
 Выключены|Off
-Каждые 15 с|Every 15 s
-Каждые 30 с|Every 30 s
-Каждые 60 с|Every 60 s
-Этот цвет делает текст плохо читаемым, поэтому не применён.|This color makes the text hard to read, so it was not applied.
 Шрифт больше 3 МБ.|The font is larger than 3 MB.
 Не удалось загрузить шрифт|Could not load the font
 Не удалось вернуть шрифт|Could not restore the font
 Свой шрифт|Custom font
+Окно, рейл и главный экран.|Window, rail and home screen.
+Поля, списки, меню и карточки.|Fields, lists, menus and cards.
+Заголовки и основной текст.|Headings and body text.
+Кнопка «Играть», переключатели и выделение.|The Play button, switches and highlights.
+Стандартные цвета|Default colors
+Вернуть палитру ChillLauncher.|Bring back the ChillLauncher palette.
+Вернуть|Restore
+Шрифт интерфейса|Interface font
+Свой файл TTF, OTF или WOFF до 3 МБ.|Your own TTF, OTF or WOFF file up to 3 MB.
+Выбрать файл|Choose a file
+Персонаж|Character
+3D-скин аккаунта справа на главном экране.|The account's 3D skin on the right of the home screen.
+Статистика|Statistics
+Часы в игре, последние недели, версии и сборки.|Hours played, recent weeks, versions and builds.
+Как часто персонаж сам что-то делает. Выключено — стоит спокойно и не следит за курсором.|How often the character does something on its own. Off: it stands still and does not follow the cursor.
+Каждые 15 секунд|Every 15 seconds
+Каждые 30 секунд|Every 30 seconds
+Каждую минуту|Every minute
+Выбрать цвет|Choose a color
 `.trim().split('\n').map(line => {
   const split = line.indexOf('|');
   if (split < 1) throw new Error('Invalid locale entry');

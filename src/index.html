@@ -544,46 +544,106 @@
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.4"/></svg>
         </button>
       </div>
-      <div class="look-body">
-        <section class="look-section" aria-labelledby="look-colors-heading">
-          <h3 class="section-label" id="look-colors-heading">Цвета</h3>
-          <div class="look-colors">
-            <label class="look-color"><span>Фон</span><input type="color" id="look-bg" /></label>
-            <label class="look-color"><span>Панели</span><input type="color" id="look-panel" /></label>
-            <label class="look-color"><span>Текст</span><input type="color" id="look-text" /></label>
-            <label class="look-color"><span>Акцент</span><input type="color" id="look-accent" /></label>
-          </div>
-          <div class="look-row">
-            <p class="look-status" id="look-status" role="status" aria-live="polite"></p>
-            <button class="btn btn-ghost btn-sm" id="btn-look-colors-reset" type="button">Вернуть стандартные</button>
-          </div>
-        </section>
-        <section class="look-section" aria-labelledby="look-font-heading">
-          <h3 class="section-label" id="look-font-heading">Шрифт</h3>
-          <div class="look-row">
-            <p class="look-font-name">Шрифт: <b id="look-font-status">Tektur</b></p>
-            <div class="look-actions">
-              <button class="btn btn-secondary btn-sm" id="btn-look-font" type="button">Загрузить файл…</button>
-              <button class="btn btn-ghost btn-sm" id="btn-look-font-reset" type="button">Вернуть Tektur</button>
+      <div class="settings-content-scroll page-scroll">
+        <div class="settings-column">
+          <section class="settings-section" aria-labelledby="look-colors-heading">
+            <h3 class="section-label" id="look-colors-heading">Цвета</h3>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-bg-hex">Фон</label>
+                <span class="setting-desc">Окно, рейл и главный экран.</span>
+              </div>
+              <div class="color-field">
+                <label class="color-swatch" title="Выбрать цвет"><input type="color" id="look-bg" aria-label="Фон" /></label>
+                <input class="color-hex" id="look-bg-hex" type="text" maxlength="7" autocomplete="off" spellcheck="false" data-i18n-ignore />
+              </div>
             </div>
-          </div>
-          <input type="file" id="look-font-input" accept=".ttf,.otf,.woff,.woff2" hidden />
-          <p class="look-hint">TTF, OTF или WOFF, до 3 МБ.</p>
-        </section>
-        <section class="look-section" aria-labelledby="look-home-heading">
-          <h3 class="section-label" id="look-home-heading">Главный экран</h3>
-          <label class="check"><input type="checkbox" id="look-show-skin" /><span>Показывать персонажа</span></label>
-          <label class="check"><input type="checkbox" id="look-show-stats" /><span>Показывать статистику</span></label>
-          <div class="look-row">
-            <label class="look-label" for="look-motion">Анимации персонажа</label>
-            <select id="look-motion" class="select-styled">
-              <option value="0">Выключены</option>
-              <option value="15">Каждые 15 с</option>
-              <option value="30">Каждые 30 с</option>
-              <option value="60">Каждые 60 с</option>
-            </select>
-          </div>
-        </section>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-panel-hex">Панели</label>
+                <span class="setting-desc">Поля, списки, меню и карточки.</span>
+              </div>
+              <div class="color-field">
+                <label class="color-swatch" title="Выбрать цвет"><input type="color" id="look-panel" aria-label="Панели" /></label>
+                <input class="color-hex" id="look-panel-hex" type="text" maxlength="7" autocomplete="off" spellcheck="false" data-i18n-ignore />
+              </div>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-text-hex">Текст</label>
+                <span class="setting-desc">Заголовки и основной текст.</span>
+              </div>
+              <div class="color-field">
+                <label class="color-swatch" title="Выбрать цвет"><input type="color" id="look-text" aria-label="Текст" /></label>
+                <input class="color-hex" id="look-text-hex" type="text" maxlength="7" autocomplete="off" spellcheck="false" data-i18n-ignore />
+              </div>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-accent-hex">Акцент</label>
+                <span class="setting-desc">Кнопка «Играть», переключатели и выделение.</span>
+              </div>
+              <div class="color-field">
+                <label class="color-swatch" title="Выбрать цвет"><input type="color" id="look-accent" aria-label="Акцент" /></label>
+                <input class="color-hex" id="look-accent-hex" type="text" maxlength="7" autocomplete="off" spellcheck="false" data-i18n-ignore />
+              </div>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <span class="setting-title">Стандартные цвета</span>
+                <span class="setting-desc">Вернуть палитру ChillLauncher.</span>
+              </div>
+              <button class="btn btn-secondary" id="btn-look-colors-reset" type="button">Вернуть</button>
+            </div>
+          </section>
+
+          <section class="settings-section" aria-labelledby="look-font-heading">
+            <h3 class="section-label" id="look-font-heading">Шрифт</h3>
+            <div class="setting">
+              <div class="setting-text">
+                <span class="setting-title">Шрифт интерфейса <span class="setting-meta" id="look-font-status" data-i18n-ignore>Tektur</span></span>
+                <span class="setting-desc">Свой файл TTF, OTF или WOFF до 3 МБ.</span>
+              </div>
+              <div class="setting-control setting-control-inline setting-control-end">
+                <button class="btn btn-ghost" id="btn-look-font-reset" type="button" hidden>Вернуть Tektur</button>
+                <button class="btn btn-secondary" id="btn-look-font" type="button">Выбрать файл</button>
+              </div>
+              <input type="file" id="look-font-input" accept=".ttf,.otf,.woff,.woff2" hidden />
+            </div>
+          </section>
+
+          <section class="settings-section" aria-labelledby="look-home-heading">
+            <h3 class="section-label" id="look-home-heading">Главный экран</h3>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-show-skin">Персонаж</label>
+                <span class="setting-desc">3D-скин аккаунта справа на главном экране.</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="look-show-skin" checked /><span class="slider-round"></span></label>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-show-stats">Статистика</label>
+                <span class="setting-desc">Часы в игре, последние недели, версии и сборки.</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="look-show-stats" checked /><span class="slider-round"></span></label>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-motion">Анимации персонажа</label>
+                <span class="setting-desc">Как часто персонаж сам что-то делает. Выключено — стоит спокойно и не следит за курсором.</span>
+              </div>
+              <div class="setting-control select-wrap">
+                <select id="look-motion" class="select-styled">
+                  <option value="0">Выключены</option>
+                  <option value="15">Каждые 15 секунд</option>
+                  <option value="30">Каждые 30 секунд</option>
+                  <option value="60">Каждую минуту</option>
+                </select>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   </div>

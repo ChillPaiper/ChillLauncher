@@ -7,8 +7,12 @@ const REST = {
   rightLeg: [-1.9, -12, -0.1], leftLeg: [1.9, -12, -0.1],
 };
 const PARTS = Object.keys(REST);
+// How far the head turns toward the cursor. The limits are reached softly, so a cursor far away
+// (over the launch bar, say) does not wrench the head to its stop.
 const MAX_YAW = 45 * Math.PI / 180;
-const MAX_PITCH = 20 * Math.PI / 180;
+const MAX_UP = 20 * Math.PI / 180;
+const MAX_DOWN = 15 * Math.PI / 180;
+const TWIST = 0.35;     // the torso's share of the head's turn; the arms ride along with it
 const AHEAD = 28;       // skin pixels in front of the face where the gaze meets the cursor's ray
 const NOTICE = 0.2;     // s: freezes for a moment when the cursor appears
 const BLEND = 0.35;     // s: from the frozen pose into following
@@ -23,6 +27,7 @@ const CHANCES = { look: 0.30, stare: 0.20, wave: 0.15, stretch: 0.15, doze: 0.10
 const ANY = Object.values(CHANCES).reduce((sum, chance) => sum + chance, 0);
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const soft = (v, limit) => limit * Math.tanh(v / limit);
 const smooth = x => x * x * (3 - 2 * x);
 const easeOut = x => 1 - Math.pow(1 - x, 3);
 
@@ -44,9 +49,18 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
   let pointer = null, movedAt = 0, noticedAt = 0, stillAt = 0, returnAt = 0, blending = false;
   let raf = 0, last = 0;
   let every = DEFAULT_EVERY, timer = 0, greeting = false;
+  let locked = false;         // the greeting plays to its end; the cursor waits for it
+
+  // skinview3d's resetJoints() leaves the head's x/z and the body's x where a clip put them, and
+  // stretch and doze move the head forward. After a clip the cursor cut short, the head stayed
+  // shifted, so every part's position is set back here.
+  function resetPose() {
+    skin.resetJoints();
+    for (const name of PARTS) skin[name].position.fromArray(REST[name]);
+  }
 
   function applyClip(c, t) {
-    skin.resetJoints();
+    resetPose();
     const f = Math.min(t * data.fps, c.frames - 1);
     const i = Math.floor(f), j = Math.min(i + 1, c.frames - 1), a = f - i;
     for (const name in c.parts) {
@@ -56,10 +70,10 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
     }
   }
 
-  // The torso turns with a fifth of the head's angle; the arms ride along with it.
+  // The torso turns with a share of the head's angle; the arms ride along with it.
   function applyLook(l) {
-    skin.resetJoints();
-    const twist = l.yaw * 0.2, c = Math.cos(twist), s = Math.sin(twist);
+    resetPose();
+    const twist = l.yaw * TWIST, c = Math.cos(twist), s = Math.sin(twist);
     skin.body.rotation.y = twist;
     for (const name of ['rightArm', 'leftArm']) {
       const [x, y, z] = REST[name];
@@ -82,8 +96,9 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
     const face = skin.localToWorld(new V3(0, 4, 0));
     const point = skin.worldToLocal(origin.clone().addScaledVector(ray, face.distanceTo(origin) - AHEAD));
     point.y -= 4;
-    goal.yaw = clamp(Math.atan2(point.x, point.z), -MAX_YAW, MAX_YAW);
-    goal.pitch = clamp(Math.atan2(-point.y, Math.hypot(point.x, point.z)), -MAX_PITCH, MAX_PITCH);
+    goal.yaw = soft(Math.atan2(point.x, point.z), MAX_YAW);
+    const pitch = Math.atan2(-point.y, Math.hypot(point.x, point.z));   // positive looks down
+    goal.pitch = soft(pitch, pitch > 0 ? MAX_DOWN : MAX_UP);
     goal.roll = clamp(-0.1 * goal.yaw, -0.07, 0.07);
   }
 
@@ -124,7 +139,12 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
       if (t >= clip.duration) {
         mode = 'rest';
         clip = null;
-        skin.resetJoints();
+        locked = false;
+        resetPose();
+        // The cursor moved during the greeting: start watching it now. Otherwise a greeting that
+        // waited for this clip plays next.
+        if (pointer && clock - movedAt < IDLE && isVisible()) startFollowing();
+        else tryGreet();
       } else {
         applyClip(clip, t);
       }
@@ -157,7 +177,8 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
       if (u >= 1) {
         mode = 'rest';
         look.yaw = look.pitch = look.roll = 0;
-        skin.resetJoints();
+        resetPose();
+        tryGreet();
       } else {
         const keep = 1 - easeOut(u);
         for (const axis in look) look[axis] = from[axis] * keep;
@@ -173,7 +194,8 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     step(dt);
-    if (mode !== 'rest') raf = requestAnimationFrame(frame);
+    // A clip started inside step() has already asked for the next frame.
+    if (mode !== 'rest' && !raf) raf = requestAnimationFrame(frame);
   }
 
   function wake() {
@@ -182,13 +204,14 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
     raf = requestAnimationFrame(frame);
   }
 
-  function play(name) {
+  function play(name, greetingClip = false) {
     if (!data || mode !== 'rest') return false;
     const found = data.clips.find(c => c.name === name);
     if (!found) return false;
     clip = found;
     clipAt = clock;
     lastClip = name;
+    locked = greetingClip;
     mode = 'clip';
     wake();
     return true;
@@ -198,6 +221,7 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
     if (!every || reduce.matches || !isVisible()) return;
     pointer = { x, y };
     movedAt = clock;
+    if (locked) return;
     if (mode !== 'follow') startFollowing();
     wake();
   }
@@ -220,10 +244,11 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
     return left.find(c => (roll -= CHANCES[c.name]) < 0) || left.at(-1);
   }
 
-  // Plays the wave once, as soon as it can (the skin is shown and the clips are loaded).
+  // Plays the wave once, as soon as it can: the skin is shown, the clips are loaded and the
+  // model is at rest (a cursor being watched first goes back).
   function tryGreet() {
     if (!greeting || !every || !data || mode !== 'rest' || reduce.matches || !isVisible()) return false;
-    if (!play('wave')) return false;
+    if (!play('wave', true)) return false;
     greeting = false;
     return true;
   }

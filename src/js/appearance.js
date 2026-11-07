@@ -1,8 +1,8 @@
 // Appearance: the colors, font and home picture chosen on the Оформление page.
 //
-// For coders: DEFAULT_COLORS is the palette the launcher ships with. The page sets only the four
-// colors below; the rest of the palette is derived from them in applyColors(). A color that would
-// make the text hard to read is refused, so no combination can leave the launcher unreadable.
+// For coders: DEFAULT_COLORS is the palette the launcher ships with. The page sets only these four
+// colors; the rest of the palette is derived from them in applyColors(). Any combination is
+// allowed, so people can experiment; "Вернуть" brings the shipped palette back.
 
 import { t } from './i18n.js';
 import { toast } from './toast.js';
@@ -14,17 +14,8 @@ const COLOR_KEYS = ['bg', 'panel', 'text', 'accent'];
 // Palette variables this module sets; removing them returns the stylesheet's own values.
 const VARIABLES = ['--bg', '--frame', '--rail', '--panel', '--panel-2', '--text', '--accent',
   '--accent-light', '--accent-deep', '--accent-ink', '--glow'];
-// The launcher's secondary text color, which the rules compare against as it is.
-const MUTED = '#8a8f98';
+const HEX = /^#?([0-9a-f]{6})$/i;
 const FONT_LIMIT = 3 * 1024 * 1024;
-
-// The pairs that must stay readable, with the lowest contrast ratio each may have.
-const RULES = [
-  { text: 'text', on: 'bg', min: 4.5 },
-  { text: 'text', on: 'panel', min: 4.5 },
-  { text: MUTED, on: 'bg', min: 3 },
-  { text: 'accent', on: 'bg', min: 3 },
-];
 
 let baseFont = '';
 let customFont = false;
@@ -63,16 +54,20 @@ export function contrast(a, b) {
   return (light + 0.05) / (dark + 0.05);
 }
 
-// Returns the rules a palette breaks; an empty list means the text stays readable.
-export function checkColors(colors) {
-  const value = name => (name === 'text' || name === 'accent' ? colors[name] : name);
-  return RULES.filter(rule => contrast(value(rule.text), colors[rule.on]) < rule.min);
+// Text on accent-colored buttons: the launcher's dark ink, or white on a dark accent.
+export function inkFor(accent) {
+  return contrast(accent, '#04101f') >= contrast(accent, '#ffffff') ? '#04101f' : '#ffffff';
+}
+
+// '#4593FF', '4593ff' → '#4593ff'; anything else → null.
+export function normalizeHex(value) {
+  const match = HEX.exec(String(value).trim());
+  return match ? `#${match[1].toLowerCase()}` : null;
 }
 
 // Sets the palette as CSS variables; everything else is derived from these, as in base.css.
 export function applyColors(colors) {
   const style = document.documentElement.style;
-  const ink = contrast(colors.accent, '#04101f') >= contrast(colors.accent, '#ffffff') ? '#04101f' : '#ffffff';
   style.setProperty('--bg', colors.bg);
   style.setProperty('--frame', mix(colors.bg, '#000000', 0.25));
   style.setProperty('--rail', mix(colors.bg, '#000000', 0.25));
@@ -82,15 +77,16 @@ export function applyColors(colors) {
   style.setProperty('--accent', colors.accent);
   style.setProperty('--accent-light', mix(colors.accent, '#ffffff', 0.45));
   style.setProperty('--accent-deep', mix(colors.accent, '#000000', 0.25));
-  style.setProperty('--accent-ink', ink);
+  style.setProperty('--accent-ink', inkFor(colors.accent));
   style.setProperty('--glow', mix(colors.accent, '#000000', 0.6));
 }
 
 function storedColors() {
   try {
     const saved = JSON.parse(read('appearance_colors') || 'null');
-    if (!saved || COLOR_KEYS.some(key => !/^#[0-9a-f]{6}$/i.test(saved[key] || ''))) return null;
-    return Object.fromEntries(COLOR_KEYS.map(key => [key, saved[key].toLowerCase()]));
+    if (!saved) return null;
+    const colors = Object.fromEntries(COLOR_KEYS.map(key => [key, normalizeHex(saved[key] || '')]));
+    return COLOR_KEYS.every(key => colors[key]) ? colors : null;
   } catch {
     return null;
   }
@@ -105,19 +101,14 @@ async function applyFont(font) {
     customFont = false;
     return;
   }
-  try {
-    const face = new FontFace('ChillCustom', `url(data:application/octet-stream;base64,${font.data}) format('${font.format}')`);
-    await face.load();
-    document.fonts.add(face);
-    root.style.setProperty('--font-ui', `'ChillCustom', ${baseFont}`);
-    customFont = true;
-  } catch (error) {
-    console.warn('Custom font could not be loaded:', error);
-    customFont = false;
-  }
+  const face = new FontFace('ChillCustom', `url(data:application/octet-stream;base64,${font.data}) format('${font.format}')`);
+  await face.load();
+  document.fonts.add(face);
+  root.style.setProperty('--font-ui', `'ChillCustom', ${baseFont}`);
+  customFont = true;
 }
 
-// The home picture's parts: the character and the play numbers (the file is home-skin.js).
+// The home picture's parts: the character and the play numbers (the picture itself is home-skin.js).
 function showHome() {
   const side = document.getElementById('home-side');
   if (!side) return;
@@ -129,78 +120,98 @@ export function initAppearance() {
   const colors = storedColors();
   if (colors) applyColors(colors);
   showHome();
-  invoke('read_custom_font')
+  const fontReady = invoke('read_custom_font')
     .then(font => applyFont(font))
     .catch(error => console.warn('Custom font is unavailable:', error));
 
   const page = document.getElementById('modal-look');
   if (!page) return;
-  const fields = Object.fromEntries(COLOR_KEYS.map(key => [key, document.getElementById(`look-${key}`)]));
-  const status = document.getElementById('look-status');
+  const pickers = Object.fromEntries(COLOR_KEYS.map(key => [key, document.getElementById(`look-${key}`)]));
+  const hexes = Object.fromEntries(COLOR_KEYS.map(key => [key, document.getElementById(`look-${key}-hex`)]));
   const fontStatus = document.getElementById('look-font-status');
   const fontInput = document.getElementById('look-font-input');
+  const fontPick = document.getElementById('btn-look-font');
+  const fontReset = document.getElementById('btn-look-font-reset');
   const motion = document.getElementById('look-motion');
   const showSkin = document.getElementById('look-show-skin');
   const showStats = document.getElementById('look-show-stats');
 
-  const showStatus = message => { if (status) status.textContent = message; };
+  const current = () => storedColors() || { ...DEFAULT_COLORS };
+  const showColor = (key, value) => {
+    pickers[key].value = value;
+    pickers[key].parentElement.style.setProperty('--swatch', value);
+    if (document.activeElement !== hexes[key]) hexes[key].value = value.toUpperCase();
+  };
+  const setColor = (key, value) => {
+    const next = { ...current(), [key]: value };
+    write('appearance_colors', JSON.stringify(next));
+    applyColors(next);
+    showColor(key, value);
+  };
   const updateFontStatus = () => {
-    if (fontStatus) fontStatus.textContent = customFont ? (read('appearance_font_name') || t('Свой шрифт')) : 'Tektur';
+    fontStatus.textContent = customFont ? (read('appearance_font_name') || t('Свой шрифт')) : 'Tektur';
+    fontReset.hidden = !customFont;
   };
   const syncFields = () => {
-    const current = storedColors() || DEFAULT_COLORS;
-    for (const key of COLOR_KEYS) if (fields[key]) fields[key].value = current[key];
+    const palette = current();
+    for (const key of COLOR_KEYS) showColor(key, palette[key]);
     updateFontStatus();
-    if (motion) motion.value = read('skin_motion') || '15';
-    if (showSkin) showSkin.checked = read('home_show_skin') !== 'false';
-    if (showStats) showStats.checked = read('home_show_stats') !== 'false';
+    motion.value = read('skin_motion') || '15';
+    showSkin.checked = read('home_show_skin') !== 'false';
+    showStats.checked = read('home_show_stats') !== 'false';
   };
 
   for (const key of COLOR_KEYS) {
-    fields[key]?.addEventListener('input', () => {
-      const current = storedColors() || { ...DEFAULT_COLORS };
-      const candidate = { ...current, [key]: fields[key].value };
-      if (checkColors(candidate).length) {
-        fields[key].value = current[key];
-        showStatus(t('Этот цвет делает текст плохо читаемым, поэтому не применён.'));
-        return;
-      }
-      write('appearance_colors', JSON.stringify(candidate));
-      applyColors(candidate);
-      showStatus('');
+    pickers[key].addEventListener('input', () => setColor(key, pickers[key].value));
+    hexes[key].addEventListener('input', () => {
+      const value = normalizeHex(hexes[key].value);
+      if (value) setColor(key, value);
     });
+    // A half-typed value goes back to the color in use.
+    hexes[key].addEventListener('change', () => { hexes[key].value = current()[key].toUpperCase(); });
+    hexes[key].addEventListener('keydown', event => { if (event.key === 'Enter') hexes[key].blur(); });
   }
 
-  document.getElementById('btn-look-colors-reset')?.addEventListener('click', () => {
+  document.getElementById('btn-look-colors-reset').addEventListener('click', () => {
     write('appearance_colors', null);
     for (const name of VARIABLES) document.documentElement.style.removeProperty(name);
     syncFields();
-    showStatus('');
   });
 
-  document.getElementById('btn-look-font')?.addEventListener('click', () => fontInput?.click());
-  fontInput?.addEventListener('change', async () => {
+  fontPick.addEventListener('click', () => fontInput.click());
+  fontInput.addEventListener('change', async () => {
     const file = fontInput.files?.[0];
     fontInput.value = '';
     if (!file) return;
     if (file.size > FONT_LIMIT) {
-      showStatus(t('Шрифт больше 3 МБ.'));
+      toast(t('Шрифт больше 3 МБ.'), 'error');
       return;
     }
+    fontPick.disabled = true;
+    let saved = false;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       let binary = '';
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       await invoke('save_custom_font', { data: btoa(binary) });
-      write('appearance_font_name', file.name);
+      saved = true;
       await applyFont(await invoke('read_custom_font'));
-      updateFontStatus();
-      showStatus('');
+      write('appearance_font_name', file.name);
     } catch (error) {
-      toast(`${t('Не удалось загрузить шрифт')}: ${error}`, 'error');
+      // A rejected file leaves the current font alone. A file the launcher kept but the engine
+      // cannot draw has already replaced the old one, so it goes and Tektur comes back.
+      if (saved) {
+        await invoke('remove_custom_font').catch(() => {});
+        await applyFont(null);
+        write('appearance_font_name', null);
+      }
+      toast(`${t('Не удалось загрузить шрифт')}: ${error?.message || error}`, 'error');
+    } finally {
+      fontPick.disabled = false;
+      updateFontStatus();
     }
   });
-  document.getElementById('btn-look-font-reset')?.addEventListener('click', async () => {
+  fontReset.addEventListener('click', async () => {
     try {
       await invoke('remove_custom_font');
       write('appearance_font_name', null);
@@ -211,23 +222,27 @@ export function initAppearance() {
     }
   });
 
-  motion?.addEventListener('change', () => {
+  motion.addEventListener('change', () => {
     write('skin_motion', motion.value);
     window.dispatchEvent(new CustomEvent('skin-motion-changed'));
   });
-  showSkin?.addEventListener('change', () => {
+  showSkin.addEventListener('change', () => {
     write('home_show_skin', String(showSkin.checked));
     showHome();
   });
-  showStats?.addEventListener('change', () => {
+  showStats.addEventListener('change', () => {
     write('home_show_stats', String(showStats.checked));
     showHome();
   });
 
-  document.getElementById('btn-look')?.addEventListener('click', () => {
+  document.getElementById('btn-look').addEventListener('click', () => {
     syncFields();
     page.classList.remove('hidden');
+    page.querySelector('.page-scroll').scrollTop = 0;
   });
-  document.getElementById('modal-look-close')?.addEventListener('click', () => page.classList.add('hidden'));
-  page.addEventListener('click', event => { if (event.target === page) page.classList.add('hidden'); });
+  const close = () => page.classList.add('hidden');
+  document.getElementById('modal-look-close').addEventListener('click', close);
+  page.addEventListener('click', event => { if (event.target === page) close(); });
+  fontReady.then(updateFontStatus);
+  syncFields();
 }

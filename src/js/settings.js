@@ -2,8 +2,6 @@ import { setHTML, setText, setAttr, setLanguage, getLanguage } from './i18n.js';
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from './versions.js';
-
-import { initVersions } from './versions.js';
 import { setRam, getRam } from './ram.js';
 
 const { invoke } = window.__TAURI__.core;
