@@ -598,6 +598,19 @@ async fn fetch_official_skin(
     Ok(Some((bytes, source, model.to_string())))
 }
 
+// The last official skin each account got from Mojang or Ely.by. Those services are slow from
+// some networks and sometimes drop a request; without a saved copy the launcher fell back to
+// Steve or Alex until the next restart.
+fn official_skin_cache(uuid: &str) -> Result<PathBuf, String> {
+    Ok(skins_dir()?.join("official").join(format!("{uuid}.png")))
+}
+
+/// Forgets the saved official skin of an account (when the account is removed).
+pub fn forget_official_skin(uuid: &str) -> Result<(), String> {
+    validate_uuid(uuid)?;
+    remove_regular_file(&official_skin_cache(uuid)?)
+}
+
 /// Validate PNG header and read dimensions (width, height)
 fn parse_png_dimensions(bytes: &[u8]) -> Result<(u32, u32), String> {
     const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -829,8 +842,37 @@ impl SkinStorage {
             })));
         }
 
-        let Some((bytes, source, model)) = fetch_official_skin(account).await? else {
-            return Ok(None);
+        let cache = official_skin_cache(uuid)?;
+        let saved = read_regular_file_limited(&cache, MAX_REMOTE_SKIN_SIZE as u64)?
+            .filter(|bytes| parse_png_dimensions(bytes).is_ok());
+        let fetched = match fetch_official_skin(account).await {
+            // Without a saved copy to stand in, a dropped request gets one more try.
+            Err(_) if saved.is_none() => fetch_official_skin(account).await,
+            result => result,
+        };
+        let (bytes, source, model, cached) = match fetched {
+            Ok(Some((bytes, source, model))) => {
+                if saved.as_deref() != Some(bytes.as_slice()) {
+                    if let Err(error) = atomic_write_regular(&cache, &bytes) {
+                        eprintln!("Failed to save the official skin: {error}");
+                    }
+                }
+                (bytes, source, model, false)
+            }
+            Ok(None) => {
+                remove_regular_file(&cache)?;
+                return Ok(None);
+            }
+            Err(error) => {
+                let bytes = saved.ok_or(error)?;
+                let source = if account["type"].as_str() == Some("microsoft") {
+                    "microsoft"
+                } else {
+                    "elyby"
+                };
+                let model = normalize_model(account["skin_model"].as_str().unwrap_or("classic"))?;
+                (bytes, source, model.to_string(), true)
+            }
         };
         let (width, height) = parse_png_dimensions(&bytes)?;
         let data_url = to_data_url(&bytes);
@@ -842,7 +884,8 @@ impl SkinStorage {
             "skin_model": model,
             "data_url": data_url,
             "width": width,
-            "height": height
+            "height": height,
+            "cached": cached
         })))
     }
 
@@ -1324,6 +1367,19 @@ mod tests {
             writer.write_image_data(&vec![0x7f; 64 * 64 * 4]).unwrap();
         }
         bytes
+    }
+
+    #[test]
+    fn forgets_a_saved_official_skin() {
+        let uuid = uuid::Uuid::new_v4().simple().to_string();
+        let path = official_skin_cache(&uuid).unwrap();
+        assert!(path.starts_with(skins_dir().unwrap().join("official")));
+        atomic_write_regular(&path, &valid_test_skin()).unwrap();
+
+        forget_official_skin(&uuid).unwrap();
+        assert!(!path.exists());
+        forget_official_skin(&uuid).unwrap();
+        assert!(forget_official_skin("../accounts").is_err());
     }
 
     #[test]

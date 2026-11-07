@@ -90,7 +90,11 @@
   .stats-bars { height: 64px; }
   .stats-grid dd { font-size: 30px; }
 }
+/* With one part switched off, what is left sits in the middle of the column, and the skin keeps
+   about the height it has above the numbers instead of filling the column. */
 .stage-side.hide-skin .player-view { display: none; }
 .stage-side.hide-stats .stats { display: none; }
+.stage-side:is(.hide-skin, .hide-stats, .no-player) { justify-content: center; }
+.stage-side.hide-stats .player-view { flex: none; height: clamp(230px, 40vh, 440px); }
 /* With both parts off the name alone would float there, so the column goes. */
 .stage-side.hide-skin.hide-stats { display: none; }

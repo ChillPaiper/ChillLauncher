@@ -31,6 +31,10 @@ const btnSkinReset = document.getElementById('btn-skin-reset');
 let currentSkinData = null; // { data_url, model, width, height, has_custom_skin }
 let currentModel = 'classic';
 let cachedImageObj = null;
+let cachedFor = null;       // the account whose skin cachedImageObj holds
+let skinRequest = 0;        // only the newest request may show its skin
+let retryTimer = 0;
+const RETRY_MS = [5000, 15000, 45000];
 
 // ── Default skins: classic Steve and slim Alex ───────────────
 // Accounts without a skin of their own show these, matching the chosen body type.
@@ -227,11 +231,17 @@ function renderPreview() {
 }
 
 // ── Load skin for active account ──────────────────────────────
-export async function loadActiveAccountSkin() {
+// Requests can overlap (accounts switched quickly), so an older answer never replaces a newer one.
+// When the skin service fails, the skin already shown for this account stays; without one the
+// default stands in and the request is tried again a little later.
+export async function loadActiveAccountSkin(attempt = 0) {
+  clearTimeout(retryTimer);
+  const request = ++skinRequest;
   const acc = getActiveAccount();
   if (!acc) {
     currentSkinData = null;
     cachedImageObj = null;
+    cachedFor = null;
     renderPreview();
     if (sidebarSkinBadge) {
       setText(sidebarSkinBadge, 'Steve');
@@ -242,6 +252,7 @@ export async function loadActiveAccountSkin() {
 
   try {
     const skinInfo = await invoke('get_account_skin', { uuid: acc.uuid });
+    if (request !== skinRequest) return;
     if (skinInfo && skinInfo.data_url) {
       currentSkinData = skinInfo;
       currentModel = skinInfo.skin_model || 'classic';
@@ -249,7 +260,9 @@ export async function loadActiveAccountSkin() {
 
       const img = new Image();
       img.onload = () => {
+        if (request !== skinRequest) return;
         cachedImageObj = img;
+        cachedFor = acc.uuid;
         renderPreview();
         updateUI(hasCustomSkin);
       };
@@ -264,6 +277,7 @@ export async function loadActiveAccountSkin() {
     } else {
       currentSkinData = null;
       cachedImageObj = null;
+      cachedFor = null;
       currentModel = acc.skin_model || 'classic';
       renderPreview();
       updateUI(false);
@@ -282,11 +296,21 @@ export async function loadActiveAccountSkin() {
       }
     }
   } catch (e) {
+    if (request !== skinRequest) return;
     console.warn('Failed to load skin for account:', e);
-    currentSkinData = null;
-    cachedImageObj = null;
-    renderPreview();
-    updateUI(false);
+    if (cachedFor !== acc.uuid) {
+      currentSkinData = null;
+      cachedImageObj = null;
+      cachedFor = null;
+      currentModel = acc.skin_model || 'classic';
+      renderPreview();
+      updateUI(false);
+    }
+    if (attempt < RETRY_MS.length) {
+      retryTimer = setTimeout(() => {
+        if (getActiveAccount()?.uuid === acc.uuid) loadActiveAccountSkin(attempt + 1);
+      }, RETRY_MS[attempt]);
+    }
   }
 }
 
@@ -467,10 +491,13 @@ export function initSkinManager() {
 
         currentSkinData = saved;
         currentModel = saved.skin_model || currentModel;
+        skinRequest += 1;   // a slower request for the old skin must not replace the new one
+        clearTimeout(retryTimer);
 
         const img = new Image();
         img.onload = async () => {
           cachedImageObj = img;
+          cachedFor = acc.uuid;
           renderPreview();
           updateUI(true);
           await loadAccounts();
@@ -510,11 +537,11 @@ export function initSkinManager() {
 
       try {
         await invoke('delete_account_skin', { uuid: acc.uuid });
-        currentSkinData = null;
-        cachedImageObj = null;
-        renderPreview();
-        updateUI(false);
         await loadAccounts();
+        // The account's own Microsoft or Ely.by skin comes back in place of the custom one.
+        cachedImageObj = null;
+        cachedFor = null;
+        await loadActiveAccountSkin();
         refreshActiveAccountAvatar();
         toast('Скин сброшен на стандартный', 'info');
       } catch (err) {

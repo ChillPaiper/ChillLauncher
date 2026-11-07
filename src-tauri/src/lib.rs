@@ -91,7 +91,8 @@ async fn save_account(account: serde_json::Value) -> Result<(), String> {
 #[tauri::command]
 async fn remove_account(uuid: String) -> Result<(), String> {
     crate::storage::skins::SkinStorage::delete_skin(&uuid).await?;
-    AccountStorage::remove(&uuid).map_err(|e| e.to_string())
+    AccountStorage::remove(&uuid).map_err(|e| e.to_string())?;
+    crate::storage::skins::forget_official_skin(&uuid)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

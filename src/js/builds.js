@@ -7,6 +7,7 @@ import { setText, setAttr, t } from './i18n.js';
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { getSelectedVersion, getInstalledMap, getVersionCatalog, selectVersionAndLoader } from './versions.js';
+import { riseIn } from './motion.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -242,7 +243,9 @@ function openModsOf() {
 }
 
 // ── Tab switching: the builds tab replaces the whole body of the page ─
+// The body that comes in rises into place both ways, so leaving Сборки animates like entering it.
 function show(on) {
+  const switched = page.classList.contains('is-builds') !== on;
   page.classList.toggle('is-builds', on);
   tab.classList.toggle('active', on);
   tab.setAttribute('aria-selected', String(on));
@@ -253,6 +256,9 @@ function show(on) {
   } else {
     closeForm();
   }
+  if (!switched) return;
+  riseIn(on ? [panel]
+    : [...page.querySelectorAll(':scope > .modal-box > :is(.mods-build-note, .mods-toolbar, .server-panel, .mods-panel)')]);
 }
 
 export async function initBuilds({ play } = {}) {

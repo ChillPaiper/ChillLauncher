@@ -102,6 +102,20 @@ export function initSlidingPill(group) {
   update();
 }
 
+// Blocks that just appeared (a tab's body, a swapped list) rise into place one after another, the
+// way a page's content does when it opens. Only translate and opacity, so it stays smooth. A page's
+// own entrance would replay on blocks that were hidden, late and on top of this, so it is finished.
+export function riseIn(elements, { step = 50, distance = 14 } = {}) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const easing = getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'ease-out';
+  elements.filter(el => el?.offsetParent).forEach((el, i) => {
+    for (const running of el.getAnimations()) if (running.animationName) running.finish();
+    el.rise?.cancel();
+    el.rise = el.animate([{ opacity: 0, translate: `0 ${distance}px` }, { opacity: 1, translate: '0 0' }],
+      { duration: 520, delay: i * step, easing, fill: 'backwards' });
+  });
+}
+
 export function initMotion() {
   for (const group of document.querySelectorAll('.tabs, .segmented, .auth-tabs')) initSlidingPill(group);
 }

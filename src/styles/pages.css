@@ -151,8 +151,9 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 .ely-legacy-login[open] summary { color: var(--text); }
 
 /* ── Settings ────────────────────────────────────────────── */
+/* Settings, Оформление and Rooms run the full width of the page, like the other pages; only
+   running text keeps a readable measure. */
 .settings-content-scroll { padding: 0 32px 104px; }
-.settings-column { max-width: 860px; }
 .settings-section { padding-top: 26px; }
 .settings-section:first-child { padding-top: 4px; }
 .settings-section > .section-label { padding-bottom: 6px; }
@@ -240,6 +241,7 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 .mods-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .search-row { display: flex; gap: 8px; padding: 14px 32px 12px; }
 .content-provider-select { width: 150px; }
+#catalog-provider-label { display: inline-block; }   /* so the name can rise when the catalog changes */
 .content-provider-field.hidden + .search-input { margin-left: 0; }
 .search-input { flex: 1; }
 .mods-scroll { padding: 0 32px 24px; }
@@ -352,7 +354,6 @@ html[lang="en"] .mod-stat-downloads::after { content: ' downloads'; }
 
 /* ── Rooms ───────────────────────────────────────────────── */
 .rooms-content { padding: 0 32px 28px; }
-.rooms-content > * { max-width: 860px; }
 .rooms-lede { color: var(--muted); font-size: var(--text-md); line-height: 1.6; max-width: 680px; }
 .rooms-idle { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 26px; }
 .rooms-option { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); }

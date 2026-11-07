@@ -619,7 +619,7 @@ Download complete!|Download complete!
 Minecraft сразу подключится к этому серверу. Необязательно.|Minecraft connects to this server right away. Optional.
 Аргументы JVM|JVM arguments
 Дополнительные флаги Java. Оставь пустым, если не знаешь, зачем они.|Extra Java flags. Leave empty if you don’t know what they do.
-Внешний вид|Appearance
+Язык|Language
 Недоступна|Unavailable
 Скачивание|Downloads
 Список версий|Version list

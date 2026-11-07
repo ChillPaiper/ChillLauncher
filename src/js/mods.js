@@ -9,6 +9,7 @@ import { showConfirm } from './confirm.js';
 import { getSelectedVersion } from './versions.js';
 import { getActiveBuild, buildModsKey } from './builds.js';
 import { initServerPanel, getSelectedServerId, getServerMinecraftVersion, getServerPlatform, isServerInstalled } from './servers.js';
+import { riseIn } from './motion.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -1076,12 +1077,25 @@ function updateCategoryUI() {
 
 export function initModsManager() {
   initServerPanel();
-  document.getElementById('content-provider')?.addEventListener('change', event => {
+  // Modrinth ↔ CurseForge: the old list fades out, then the catalog's name, the search and the new
+  // list rise in.
+  let providerSwap = 0;
+  document.getElementById('content-provider')?.addEventListener('change', async event => {
     currentProvider = event.target.value === 'curseforge' ? 'curseforge' : 'modrinth';
     localStorage.setItem('content_provider', currentProvider);
     clearTimeout(searchDebounceTimer);
+    const swap = ++providerSwap;
+    const grid = document.getElementById('mods-catalog-grid');
+    const fade = grid?.children.length && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? grid.animate([{ opacity: 1 }, { opacity: 0, translate: '0 -8px' }], { duration: 150, easing: 'ease-in', fill: 'forwards' })
+      : null;
+    await fade?.finished.catch(() => {});
+    if (swap !== providerSwap) { fade?.cancel(); return; }
     updateCategoryUI();
     loadCatalog(document.getElementById('mods-search-input')?.value || '');
+    fade?.cancel();
+    riseIn(['catalog-provider-label', 'mods-search-input', 'mods-catalog-loading', 'mods-catalog-empty']
+      .map(id => document.getElementById(id)), { step: 40, distance: 10 });
   });
   window.addEventListener('server-selection-change', async () => {
     if (currentCategory !== 'plugins') return;
