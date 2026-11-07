@@ -194,9 +194,6 @@ impl Drop for TemporaryDownload {
 pub struct Downloader;
 
 impl Downloader {
-    pub(crate) fn is_installing() -> bool {
-        ACTIVE_INSTALLS.get().is_some_and(|installs| installs.lock().map_or(true, |active| !active.is_empty()))
-    }
     fn read_process_output_tail<R: Read>(
         mut reader: R,
         maximum: usize,

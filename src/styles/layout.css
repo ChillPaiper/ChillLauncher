@@ -49,7 +49,7 @@
 }
 @keyframes account-glow { 18% { opacity: 1; } }
 @keyframes avatar-pop { from { opacity: 0; scale: .5; rotate: -8deg; } }
-@keyframes name-rise { from { opacity: 0; translate: 0 9px; filter: blur(5px); } }
+@keyframes name-rise { from { opacity: 0; translate: 0 9px; filter: var(--rise-blur, blur(5px)); } }
 .rail-account.is-switching::before { animation: account-glow 1200ms var(--ease-out); }
 .rail-account.is-switching .account-avatar { animation: avatar-pop 680ms var(--spring) backwards; }
 .rail-account.is-switching .account-name { animation: name-rise 560ms 80ms var(--ease-out) backwards; }
@@ -150,13 +150,11 @@
 .stage-text { margin-top: 22px; max-width: 440px; font-size: var(--text-lg); line-height: 1.55; color: var(--muted); }
 
 /* Home entrance, played at start and whenever the last page closes (nav.js). */
-@keyframes stage-rise { from { opacity: 0; translate: 0 26px; filter: blur(10px); } }
+@keyframes stage-rise { from { opacity: 0; translate: 0 26px; filter: var(--rise-blur, blur(10px)); } }
 @keyframes accent-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .stage.is-entering .stage-title { animation: stage-rise 1000ms var(--ease-out) backwards; }
 .stage.is-entering .stage-title-accent { animation: stage-rise 1000ms 140ms var(--ease-out) backwards, accent-sheen 1500ms 700ms var(--ease-out) backwards; }
 .stage.is-entering .stage-text { animation: stage-rise 1000ms 260ms var(--ease-out) backwards; }
-
-.seasonal-weather { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 
 /* ── Dock: download progress and launch bar ──────────────── */
 .progress, .launchbar { position: relative; z-index: 110; margin: 0 10px; }

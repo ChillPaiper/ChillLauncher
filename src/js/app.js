@@ -9,9 +9,8 @@ import { initAccounts, loadAccounts, getActiveAccount } from './accounts.js';
 import { initVersions, getSelectedVersion, getSelectedFabricLoader, getSelectedForgeVersion, getSelectedNeoForgeVersion, getSelectedForgeOptiFine, getInstalledMap, refreshInstalledVersions, isCurrentCombinationInstalled } from './versions.js';
 import { initDownload } from './download.js';
 import { initSettings } from './settings.js';
+import { initAppearance } from './appearance.js';
 import { initLogs, onGameLaunchStarted } from './logs.js';
-import { initThemes } from './themes.js';
-import { initSeasonalWeather } from './seasonal-weather.js';
 import { initModsManager, updateAllContentCounts } from './mods.js';
 import { initSkinManager, loadActiveAccountSkin } from './skins.js';
 import { initBuilds, getActiveBuild } from './builds.js';
@@ -349,8 +348,9 @@ async function boot() {
   initCustomSelects();
   initNavigation();
   initMotion();
-  await initThemes();
-  initSeasonalWeather();
+  initAppearance();
+  // Themes were removed in 1.9.3; drop the choice an earlier version saved.
+  try { localStorage.removeItem('chill_theme'); } catch { /* storage is unavailable */ }
   await initGameDir();
   await initRamMax();
   initDownload();

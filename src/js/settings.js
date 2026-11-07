@@ -3,7 +3,6 @@ import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from './versions.js';
 
-import { beginThemeSettings, discardThemeSettings, prepareThemeSettings, commitThemeSettings, unlockThemeSettings } from './themes.js';
 import { initVersions } from './versions.js';
 import { setRam, getRam } from './ram.js';
 
@@ -195,7 +194,6 @@ export function initSettings() {
   document.getElementById('btn-settings').addEventListener('click', async () => {
     if (saving) return;
     restore();
-    beginThemeSettings();
     modal.classList.remove('hidden');
     modal.querySelector('.settings-content-scroll').scrollTop = 0;
     await refreshInstalledVersions();
@@ -203,16 +201,13 @@ export function initSettings() {
   });
   const close = () => {
     if (saving) return;
-    discardThemeSettings();
     restore();
     modal.classList.add('hidden');
   };
   document.getElementById('modal-settings-close').addEventListener('click', close);
   document.getElementById('btn-settings-reset').addEventListener('click', () => {
     if (saving) return;
-    discardThemeSettings();
     restore(true);
-    beginThemeSettings();
   });
   modal.addEventListener('click', event => { if (event.target === modal) close(); });
   save.addEventListener('click', async () => {
@@ -237,18 +232,16 @@ export function initSettings() {
     };
     const language = input('language-select').value;
     saving = true;
-    // Freeze the draft while theme/source validation is in progress.
+    // Freeze the draft while the game folder is checked.
     const controls = [...modal.querySelectorAll('button, input, select')];
     const disabled = controls.map(el => el.disabled);
     controls.forEach(el => { el.disabled = true; });
     setText(save, 'Сохранение...');
     try {
-      const prepared = await prepareThemeSettings();
       await invoke('validate_game_directory', { gameDir });
       await invoke('remember_game_directory', { gameDir });
       for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
       clean = snapshot();
-      await commitThemeSettings(prepared);
       setLanguage(language);
       renderVersionOptions();
       modal.classList.add('hidden');
@@ -256,7 +249,6 @@ export function initSettings() {
       toast('Настройки сохранены', 'success');
       void refreshInstalledVersions();
     } catch (error) {
-      unlockThemeSettings();
       toast(`Не удалось сохранить настройки: ${error}`, 'error');
     } finally {
       saving = false;

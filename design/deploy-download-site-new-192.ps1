@@ -83,15 +83,6 @@ if ($VerifyLive) {
     $paths += '/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.pkg.tar.zst'
     $paths += '/release-1.9.2/INSTALL-LINUX.md'
     $paths += '/google3d6c0f92114ea1a6.html'
-    $paths += '/themes/v2/end.json', '/themes/v2/end.png'
-    foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year', 'spring', 'summer')) {
-        $paths += "/themes/v1/$theme.json"
-        $paths += "/themes/v2/$theme.json"
-        $paths += "/themes/v2/$theme.png"
-    }
-    foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year')) {
-        $paths += "/themes/v1/$theme.png"
-    }
     foreach ($path in $paths) {
         & $curl --fail --silent --show-error --max-time 20 --head "https://$domain$path" -o NUL
         Assert-LastExit "Public site path failed: $path"
@@ -106,24 +97,6 @@ if ($VerifyLive) {
 $siteFiles = @(
     'google3d6c0f92114ea1a6.html', 'index.html', 'downloads.css', 'downloads.js', 'assets/icon.png', 'launcher/latest.json',
     'assets/launcher-main.jpg', 'assets/fonts/tektur.woff2', 'assets/fonts/OFL-Tektur.txt',
-    'themes/v2/end.json', 'themes/v2/end.png',
-    'themes/v2/autumn.json',
-    'themes/v2/autumn.png',
-    'themes/v2/halloween.json',
-    'themes/v2/halloween.png',
-    'themes/v2/winter.json',
-    'themes/v2/winter.png',
-    'themes/v2/new-year.json',
-    'themes/v2/new-year.png',
-    'themes/v2/spring.json',
-    'themes/v2/spring.png',
-    'themes/v2/summer.json',
-    'themes/v2/summer.png',
-    'themes/v1/autumn.json', 'themes/v1/halloween.json',
-    'themes/v1/winter.json', 'themes/v1/new-year.json',
-    'themes/v1/spring.json', 'themes/v1/summer.json',
-    'themes/v1/autumn.png', 'themes/v1/halloween.png',
-    'themes/v1/winter.png', 'themes/v1/new-year.png',
     'release-1.9.2/ChillLauncher.exe',
     'release-1.9.2/ChillLauncher-Setup-1.9.2.exe',
     'release-1.9.2/SHA256SUMS.txt',
@@ -140,34 +113,6 @@ $carriedReleases = @('release-1.9.1')
 foreach ($relative in $siteFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $siteRoot $relative) -PathType Leaf)) {
         throw "Site file missing: $relative"
-    }
-}
-
-foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year', 'spring', 'summer')) {
-    $themePath = Join-Path $siteRoot "themes/v1/$theme.json"
-    try {
-        $parsed = Get-Content -LiteralPath $themePath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
-    } catch {
-        throw "Theme JSON is invalid: $themePath ($_)"
-    }
-    if ($null -eq $parsed -or $parsed.id -cne $theme -or $parsed.version -ne 1 -or
-        $null -eq $parsed.palette) {
-        throw "Theme JSON does not match its v1 filename: $themePath"
-    }
-    if ((Get-Item -LiteralPath $themePath).Length -gt 16KB) {
-        throw "Theme JSON exceeds the launcher size limit: $themePath"
-    }
-}
-
-foreach ($theme in @('autumn', 'halloween', 'winter', 'new-year')) {
-    $artPath = Join-Path $siteRoot "themes/v1/$theme.png"
-    $art = Get-Item -LiteralPath $artPath
-    if ($art.Length -lt 1024 -or $art.Length -gt 8MB) {
-        throw "Theme artwork is outside the launcher size limit: $artPath"
-    }
-    $signature = [BitConverter]::ToString([IO.File]::ReadAllBytes($artPath), 0, 8)
-    if ($signature -ne '89-50-4E-47-0D-0A-1A-0A') {
-        throw "Theme artwork is not PNG: $artPath"
     }
 }
 

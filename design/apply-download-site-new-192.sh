@@ -120,12 +120,6 @@ test -s "$incoming/release-1.9.2/INSTALL-LINUX.md"
 test -s "$incoming/release-1.9.2/ChillLauncher.exe"
 test -s "$incoming/release-1.9.2/ChillLauncher-Setup-1.9.2.exe"
 [[ "$(cat "$incoming/deployment-id.txt")" == "$id" ]]
-for theme in autumn halloween winter new-year spring summer; do
-  test -s "$incoming/themes/v1/$theme.json"
-done
-for theme in autumn halloween winter new-year; do
-  test -s "$incoming/themes/v1/$theme.png"
-done
 find "$incoming" -type d -exec chmod 755 {} +
 find "$incoming" -type f -exec chmod 644 {} +
 
@@ -158,8 +152,6 @@ download.chillpaiper.ru {
     header @downloads Content-Disposition attachment
     @deployment_marker path /deployment-id.txt
     header @deployment_marker Cache-Control no-store
-    @theme_manifests path /themes/v2/*.json
-    header @theme_manifests Cache-Control no-store
     @launcher_manifest path /launcher/latest.json
     header @launcher_manifest Cache-Control no-store
     file_server
@@ -199,10 +191,6 @@ for attempt in {1..30}; do
       curl --fail --silent --max-time 5 'http://127.0.0.1:9087/' -o /dev/null && \
       curl --fail --silent --max-time 5 --head \
         'http://127.0.0.1:9087/release-1.9.2/ChillLauncher-Setup-1.9.2.exe' -o /dev/null && \
-      curl --fail --silent --max-time 5 --head \
-        'http://127.0.0.1:9087/themes/v1/autumn.json' -o /dev/null && \
-      curl --fail --silent --max-time 5 --head \
-        'http://127.0.0.1:9087/themes/v1/autumn.png' -o /dev/null && \
       curl --fail --silent --max-time 5 \
         --resolve 'rooms.chillpaiper.ru:443:127.0.0.1' \
         'https://rooms.chillpaiper.ru/rooms/health' | grep -Fq '"ok":true'; then
@@ -219,18 +207,6 @@ systemctl is-active --quiet caddy
 systemctl is-active --quiet chilllauncher-rooms
 curl --fail --silent --max-time 5 --head \
   'http://127.0.0.1:9087/release-1.9.2/ChillLauncher.exe' -o /dev/null
-for theme in autumn halloween winter new-year spring summer; do
-  curl --fail --silent --max-time 5 --head \
-    "http://127.0.0.1:9087/themes/v1/$theme.json" -o /dev/null
-  curl --fail --silent --max-time 5 --head \
-    "http://127.0.0.1:9087/themes/v2/$theme.json" -o /dev/null
-  curl --fail --silent --max-time 5 --head \
-    "http://127.0.0.1:9087/themes/v2/$theme.png" -o /dev/null
-done
-for theme in autumn halloween winter new-year; do
-  curl --fail --silent --max-time 5 --head \
-    "http://127.0.0.1:9087/themes/v1/$theme.png" -o /dev/null
-done
 
 curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-amd64.deb" -o /dev/null
 curl --fail --silent --max-time 5 --head "http://127.0.0.1:9087/release-1.9.2/ChillLauncher-1.9.2-linux-x86_64.AppImage" -o /dev/null

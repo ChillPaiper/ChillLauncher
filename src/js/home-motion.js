@@ -16,7 +16,7 @@ const IDLE = 3.5;       // s without movement before it stops watching
 const HOLD = 0.5;       // s it keeps looking at the last point
 const RETURN = 0.8;     // s back to the rest pose
 const FOLLOW = 8;       // 1/s: how quickly the head catches up with the cursor
-const EVERY = 30;       // s between chances of an idle clip
+const DEFAULT_EVERY = 15; // s between chances of an idle clip; 0 turns idle clips, greeting and cursor tracking off
 // Each clip's chance at a check (the owner's numbers); the remaining 10 % nothing plays.
 // A clip that has played sits out until the others have played too, and its share goes to them.
 const CHANCES = { look: 0.30, stare: 0.20, wave: 0.15, stretch: 0.15, doze: 0.10 };
@@ -43,6 +43,7 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
   const played = new Set();
   let pointer = null, movedAt = 0, noticedAt = 0, stillAt = 0, returnAt = 0, blending = false;
   let raf = 0, last = 0;
+  let every = DEFAULT_EVERY, timer = 0, greeting = false;
 
   function applyClip(c, t) {
     skin.resetJoints();
@@ -194,7 +195,7 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
   }
 
   function pointerAt(x, y) {
-    if (reduce.matches || !isVisible()) return;
+    if (!every || reduce.matches || !isVisible()) return;
     pointer = { x, y };
     movedAt = clock;
     if (mode !== 'follow') startFollowing();
@@ -219,17 +220,39 @@ export function createMotion(viewer, { canvas, manual = false, isVisible = () =>
     return left.find(c => (roll -= CHANCES[c.name]) < 0) || left.at(-1);
   }
 
-  if (!manual) {
-    setInterval(() => {
-      if (!data || mode !== 'rest' || document.hidden || reduce.matches || !isVisible() || Math.random() >= ANY) return;
-      const next = pick();
-      if (next && play(next.name)) played.add(next.name);
-    }, EVERY * 1000);
+  // Plays the wave once, as soon as it can (the skin is shown and the clips are loaded).
+  function tryGreet() {
+    if (!greeting || !every || !data || mode !== 'rest' || reduce.matches || !isVisible()) return false;
+    if (!play('wave')) return false;
+    greeting = false;
+    return true;
+  }
+
+  function check() {
+    if (!data || mode !== 'rest' || document.hidden || reduce.matches || !isVisible()) return;
+    if (tryGreet() || Math.random() >= ANY) return;
+    const next = pick();
+    if (next && play(next.name)) played.add(next.name);
+  }
+
+  // Seconds between chances of an idle clip; 0 turns idle clips, the greeting and cursor tracking off.
+  function configure(seconds) {
+    every = seconds;
+    clearInterval(timer);
+    timer = 0;
+    if (!every) {
+      greeting = false;
+      pointerLeave();
+    } else if (!manual) {
+      timer = setInterval(check, every * 1000);
+    }
   }
 
   return {
-    load(json) { data = json; },
+    load(json) { data = json; tryGreet(); },
     get ready() { return !!data; },
+    configure,
+    greet() { greeting = true; tryGreet(); },
     play,
     step,
     pointerAt,

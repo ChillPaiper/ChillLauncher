@@ -37,7 +37,6 @@ CurseForge · моды и сборки|CurseForge · mods and modpacks
 Ошибка обновления: {0}|Update error: {0}
 Сохранение...|Saving...
 Не удалось сохранить настройки: {0}|Could not save settings: {0}
-Дождитесь загрузки темы|Wait for the theme to finish downloading
 Выбрана|Selected
 Будет удалена|Will be removed
 Скачать и выбрать|Download and select
@@ -63,7 +62,6 @@ CurseForge · моды и сборки|CurseForge · mods and modpacks
 0 МБ|0 MB
 2 ГБ|2 GB
 4 ГБ|4 GB
-8 вариантов|8 themes
 8 ГБ|8 GB
 Email или логин|Email or username
 Java флаги|Java flags
@@ -167,7 +165,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Добавить|Add
 Дождись загрузки каталога совместимых сборок и выбери тип ещё раз|Wait for the compatible builds to load, then select the loader again
 Дополнительные аргументы JVM|Extra JVM arguments
-Доступные темы|Available themes
 Если Minecraft уже открыт: Сетевая игра → Прямое подключение. Адрес доступен участникам этой комнаты.|If Minecraft is already open: Multiplayer → Direct Connection. This address is available to members of this room.
 Если ваш скин не установился, самостоятельно выбирете его в наборах ресурсах, такое бывает если майнкрафт считает текстурпак неисправным или несовместимым|If your skin did not apply, select its resource pack in Minecraft. This can happen when the game considers the pack damaged or incompatible.
 ЗАГРУЗКА...|LOADING...
@@ -208,7 +205,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Каталог относится к другой версии|The catalog belongs to a different version
 Категория|Category
 Классика|Classic
-Классика уже в лаунчере. Дополнительные темы скачиваются по выбору; их можно удалить с компьютера в любой момент.|Classic is built in. Download extra themes when you want them and remove them from your computer at any time.
 Классическая|Classic
 Код из 6 символов|6-character code
 Код комнаты скопирован.|Room code copied.
@@ -255,7 +251,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Настройте скин для офлайн-игры и серверов|Customize your skin for offline play and servers
 Начать вход|Start sign-in
 Не найдена Java-библиотека или зависимость мода. Переустановите версию игры и проверьте зависимости модов.|A Java library or mod dependency is missing. Reinstall the game version and check your mod dependencies.
-Не найдено изображение темы|Theme image not found
 Не получается? Войти по логину и паролю|Having trouble? Sign in with username and password
 Не удалось войти в комнату: {0}|Could not join the room: {0}
 Не удалось выйти из комнаты: {0}|Could not leave the room: {0}
@@ -263,15 +258,12 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Не удалось загрузить аккаунты: {0}|Could not load accounts: {0}
 Не удалось загрузить версии {0}: {1}|Could not load {0} versions: {1}
 Не удалось загрузить версии: {0}|Could not load versions: {0}
-Не удалось изменить тему: {0}|Could not change the theme: {0}
 Не удалось открыть папку сервера: {0}|Could not open the server folder: {0}
 Не удалось получить адрес подключения к комнате.|Could not get the room's connection address.
 Не удалось скопировать: {0}|Could not copy: {0}
 Не удалось создать комнату: {0}|Could not create the room: {0}
 Не установлен|Not installed
 Не установлено|Not installed
-Неверное изображение темы|Invalid theme image
-Неверный файл темы|Invalid theme file
 Неизвестен|Unknown
 Нет аккаунта|No account
 Нет аккаунтов|No accounts
@@ -444,7 +436,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Свой сервер|Your server
 Свой сервер Minecraft|Your Minecraft server
 Связь прервалась. Восстанавливаем ту же комнату: код, виртуальный адрес и порт Minecraft сохраняются.|Connection interrupted. Reconnecting to the same room: its code, virtual address and Minecraft port stay the same.
-Сервер вернул неверную тему|The server returned an invalid theme
 Сервер для прямого входа|Quick-connect server
 Сервер завершился с кодом {0}. Проверь логи в папке сервера.|The server exited with code {0}. Check the logs in the server folder.
 Сервер запущен в отдельном терминале|Server started in a separate terminal
@@ -457,7 +448,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Сессия Minecraft завершена|Minecraft session finished
 Сессия Minecraft уже активна в данный момент.|A Minecraft session is already active.
 Скачана|Downloaded
-Скачанная тема повреждена|The downloaded theme is damaged
 Скачанные версии|Installed versions
 Скачанные версии ({0})|Installed versions ({0})
 Скачать и включить|Download & apply
@@ -496,9 +486,6 @@ Spigot и CraftBukkit нужно собрать через официальны�
 Текстур-паки|Resource packs
 Текстур-паки не найдены. Попробуйте изменить поисковый запрос.|No resource packs found. Try a different search.
 Текстуры|Resource packs
-Тема «{0}» скачана и включена|Theme “{0}” downloaded and applied
-Тема лаунчера|Launcher theme
-Тема удалена с компьютера|Theme removed from your computer
 Тонкая|Slim
 Ты в комнате друга|You are in your friend's room
 Ты в комнате. Теперь можно запускать игру.|You joined the room. You can launch the game now.
@@ -633,8 +620,6 @@ Minecraft сразу подключится к этому серверу. Нео
 Аргументы JVM|JVM arguments
 Дополнительные флаги Java. Оставь пустым, если не знаешь, зачем они.|Extra Java flags. Leave empty if you don’t know what they do.
 Внешний вид|Appearance
-Тема|Theme
-Сезонные темы временно недоступны, мы переделываем их оформление.|Seasonal themes are temporarily unavailable while we redo their look.
 Недоступна|Unavailable
 Скачивание|Downloads
 Список версий|Version list
@@ -682,7 +667,6 @@ Minecraft сразу подключится к этому серверу. Нео
 Закрыть без сохранения|Close without saving
 Открыть папку|Open folder
 mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
-Темы|Themes
 Включить или отключить всё в этой вкладке|Enable or disable everything in this tab
 Отключить все моды, шейдеры и текстуры|Disable all mods, shaders and resource packs
 3D-модель скина. Перетаскивай мышью, чтобы повернуть|3D skin model. Drag to rotate
@@ -753,6 +737,30 @@ mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
 На диске|On disk
 Последняя игра {0}{1} на {2}|Last game {0}{1} on {2}
 Здесь появится твоя статистика, когда сыграешь первую игру.|Your statistics will appear here after your first game.
+Оформление|Appearance
+Цвета|Colors
+Фон|Background
+Панели|Panels
+Текст|Text
+Акцент|Accent
+Вернуть стандартные|Restore defaults
+Шрифт|Font
+Загрузить файл…|Load a file…
+Вернуть Tektur|Restore Tektur
+TTF, OTF или WOFF, до 3 МБ.|TTF, OTF or WOFF, up to 3 MB.
+Главный экран|Home screen
+Показывать персонажа|Show the character
+Показывать статистику|Show statistics
+Анимации персонажа|Character animations
+Выключены|Off
+Каждые 15 с|Every 15 s
+Каждые 30 с|Every 30 s
+Каждые 60 с|Every 60 s
+Этот цвет делает текст плохо читаемым, поэтому не применён.|This color makes the text hard to read, so it was not applied.
+Шрифт больше 3 МБ.|The font is larger than 3 MB.
+Не удалось загрузить шрифт|Could not load the font
+Не удалось вернуть шрифт|Could not restore the font
+Свой шрифт|Custom font
 `.trim().split('\n').map(line => {
   const split = line.indexOf('|');
   if (split < 1) throw new Error('Invalid locale entry');

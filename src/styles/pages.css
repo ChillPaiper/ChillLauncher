@@ -13,7 +13,7 @@
 /* Opening a page: the panel is there at once and its content rises in a cascade.
    Only the header blurs in; large areas stay unfiltered so slow GPUs keep up. */
 @keyframes content-rise { from { opacity: 0; translate: 0 18px; } }
-@keyframes header-rise { from { opacity: 0; translate: 0 14px; filter: blur(6px); } }
+@keyframes header-rise { from { opacity: 0; translate: 0 14px; filter: var(--rise-blur, blur(6px)); } }
 @keyframes item-in { from { opacity: 0; translate: 0 12px; } }
 @keyframes settle-in { from { opacity: 0; translate: 0 -10px; } }
 .modal-overlay.page > .modal-box > :not(.save-bar) { animation: content-rise 640ms var(--ease-out) backwards; }
@@ -76,6 +76,11 @@
   animation: fade-in 200ms ease both;
 }
 .modal-overlay.dialog-top { z-index: 600; }
+
+/* Linux (WebKitGTK) paints blur filters and full-window backdrop blur in software, so the
+   entrance animations and dialogs stutter on it. There the same motion runs without the blur. */
+:root[data-platform="linux"] { --rise-blur: none; }
+:root[data-platform="linux"] .modal-overlay.dialog { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .modal-overlay.dialog > .modal-box {
   width: min(520px, 100%); max-height: calc(100vh - 48px); overflow-y: auto;
   background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-xl);
@@ -158,7 +163,7 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 .setting:has(> .switch) { grid-template-columns: minmax(0, 1fr) auto; }
 .setting:has(> .btn) { grid-template-columns: minmax(0, 1fr) auto; }
 .setting-wide { grid-template-columns: minmax(0, 1fr); }
-.setting-wide > .setting-control, .setting-wide > .theme-list { grid-column: 1 / -1; }
+.setting-wide > .setting-control { grid-column: 1 / -1; }
 .setting-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .setting-title { font-weight: 600; font-size: var(--text-md); color: var(--text); }
 .setting-desc { color: var(--muted); font-size: var(--text-sm); line-height: 1.5; max-width: 620px; }
@@ -185,43 +190,6 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 .ram-preset:hover { color: var(--text); background: var(--hover); }
 .ram-preset:active { scale: .92; }
 .ram-preset.is-current { color: var(--accent-light); }
-
-.theme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin-top: 12px; }
-.theme-card {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; gap: 2px 12px; align-items: center;
-  padding: 12px; border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--line);
-  transition: box-shadow var(--fast), background var(--fast);
-}
-.theme-card:hover { background: var(--hover); }
-.theme-card.is-active { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.theme-card.is-disabled { background: none; cursor: not-allowed; }
-.theme-card.is-disabled .theme-card-preview { opacity: .35; filter: grayscale(.6); }
-.theme-card.is-disabled .theme-card-title { color: var(--faint); text-decoration: line-through 2px; text-decoration-color: var(--muted); }
-.theme-card-preview {
-  grid-row: 1 / 3; width: 40px; height: 40px; border-radius: var(--radius);
-  background: linear-gradient(135deg, var(--sw-bg) 0 45%, var(--sw-panel) 45% 72%, var(--sw-accent) 72%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 10%, transparent);
-}
-.theme-card-copy { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
-.theme-card-title { font-weight: 600; }
-.theme-card-description { display: none; }
-.theme-card-status { font-size: var(--text-xs); color: var(--faint); }
-.theme-card.is-active .theme-card-status { color: var(--accent-light); }
-.theme-card-actions { display: flex; gap: 4px; flex-wrap: wrap; }
-.theme-card-actions:empty { display: none; }
-.theme-action { height: 26px; padding: 0 8px; margin-left: -8px; border-radius: 99px; font-size: var(--text-sm); font-weight: 600; color: var(--accent-light); }
-.theme-action + .theme-action { margin-left: 0; }
-.theme-action:hover:not(:disabled) { background: var(--hover); color: var(--text); }
-.theme-action-secondary { color: var(--muted); }
-.theme-action:disabled { opacity: .5; }
-.theme-card[data-theme-id="classic"]   { --sw-bg: #0f1011; --sw-panel: #1f2023; --sw-accent: #4593ff; }
-.theme-card[data-theme-id="autumn"]    { --sw-bg: #17120F; --sw-panel: #38291F; --sw-accent: #F3A45B; }
-.theme-card[data-theme-id="halloween"] { --sw-bg: #110E18; --sw-panel: #261B30; --sw-accent: #FF9B42; }
-.theme-card[data-theme-id="winter"]    { --sw-bg: #0E1824; --sw-panel: #1B3245; --sw-accent: #89D9F5; }
-.theme-card[data-theme-id="new-year"]  { --sw-bg: #091A18; --sw-panel: #1C382E; --sw-accent: #E5C779; }
-.theme-card[data-theme-id="spring"]    { --sw-bg: #12211A; --sw-panel: #264132; --sw-accent: #BFE39F; }
-.theme-card[data-theme-id="summer"]    { --sw-bg: #102127; --sw-panel: #224A51; --sw-accent: #FFD06F; }
-.theme-card[data-theme-id="end"]       { --sw-bg: #13101B; --sw-panel: #2B2439; --sw-accent: #DFDAB1; }
 
 .installed-versions-list { display: flex; flex-direction: column; }
 .installed-version-item {
@@ -461,3 +429,16 @@ html[lang="en"] .mod-stat-downloads::after { content: ' downloads'; }
   .setting { grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 8px 24px; }
   .mods-context { display: none; }
 }
+
+/* Оформление: colors, font and home picture (appearance.js). */
+.look-body { display: grid; gap: 22px; padding: 4px 0 8px; }
+.look-section { display: grid; gap: 12px; }
+.look-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.look-color { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); font-size: var(--text-sm); color: var(--muted); }
+.look-color input[type="color"] { width: 44px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.look-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.look-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.look-status { min-height: 1.4em; font-size: var(--text-sm); color: var(--warn); }
+.look-font-name, .look-label { font-size: var(--text-sm); color: var(--muted); }
+.look-font-name b { font-weight: 600; color: var(--text); }
+.look-hint { font-size: var(--text-xs); color: var(--faint); }

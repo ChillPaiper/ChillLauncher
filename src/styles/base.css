@@ -1,5 +1,5 @@
 /* ChillLauncher 1.9.0 — tokens, fonts and element defaults.
-   Themes replace the palette tokens below (see js/themes.js). */
+   The palette tokens below are the defaults; the appearance settings may replace them. */
 
 @font-face {
   font-family: 'Tektur';
@@ -31,7 +31,7 @@
   --hero-2: #16233a;
   --hero-3: #24406b;
 
-  /* Derived from the palette, so themes only have to set the colors above. */
+  /* Derived from the palette, so a changed color carries through without extra rules. */
   --line-strong: color-mix(in srgb, var(--line) 86%, var(--text));
   --faint: color-mix(in srgb, var(--muted) 62%, var(--bg));
   --hover: color-mix(in srgb, var(--text) 6%, transparent);

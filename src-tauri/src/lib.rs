@@ -1,6 +1,7 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod appearance;
 mod auth;
 pub mod download;
 mod error;
@@ -13,7 +14,6 @@ mod platform;
 mod rooms;
 mod server;
 mod storage;
-mod themes;
 mod tray;
 mod updates;
 pub mod version;
@@ -515,13 +515,10 @@ pub fn run() {
             rooms::room_signal,
             rooms::room_p2p_state,
             rooms::room_p2p_frame,
-            // Downloadable visual themes
-            themes::list_theme_cache,
-            themes::read_theme,
-            themes::read_theme_art,
-            themes::download_theme,
-            themes::refresh_theme,
-            themes::delete_theme,
+            // Appearance settings
+            appearance::save_custom_font,
+            appearance::read_custom_font,
+            appearance::remove_custom_font,
             // Download & Launch
             download_version,
             launch_game,

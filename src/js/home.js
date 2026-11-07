@@ -1,11 +1,9 @@
-// Home, right column: the active account's skin in 3D (now and then it plays a short idle clip
-// and its head follows the cursor, see home-motion.js), and the player's own numbers from the
-// local play history.
-// The skin and its body type come from skins.js ('chill-skin'), so home and the Skin page match.
+// Home, right column: the picture (the account's skin in 3D, see home-skin.js, which is the file
+// to replace for a different picture) and the player's own numbers from the local play history.
 
 import { setText, t, getLanguage } from './i18n.js';
 import { getActiveAccount } from './accounts.js';
-import { createMotion } from './home-motion.js';
+import { initSkin } from './home-skin.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -16,73 +14,6 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const LOADER_NAMES = { vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', optifine: 'OptiFine', forgeoptifine: 'ForgeOptiFine' };
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const WEEKS = 12;
-
-// ── 3D skin ──────────────────────────────────────────────────
-// The view draws only while the player turns it (at the display's full rate, like the Skin
-// page) and for a moment after, or while home-motion.js moves the model.
-// The rest of the time it costs nothing, even on integrated graphics.
-let viewer = null;
-let viewerFailed = false;
-let settle = 0;
-
-function drawFor(ms) {
-  if (!viewer) return;
-  clearTimeout(settle);
-  viewer.renderPaused = false;
-  if (ms) settle = setTimeout(() => { viewer.renderPaused = true; }, ms);
-}
-
-function ensureViewer() {
-  if (viewer || viewerFailed) return viewer;
-  const lib = window.skinview3d;
-  const host = side.querySelector('.player-view');
-  try {
-    if (!lib || !host) throw new Error('skinview3d is not loaded');
-    const canvas = document.createElement('canvas');
-    host.append(canvas);
-    viewer = new lib.SkinViewer({ canvas, width: host.clientWidth || 300, height: host.clientHeight || 400 });
-    viewer.renderPaused = true;
-    viewer.fov = 38;
-    viewer.zoom = 0.86;
-    viewer.controls.enablePan = false;
-    viewer.controls.enableZoom = false;
-    viewer.playerWrapper.rotation.y = -0.5;
-    viewer.playerWrapper.position.y = -1.5;
-    viewer.cameraLight.intensity = 0.9;
-    viewer.animation = null;
-
-    // Pages lie over the home stage, so home counts as visible while none is open.
-    const motion = createMotion(viewer, { canvas, isVisible: () => !document.querySelector('.modal-overlay.page:not(.hidden)') });
-    fetch('assets/home-animations.json').then(response => response.json()).then(data => motion.load(data))
-      .catch(error => console.warn('Home animations are unavailable:', error));
-
-    canvas.addEventListener('pointerdown', () => drawFor(0));
-    window.addEventListener('pointerup', () => { if (!viewer.renderPaused) drawFor(1200); });
-    window.addEventListener('pointercancel', () => { if (!viewer.renderPaused) drawFor(1200); });
-    new ResizeObserver(() => {
-      const { clientWidth: width, clientHeight: height } = host;
-      if (!width || !height) return;
-      viewer.setSize(width, height);
-      viewer.render();
-    }).observe(host);
-  } catch (error) {
-    console.warn('Home 3D skin is unavailable:', error);
-    viewerFailed = true;
-    viewer = null;
-    side.classList.add('no-player');
-  }
-  return viewer;
-}
-
-function showSkin({ image, model }) {
-  if (!ensureViewer()) return;
-  try {
-    viewer.loadSkin(image, { model: model === 'slim' ? 'slim' : 'default' });
-    viewer.render();
-  } catch (error) {
-    console.warn('Home skin texture rejected:', error);
-  }
-}
 
 // ── Numbers from the play history ────────────────────────────
 function plural(n, one, few, many) {
@@ -259,7 +190,7 @@ function markup() {
 export function initHome() {
   if (!side) return;
   markup();
-  window.addEventListener('chill-skin', event => showSkin(event.detail));
+  initSkin(side);
   window.addEventListener('account-changed', renderAccount);
   window.addEventListener('language-changed', () => refreshStats());
   listen('game-exit', () => refreshStats()).catch(() => {});

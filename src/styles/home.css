@@ -90,3 +90,5 @@
   .stats-bars { height: 64px; }
   .stats-grid dd { font-size: 30px; }
 }
+.stage-side.hide-skin .player-view { display: none; }
+.stage-side.hide-stats .stats { display: none; }
