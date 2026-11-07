@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.modrinth.com https://cdn.modrinth.com https://media.forgecdn.net https://mediafilez.forgecdn.net https://mc-heads.net; connect-src 'self' https://api.modrinth.com ipc: http://ipc.localhost;"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.modrinth.com https://cdn.modrinth.com https://media.forgecdn.net https://mediafilez.forgecdn.net https://mc-heads.net; connect-src 'self' https://api.modrinth.com ipc: http://ipc.localhost; frame-src http://chillhome.localhost chillhome://localhost;"
     }
   },
   "bundle": {

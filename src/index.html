@@ -69,6 +69,7 @@
 
     <main id="main">
       <section id="main-banner" class="stage is-entering">
+        <div class="home-picture" id="home-picture" aria-hidden="true"></div>
         <div class="stage-copy">
           <h1 class="stage-title">Мир начинается<br><span class="stage-title-accent">здесь</span></h1>
           <p class="stage-text">Выбери версию и тип внизу и нажми «Играть». Моды, скины и комнаты для игры с друзьями находятся слева.</p>
@@ -616,6 +617,30 @@
             <h3 class="section-label" id="look-home-heading">Главный экран</h3>
             <div class="setting">
               <div class="setting-text">
+                <span class="setting-title">Фоновая картинка <span class="setting-meta" id="look-picture-status" data-i18n-ignore></span></span>
+                <span class="setting-desc">Своя картинка за главным экраном: PNG, JPG или WebP до 10 МБ.</span>
+              </div>
+              <div class="setting-control setting-control-inline setting-control-end">
+                <button class="btn btn-ghost" id="btn-look-picture-reset" type="button" hidden>Убрать</button>
+                <button class="btn btn-secondary" id="btn-look-picture" type="button">Выбрать файл</button>
+              </div>
+              <input type="file" id="look-picture-input" accept=".png,.jpg,.jpeg,.webp" hidden />
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-blur">Размытие <span class="setting-meta" id="look-blur-value" data-i18n-ignore>0 %</span></label>
+                <span class="setting-desc">0 % — картинка чёткая, 100 % — одни цветные пятна.</span>
+              </div>
+              <div class="setting-control">
+                <div class="ram-track" id="look-blur-track">
+                  <span class="ram-fill" aria-hidden="true"></span>
+                  <span class="ram-knob" aria-hidden="true"></span>
+                  <input type="range" id="look-blur" class="ram-range" min="0" max="100" step="1" value="0" aria-label="Размытие" />
+                </div>
+              </div>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
                 <label class="setting-title" for="look-show-skin">Персонаж</label>
                 <span class="setting-desc">3D-скин аккаунта справа на главном экране.</span>
               </div>
@@ -641,6 +666,24 @@
                   <option value="60">Каждую минуту</option>
                 </select>
               </div>
+            </div>
+          </section>
+
+          <section class="settings-section" aria-labelledby="look-custom-heading">
+            <h3 class="section-label" id="look-custom-heading">Свой главный экран</h3>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-custom-home">Своя страница</label>
+                <span class="setting-desc">Для тех, кто пишет код или делает это с нейросетью: главный экран из своего файла HTML, CSS и JavaScript вместо надписи и персонажа. Всё, что можно сделать, подробно описано внутри файла.</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="look-custom-home" /><span class="slider-round"></span></label>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <span class="setting-title">Папка страницы</span>
+                <span class="setting-desc">Там лежит index.html, а рядом можно класть свои картинки, шрифты и скрипты. Сохрани файл и вернись в лаунчер, и страница обновится сама.</span>
+              </div>
+              <button class="btn btn-secondary" id="btn-look-home-folder" type="button">Открыть папку</button>
             </div>
           </section>
         </div>

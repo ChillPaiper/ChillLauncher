@@ -70,7 +70,7 @@ export function summarize(sessions, now = Date.now()) {
   return { total, weeks, first: Number.isFinite(first) ? first : null, last };
 }
 
-async function loadStats() {
+export async function loadStats() {
   const gameDir = localStorage.getItem('game_dir') || '';
   const [history, installed, sizes, builds] = await Promise.all([
     invoke('get_play_history').catch(() => []),

@@ -3,6 +3,7 @@
 
 mod appearance;
 mod auth;
+mod custom_home;
 pub mod download;
 mod error;
 mod installation;
@@ -440,6 +441,8 @@ pub fn run() {
             std::fs::create_dir_all(&app_dir)?;
             Ok(())
         })
+        // The custom home screen's folder (custom_home.rs), shown in a sandboxed frame on home.
+        .register_asynchronous_uri_scheme_protocol(custom_home::SCHEME, custom_home::serve)
         .on_window_event(|window, event| {
             // Closing would end an open room (the title bar button, Alt+F4 and
             // the taskbar all land here), so hide to the tray and keep it running.
@@ -520,6 +523,12 @@ pub fn run() {
             appearance::save_custom_font,
             appearance::read_custom_font,
             appearance::remove_custom_font,
+            appearance::save_home_picture,
+            appearance::read_home_picture,
+            appearance::remove_home_picture,
+            custom_home::custom_home_prepare,
+            custom_home::custom_home_open,
+            custom_home::custom_home_stamp,
             // Download & Launch
             download_version,
             launch_game,

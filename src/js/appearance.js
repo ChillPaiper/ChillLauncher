@@ -1,11 +1,13 @@
-// Appearance: the colors, font and home picture chosen on the Оформление page.
+// Appearance: the colors, font and home screen chosen on the Оформление page.
 //
 // For coders: DEFAULT_COLORS is the palette the launcher ships with. The page sets only these four
 // colors; the rest of the palette is derived from them in applyColors(). Any combination is
 // allowed, so people can experiment; "Вернуть" brings the shipped palette back.
+// The home screen itself can be replaced by a page of one's own: see home-custom.js.
 
 import { t } from './i18n.js';
 import { toast } from './toast.js';
+import { setHomePicture, setHomePictureBlur } from './home-picture.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -16,6 +18,7 @@ const VARIABLES = ['--bg', '--frame', '--rail', '--panel', '--panel-2', '--text'
   '--accent-light', '--accent-deep', '--accent-ink', '--glow'];
 const HEX = /^#?([0-9a-f]{6})$/i;
 const FONT_LIMIT = 3 * 1024 * 1024;
+const PICTURE_LIMIT = 10 * 1024 * 1024;
 
 let baseFont = '';
 let customFont = false;
@@ -92,6 +95,28 @@ function storedColors() {
   }
 }
 
+function toBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+function fromBase64(data, type) {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+const pictureBlur = () => Math.min(100, Math.max(0, Number(read('home_picture_blur')) || 0));
+
+// Shows the picture the launcher keeps for home, or none.
+async function loadPicture() {
+  const picture = await invoke('read_home_picture');
+  await setHomePicture(picture ? fromBase64(picture.data, picture.mime) : null, pictureBlur());
+  return Boolean(picture);
+}
+
 // Loads the font the user chose (kept by the launcher) under the name ChillCustom, or drops it.
 async function applyFont(font) {
   const root = document.documentElement;
@@ -123,6 +148,10 @@ export function initAppearance() {
   const fontReady = invoke('read_custom_font')
     .then(font => applyFont(font))
     .catch(error => console.warn('Custom font is unavailable:', error));
+  let hasPicture = false;
+  const pictureReady = loadPicture()
+    .then(found => { hasPicture = found; })
+    .catch(error => console.warn('Home picture is unavailable:', error));
 
   const page = document.getElementById('modal-look');
   if (!page) return;
@@ -135,6 +164,14 @@ export function initAppearance() {
   const motion = document.getElementById('look-motion');
   const showSkin = document.getElementById('look-show-skin');
   const showStats = document.getElementById('look-show-stats');
+  const pictureStatus = document.getElementById('look-picture-status');
+  const pictureInput = document.getElementById('look-picture-input');
+  const picturePick = document.getElementById('btn-look-picture');
+  const pictureReset = document.getElementById('btn-look-picture-reset');
+  const blur = document.getElementById('look-blur');
+  const blurTrack = document.getElementById('look-blur-track');
+  const blurValue = document.getElementById('look-blur-value');
+  const customHome = document.getElementById('look-custom-home');
 
   const current = () => storedColors() || { ...DEFAULT_COLORS };
   const showColor = (key, value) => {
@@ -147,10 +184,21 @@ export function initAppearance() {
     write('appearance_colors', JSON.stringify(next));
     applyColors(next);
     showColor(key, value);
+    window.dispatchEvent(new CustomEvent('palette-changed'));
   };
   const updateFontStatus = () => {
     fontStatus.textContent = customFont ? (read('appearance_font_name') || t('Свой шрифт')) : 'Tektur';
     fontReset.hidden = !customFont;
+  };
+  const showBlur = value => {
+    blur.value = value;
+    blurTrack.style.setProperty('--ram-p', value / 100);
+    blurValue.textContent = `${value} %`;
+  };
+  const updatePictureStatus = () => {
+    pictureStatus.textContent = hasPicture ? (read('home_picture_name') || t('Своя картинка')) : '';
+    pictureReset.hidden = !hasPicture;
+    blur.disabled = !hasPicture;
   };
   const syncFields = () => {
     const palette = current();
@@ -159,6 +207,9 @@ export function initAppearance() {
     motion.value = read('skin_motion') || '15';
     showSkin.checked = read('home_show_skin') !== 'false';
     showStats.checked = read('home_show_stats') !== 'false';
+    showBlur(pictureBlur());
+    updatePictureStatus();
+    customHome.checked = read('home_custom') === 'true';
   };
 
   for (const key of COLOR_KEYS) {
@@ -176,6 +227,7 @@ export function initAppearance() {
     write('appearance_colors', null);
     for (const name of VARIABLES) document.documentElement.style.removeProperty(name);
     syncFields();
+    window.dispatchEvent(new CustomEvent('palette-changed'));
   });
 
   fontPick.addEventListener('click', () => fontInput.click());
@@ -190,10 +242,7 @@ export function initAppearance() {
     fontPick.disabled = true;
     let saved = false;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      await invoke('save_custom_font', { data: btoa(binary) });
+      await invoke('save_custom_font', { data: toBase64(new Uint8Array(await file.arrayBuffer())) });
       saved = true;
       await applyFont(await invoke('read_custom_font'));
       write('appearance_font_name', file.name);
@@ -222,6 +271,53 @@ export function initAppearance() {
     }
   });
 
+  picturePick.addEventListener('click', () => pictureInput.click());
+  pictureInput.addEventListener('change', async () => {
+    const file = pictureInput.files?.[0];
+    pictureInput.value = '';
+    if (!file) return;
+    if (file.size > PICTURE_LIMIT) {
+      toast(t('Картинка больше 10 МБ.'), 'error');
+      return;
+    }
+    picturePick.disabled = true;
+    try {
+      await invoke('save_home_picture', { data: toBase64(new Uint8Array(await file.arrayBuffer())) });
+      write('home_picture_name', file.name);
+      hasPicture = await loadPicture();
+    } catch (error) {
+      toast(`${t('Не удалось загрузить картинку')}: ${error?.message || error}`, 'error');
+    } finally {
+      picturePick.disabled = false;
+      updatePictureStatus();
+    }
+  });
+  pictureReset.addEventListener('click', async () => {
+    try {
+      await invoke('remove_home_picture');
+      write('home_picture_name', null);
+      hasPicture = false;
+      await setHomePicture(null);
+      updatePictureStatus();
+    } catch (error) {
+      toast(`${t('Не удалось убрать картинку')}: ${error}`, 'error');
+    }
+  });
+  blur.addEventListener('input', () => {
+    const value = Number(blur.value);
+    showBlur(value);
+    write('home_picture_blur', String(value));
+    setHomePictureBlur(value);
+  });
+
+  customHome.addEventListener('change', () => {
+    write('home_custom', String(customHome.checked));
+    window.dispatchEvent(new CustomEvent('custom-home-changed'));
+  });
+  document.getElementById('btn-look-home-folder').addEventListener('click', () => {
+    invoke('custom_home_open').catch(error => toast(`${t('Не удалось открыть папку')}: ${error}`, 'error'));
+  });
+
   motion.addEventListener('change', () => {
     write('skin_motion', motion.value);
     window.dispatchEvent(new CustomEvent('skin-motion-changed'));
@@ -244,5 +340,6 @@ export function initAppearance() {
   document.getElementById('modal-look-close').addEventListener('click', close);
   page.addEventListener('click', event => { if (event.target === page) close(); });
   fontReady.then(updateFontStatus);
+  pictureReady.then(updatePictureStatus);
   syncFields();
 }

@@ -462,6 +462,23 @@ function isItemInstalled(project) {
 
 // ── Render Catalog ───────────────────────────────────────────
 
+// Catalog results already fetched in this session, by everything the search depends on.
+const catalogCache = new Map();
+const CATALOG_CACHE_SIZE = 40;
+
+function catalogKey(provider, category, query) {
+  const server = category === 'plugins' ? `${getSelectedServerId()}:${getServerMinecraftVersion()}` : '';
+  return JSON.stringify([provider, category, query.trim(), getSelectedVersion()?.id || '', getActiveLoader(), server]);
+}
+
+function rememberCatalog(key, items) {
+  catalogCache.delete(key);
+  catalogCache.set(key, items);
+  if (catalogCache.size > CATALOG_CACHE_SIZE) catalogCache.delete(catalogCache.keys().next().value);
+}
+
+const sameProjects = (a, b) => a.length === b.length && a.every((item, i) => item.project_id === b[i].project_id);
+
 export async function loadCatalog(query = '') {
   const grid = document.getElementById('mods-catalog-grid');
   const emptyState = document.getElementById('mods-catalog-empty');
@@ -488,14 +505,10 @@ export async function loadCatalog(query = '') {
     return;
   }
 
-  setHTML(grid, '');
-  if (loadingState) loadingState.classList.remove('hidden');
-  if (emptyState) emptyState.classList.add('hidden');
-
-  try {
-    const items = await (requestedProvider === 'curseforge' ? searchCurseForge(query) : searchModrinth(query));
-    if (requestId !== catalogRequestGeneration || currentCategory !== requestedCategory) return;
+  // Draws a list of results: a note when it is empty, otherwise the cards rising in one by one.
+  const show = items => {
     if (loadingState) loadingState.classList.add('hidden');
+    setHTML(grid, '');
 
     if (items.length === 0) {
       if (emptyState) {
@@ -505,6 +518,7 @@ export async function loadCatalog(query = '') {
       }
       return;
     }
+    if (emptyState) emptyState.classList.add('hidden');
 
     triggerTabAnimation(grid);
 
@@ -615,9 +629,29 @@ export async function loadCatalog(query = '') {
 
       grid.appendChild(card);
     });
+  };
 
+  // A list seen before in this session shows at once (switching tabs then animates a full list,
+  // not a spinner); the fresh results replace it only when they differ.
+  const key = catalogKey(requestedProvider, requestedCategory, query);
+  const saved = catalogCache.get(key);
+  if (saved) {
+    show(saved);
+  } else {
+    setHTML(grid, '');
+    if (loadingState) loadingState.classList.remove('hidden');
+    if (emptyState) emptyState.classList.add('hidden');
+  }
+
+  try {
+    const items = await (requestedProvider === 'curseforge' ? searchCurseForge(query) : searchModrinth(query));
+    if (requestId !== catalogRequestGeneration || currentCategory !== requestedCategory) return;
+    rememberCatalog(key, items);
+    if (saved && sameProjects(saved, items)) return;
+    show(items);
   } catch (err) {
     if (requestId !== catalogRequestGeneration || currentCategory !== requestedCategory) return;
+    if (saved) return;   // the list from before stays on screen
     if (loadingState) loadingState.classList.add('hidden');
     if (emptyState) {
       emptyState.classList.remove('hidden');

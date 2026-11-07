@@ -771,6 +771,21 @@ mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
 Каждые 30 секунд|Every 30 seconds
 Каждую минуту|Every minute
 Выбрать цвет|Choose a color
+Фоновая картинка|Background picture
+Своя картинка за главным экраном: PNG, JPG или WebP до 10 МБ.|Your own picture behind the home screen: PNG, JPG or WebP up to 10 MB.
+Убрать|Remove
+Размытие|Blur
+0 % — картинка чёткая, 100 % — одни цветные пятна.|0 % keeps the picture sharp, 100 % leaves only patches of color.
+Своя картинка|Your picture
+Картинка больше 10 МБ.|The picture is larger than 10 MB.
+Не удалось загрузить картинку|Could not load the picture
+Не удалось убрать картинку|Could not remove the picture
+Свой главный экран|Custom home screen
+Своя страница|Your own page
+Для тех, кто пишет код или делает это с нейросетью: главный экран из своего файла HTML, CSS и JavaScript вместо надписи и персонажа. Всё, что можно сделать, подробно описано внутри файла.|For people who write code, alone or with an AI: a home screen from your own HTML, CSS and JavaScript file instead of the title and the character. Everything you can do is described inside the file.
+Папка страницы|Page folder
+Там лежит index.html, а рядом можно класть свои картинки, шрифты и скрипты. Сохрани файл и вернись в лаунчер, и страница обновится сама.|It holds index.html, and your own pictures, fonts and scripts can go next to it. Save the file and come back to the launcher, and the page reloads by itself.
+Не удалось открыть папку|Could not open the folder
 `.trim().split('\n').map(line => {
   const split = line.indexOf('|');
   if (split < 1) throw new Error('Invalid locale entry');

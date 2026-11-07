@@ -1,0 +1,437 @@
+<!doctype html>
+<!--
+  ChillLauncher: свой главный экран (шаблон, версия данных 1)
+  =============================================================
+
+  ЧТО ЭТО
+    Этот файл и есть главный экран лаунчера. Включи «Свой главный экран»
+    в Оформление → Главный экран, и вместо надписи и персонажа лаунчер покажет
+    эту страницу. Меню слева и панель «Играть» внизу остаются как были.
+
+  ГДЕ ЛЕЖИТ
+    Windows: %APPDATA%\com.chill.craft-launcher\appearance\home\index.html
+    Linux:   ~/.local/share/com.chill.craft-launcher/appearance/home/index.html
+    Кнопка «Открыть папку» в Оформлении открывает эту папку.
+    template.html рядом — нетронутая копия шаблона. Лаунчер обновляет её сам,
+    поэтому правь index.html.
+
+  КАК ПРАВИТЬ
+    1. Открой index.html в любом редакторе (VS Code, Notepad++, Блокнот)
+       или отдай его нейросети вместе с этим описанием.
+    2. Сохрани файл и вернись в окно лаунчера. Он сам перезагрузит страницу,
+       когда окно снова станет активным.
+    3. Что-то сломалось? Выключи «Свой главный экран» или удали index.html:
+       лаунчер положит на его место свежий шаблон.
+
+  ЧТО МОЖНО
+    - Любой HTML, CSS и JavaScript прямо в этом файле.
+    - Свои файлы в этой же папке: картинки, шрифты, звуки, видео, стили, скрипты.
+      Пути относительные:  <img src="img/logo.png">  <script src="app.js"></script>
+    - Файлы самого лаунчера:
+        /_launcher/ui-font        шрифт интерфейса (свой из Оформления или Tektur)
+        /_launcher/tektur.woff2   шрифт Tektur
+        /_launcher/skinview3d.js  библиотека 3D-скинов skinview3d (см. SHOW_3D_SKIN ниже)
+
+  ЧЕГО НЕЛЬЗЯ (так задумано, ради безопасности)
+    - Интернет. Страница ничего не скачивает и не отправляет: ни fetch, ни картинки
+      и шрифты по https://. Всё нужное клади в папку.
+    - Формы, всплывающие окна, переходы на сайты, вложенные <iframe>.
+    - Команды лаунчера. Страница только получает данные и ничего в лаунчере не меняет.
+    Поэтому чужой index.html не утащит аккаунт. И всё равно ставь файлы только
+    от тех, кому доверяешь.
+
+  ДАННЫЕ ОТ ЛАУНЧЕРА
+    Лаунчер присылает сообщение, когда страница загрузилась и каждый раз, когда
+    что-то поменялось (аккаунт, скин, версия, цвета, язык, статистика после игры,
+    открыта другая страница). Приходит всё целиком:
+
+    {
+      type: 'chill:state',
+      version: 1,                  // версия этого описания
+      language: 'ru' | 'en',       // язык интерфейса
+      visible: true,               // false, пока поверх открыта другая страница
+      player: null | {             // null — аккаунта нет
+        name: 'Steve',
+        kind: 'microsoft' | 'elyby' | 'offline',
+        model: 'classic' | 'slim', // тело скина: обычные или тонкие руки
+        skin: 'data:image/png;base64,...' | null   // PNG 64×64 (старые скины 64×32)
+      },
+      game: {                      // что запустит кнопка «Играть»
+        version: '1.21.1' | null,
+        loader: 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'optifine' | 'forgeoptifine',
+        build: 'Моя сборка' | null // имя сборки, если выбрана сборка
+      },
+      stats: {                     // своя статистика, нигде кроме этого компьютера её нет
+        totalSeconds: 0,           // всё время в игре через лаунчер
+        weeks: [0, ...],           // 12 чисел, секунды по неделям; последнее — эта неделя
+        firstPlayed: null,         // первая игра, секунды Unix
+        lastGame: null | { version, loader, build, start, end },  // start/end — секунды Unix
+        versions: 0,               // установлено версий
+        builds: 0,                 // сборок
+        diskBytes: 0               // сколько занимают версии
+      },
+      colors: {                    // палитра из Оформления, любые CSS-цвета
+        bg, panel, text, muted, faint, line, accent, accentLight, accentInk
+      }
+    }
+
+    Чтобы получить данные в любой момент, отправь лаунчеру  { type: 'chill:ready' }.
+    Ответ придёт тем же сообщением chill:state.
+
+  ПРОИЗВОДИТЕЛЬНОСТЬ
+    Главный экран должен работать и на встроенной графике (например, Intel UHD 730).
+    Бесконечные анимации на весь экран тормозят. Анимацию через requestAnimationFrame
+    останавливай, пока visible === false. Уменьшенное движение в Windows работает
+    и тут: @media (prefers-reduced-motion: reduce).
+
+  ФОН
+    Фон страницы здесь прозрачный, поэтому под ней видна фоновая картинка
+    из Оформления и цвет фона лаунчера. color-scheme: dark ниже держит фон прозрачным:
+    если его убрать, браузер может закрасить страницу белым.
+
+  РАЗМЕР
+    Страница занимает всё место между меню слева и панелью «Играть» внизу.
+    В маленьком окне это примерно 830×470 пикселей, в большом — больше 1600×900.
+    Проверяй, как она выглядит в разных размерах окна.
+-->
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <title>Главный экран</title>
+  <style>
+    /* Шрифт лаунчера: свой из Оформления или Tektur. */
+    @font-face {
+      font-family: 'Launcher';
+      src: url('/_launcher/ui-font');
+      font-weight: 100 900;
+      font-stretch: 75% 100%;
+    }
+
+    /* Цвета по умолчанию. Лаунчер подставляет свои из Оформления (функция applyColors ниже). */
+    :root {
+      color-scheme: dark;
+      --bg: #0f1011;
+      --panel: #161719;
+      --text: #f7f8f8;
+      --muted: #8a8f98;
+      --faint: #5c6066;
+      --line: #222326;
+      --accent: #4593ff;
+      --accent-light: #8fc1ff;
+      --accent-ink: #04101f;
+      --spring: cubic-bezier(.2, 1.3, .4, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body {
+      overflow: hidden;
+      background: transparent;  /* Прозрачный: под страницей видна картинка из Оформления. */
+      color: var(--text);
+      font-family: 'Launcher', 'Segoe UI', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Две колонки: приветствие слева, лицо скина и недели справа. */
+    .home {
+      height: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 56px;
+      padding: 0 clamp(32px, 6vw, 96px);
+    }
+
+    .greeting { font-size: 16px; color: var(--muted); }
+    .name {
+      margin-top: 6px;
+      font-size: clamp(40px, 7vw, 96px);
+      font-weight: 700;
+      font-stretch: 85%;
+      line-height: 1;
+      letter-spacing: -.02em;
+      color: var(--accent-light);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ready { margin-top: 18px; max-width: 30em; font-size: 16px; line-height: 1.5; color: var(--muted); }
+    .ready b { font-weight: 600; color: var(--text); }
+
+    /* Три цифры через тонкие линии, как статистика в самом лаунчере. */
+    .figures { display: flex; margin-top: 36px; }
+    .figures > div { padding: 0 28px; border-left: 1px solid var(--line); }
+    .figures > div:first-child { padding-left: 0; border-left: 0; }
+    .figures dt { font-size: 13px; color: var(--muted); }
+    .figures dd { margin-top: 4px; font-size: 32px; font-weight: 600; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+    .last { margin-top: 20px; font-size: 13px; color: var(--faint); }
+
+    .side { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+    /* Лицо скина: 8×8 пикселей, растянутые без размытия. */
+    .face {
+      width: clamp(120px, 24vh, 240px);
+      aspect-ratio: 1;
+      border-radius: 18px;
+      image-rendering: pixelated;
+      box-shadow: 0 24px 60px -20px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .face-3d { width: clamp(220px, 34vw, 380px); height: clamp(280px, 56vh, 520px); cursor: grab; }
+    .face-3d:active { cursor: grabbing; }
+
+    /* Двенадцать недель столбиками; последний — эта неделя. */
+    .weeks { width: clamp(180px, 22vw, 280px); }
+    .bars {
+      display: grid; grid-template-columns: repeat(12, 1fr); align-items: end; gap: 4px;
+      height: 56px; border-bottom: 1px solid var(--line);
+    }
+    .bars span {
+      height: calc(var(--h, 0) * 100%);
+      border-radius: 3px 3px 0 0;
+      background: color-mix(in srgb, var(--text) 18%, transparent);
+      transition: height 700ms var(--spring);
+    }
+    .bars span:last-child { background: var(--accent); }
+    .weeks figcaption { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--faint); }
+
+    /* Появление: блоки поднимаются по очереди (класс .is-entering ставит функция enter()). */
+    @keyframes rise { from { opacity: 0; translate: 0 22px; } }
+    .is-entering [data-rise] { animation: rise 900ms var(--spring) backwards; animation-delay: calc(var(--i, 0) * 80ms); }
+    @media (prefers-reduced-motion: reduce) {
+      .is-entering [data-rise] { animation: none; }
+      .bars span { transition: none; }
+    }
+
+    /* Узкое окно: правая колонка уходит. */
+    @media (max-width: 760px) {
+      .home { grid-template-columns: 1fr; }
+      .side { display: none; }
+    }
+    @media (max-height: 520px) {
+      .figures { margin-top: 22px; }
+      .last { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="home" id="home">
+    <section class="hello">
+      <p class="greeting" id="greeting" data-rise style="--i:0"></p>
+      <h1 class="name" id="name" data-rise style="--i:1"></h1>
+      <p class="ready" id="ready" data-rise style="--i:2"></p>
+      <dl class="figures" data-rise style="--i:3">
+        <div><dt id="hours-label"></dt><dd id="hours">0</dd></div>
+        <div><dt id="versions-label"></dt><dd id="versions">0</dd></div>
+        <div><dt id="builds-label"></dt><dd id="builds">0</dd></div>
+      </dl>
+      <p class="last" id="last" data-rise style="--i:4"></p>
+    </section>
+
+    <aside class="side">
+      <canvas class="face" id="face" width="8" height="8" data-rise style="--i:2"></canvas>
+      <figure class="weeks" data-rise style="--i:4">
+        <div class="bars" id="bars"></div>
+        <figcaption><span id="weeks-start"></span><span id="weeks-now"></span></figcaption>
+      </figure>
+    </aside>
+  </main>
+
+  <script>
+    // true — вместо лица 3D-персонаж (библиотека skinview3d из лаунчера). Его можно крутить мышью.
+    const SHOW_3D_SKIN = false;
+
+    // Тексты на двух языках. Язык приходит от лаунчера (state.language).
+    const TEXT = {
+      ru: {
+        morning: 'Доброе утро,', day: 'Добрый день,', evening: 'Добрый вечер,', night: 'Доброй ночи,',
+        noAccount: 'Игрок',
+        ready: (target) => `Нажми «Играть» внизу, и запустится <b>${target}</b>.`,
+        pick: 'Выбери версию внизу и нажми «Играть».',
+        hours: n => plural(n, 'час в игре', 'часа в игре', 'часов в игре'),
+        versions: n => plural(n, 'версия', 'версии', 'версий'),
+        builds: n => plural(n, 'сборка', 'сборки', 'сборок'),
+        last: (when, target) => `Последняя игра: ${when}, ${target}`,
+        today: 'сегодня', yesterday: 'вчера', daysAgo: n => `${n} ${plural(n, 'день', 'дня', 'дней')} назад`,
+        firstGame: 'Здесь появится статистика после первой игры.',
+        weeksStart: '12 недель назад', weeksNow: h => `эта неделя: ${h} ч`,
+      },
+      en: {
+        morning: 'Good morning,', day: 'Good afternoon,', evening: 'Good evening,', night: 'Good night,',
+        noAccount: 'Player',
+        ready: (target) => `Press Play below to start <b>${target}</b>.`,
+        pick: 'Pick a version below and press Play.',
+        hours: n => (n === 1 ? 'hour played' : 'hours played'),
+        versions: n => (n === 1 ? 'version' : 'versions'),
+        builds: n => (n === 1 ? 'build' : 'builds'),
+        last: (when, target) => `Last game: ${when}, ${target}`,
+        today: 'today', yesterday: 'yesterday', daysAgo: n => `${n} days ago`,
+        firstGame: 'Your numbers appear here after the first game.',
+        weeksStart: '12 weeks ago', weeksNow: h => `this week: ${h} h`,
+      },
+    };
+    const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', optifine: 'OptiFine', forgeoptifine: 'Forge + OptiFine' };
+
+    // 1 час, 2 часа, 5 часов.
+    function plural(n, one, few, many) {
+      const m10 = n % 10, m100 = n % 100;
+      return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+    }
+
+    const $ = id => document.getElementById(id);
+    let state = null;
+    let wasVisible = false;
+
+    // ── Сообщения от лаунчера ────────────────────────────────
+    window.addEventListener('message', event => {
+      if (event.source !== window.parent) return;   // принимаем только от лаунчера
+      const data = event.data;
+      if (!data || data.type !== 'chill:state') return;
+      const shownAgain = data.visible && !wasVisible;   // страница снова на виду
+      wasVisible = data.visible;
+      state = data;
+      render(state);
+      if (shownAgain) enter();
+    });
+    // Попросить данные сразу после загрузки. Ответ придёт сообщением chill:state.
+    window.parent.postMessage({ type: 'chill:ready' }, '*');
+
+    // ── Отрисовка ────────────────────────────────────────────
+    function render(s) {
+      const text = TEXT[s.language] || TEXT.ru;
+      applyColors(s.colors);
+      document.documentElement.lang = s.language;
+
+      const hour = new Date().getHours();
+      $('greeting').textContent = hour < 5 ? text.night : hour < 12 ? text.morning : hour < 18 ? text.day : text.evening;
+      $('name').textContent = s.player?.name || text.noAccount;
+
+      const target = describe(s.game);
+      $('ready').innerHTML = target ? text.ready(escapeHtml(target)) : text.pick;
+
+      const hours = Math.floor(s.stats.totalSeconds / 3600);
+      $('hours').textContent = hours;
+      $('hours-label').textContent = text.hours(hours);
+      $('versions').textContent = s.stats.versions;
+      $('versions-label').textContent = text.versions(s.stats.versions);
+      $('builds').textContent = s.stats.builds;
+      $('builds-label').textContent = text.builds(s.stats.builds);
+
+      const last = s.stats.lastGame;
+      $('last').textContent = last ? text.last(when(last.start, text), describe(last)) : text.firstGame;
+
+      renderWeeks(s.stats.weeks, text);
+      renderSkin(s.player);
+    }
+
+    // '1.21.1 Fabric' или «Моя сборка».
+    function describe(game) {
+      if (!game?.version) return '';
+      if (game.build) return `«${game.build}»`;
+      return `${game.version} ${LOADERS[game.loader] || ''}`.trim();
+    }
+
+    function when(seconds, text) {
+      const start = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const days = Math.round((start(new Date()) - start(new Date(seconds * 1000))) / 864e5);
+      if (days <= 0) return text.today;
+      if (days === 1) return text.yesterday;
+      return text.daysAgo(days);
+    }
+
+    function renderWeeks(weeks, text) {
+      const bars = $('bars');
+      if (!bars.children.length) bars.innerHTML = '<span></span>'.repeat(12);
+      const max = Math.max(...weeks, 1);
+      [...bars.children].forEach((bar, i) => {
+        bar.style.setProperty('--h', weeks[i] ? Math.max(weeks[i] / max, 0.05) : 0);
+      });
+      $('weeks-start').textContent = text.weeksStart;
+      $('weeks-now').textContent = text.weeksNow(Math.round(weeks[11] / 3600));
+    }
+
+    // Цвета лаунчера → CSS-переменные: accentLight → --accent-light и так далее.
+    function applyColors(colors) {
+      for (const [key, value] of Object.entries(colors || {})) {
+        document.documentElement.style.setProperty('--' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), value);
+      }
+    }
+
+    function escapeHtml(value) {
+      return value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    }
+
+    // ── Скин ─────────────────────────────────────────────────
+    // Лицо: квадрат 8×8 из развёртки скина (x 8, y 8) и шляпа поверх (x 40, y 8).
+    let drawnSkin = null;
+    function renderSkin(player) {
+      const skin = player?.skin || null;
+      if (SHOW_3D_SKIN) return renderSkin3d(player);
+      if (skin === drawnSkin) return;   // тот же скин уже нарисован
+      drawnSkin = skin;
+      const canvas = $('face');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 8, 8);
+      canvas.style.visibility = skin ? '' : 'hidden';
+      if (!skin) return;
+      const image = new Image();
+      image.onload = () => {
+        if (drawnSkin !== skin) return;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, 8, 8, 8, 8, 0, 0, 8, 8);
+        ctx.drawImage(image, 40, 8, 8, 8, 0, 0, 8, 8);
+      };
+      image.src = skin;
+    }
+
+    // 3D-персонаж. Рисуется только пока его крутят, остальное время ничего не тратит.
+    let viewer = null;
+    let viewerSkin = null;
+    function renderSkin3d(player) {
+      if (!window.skinview3d) {
+        if (!document.getElementById('skinview3d')) {
+          const script = document.createElement('script');
+          script.id = 'skinview3d';
+          script.src = '/_launcher/skinview3d.js';
+          script.onload = () => state && renderSkin3d(state.player);
+          document.head.append(script);
+        }
+        return;
+      }
+      if (!viewer) {
+        const old = $('face');
+        const canvas = document.createElement('canvas');
+        canvas.className = 'face-3d';
+        canvas.dataset.rise = '';
+        canvas.style.setProperty('--i', 2);
+        old.replaceWith(canvas);
+        viewer = new skinview3d.SkinViewer({ canvas, width: canvas.clientWidth, height: canvas.clientHeight });
+        viewer.controls.enableZoom = false;
+        viewer.controls.enablePan = false;
+        viewer.playerWrapper.rotation.y = -0.5;
+        viewer.renderPaused = true;
+        let pause = 0;
+        canvas.addEventListener('pointerdown', () => { clearTimeout(pause); viewer.renderPaused = false; });
+        window.addEventListener('pointerup', () => { pause = setTimeout(() => { viewer.renderPaused = true; }, 1200); });
+        // Окно поменяло размер — холст тоже.
+        new ResizeObserver(() => { viewer.setSize(canvas.clientWidth, canvas.clientHeight); viewer.render(); }).observe(canvas);
+      }
+      const skin = player?.skin || null;
+      if (skin && skin !== viewerSkin) {
+        viewerSkin = skin;
+        viewer.loadSkin(skin, { model: player.model === 'slim' ? 'slim' : 'default' });
+        viewer.render();
+      }
+    }
+
+    // ── Появление ────────────────────────────────────────────
+    // Блоки с data-rise поднимаются по очереди: при загрузке и когда главный экран снова на виду.
+    function enter() {
+      const home = $('home');
+      home.classList.remove('is-entering');
+      void home.offsetWidth;   // перезапустить анимацию
+      home.classList.add('is-entering');
+    }
+  </script>
+</body>
+</html>

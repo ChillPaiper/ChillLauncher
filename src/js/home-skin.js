@@ -51,8 +51,12 @@ function ensureViewer(side) {
     viewer.cameraLight.intensity = 0.9;
     viewer.animation = null;
 
-    // Pages lie over the home stage, so home counts as visible while none is open.
-    motion = createMotion(viewer, { canvas, isVisible: () => !document.querySelector('.modal-overlay.page:not(.hidden)') });
+    // Pages lie over the home stage, so home counts as visible while none is open and the
+    // character is shown (it is hidden when switched off or replaced by a custom home page).
+    motion = createMotion(viewer, {
+      canvas,
+      isVisible: () => host.offsetParent !== null && !document.querySelector('.modal-overlay.page:not(.hidden)'),
+    });
     motion.configure(readMotion());
     fetch('assets/home-animations.json').then(response => response.json()).then(data => motion.load(data))
       .catch(error => console.warn('Home animations are unavailable:', error));

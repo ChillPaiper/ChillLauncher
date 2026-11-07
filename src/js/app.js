@@ -15,6 +15,7 @@ import { initModsManager, updateAllContentCounts } from './mods.js';
 import { initSkinManager, loadActiveAccountSkin } from './skins.js';
 import { initBuilds, getActiveBuild } from './builds.js';
 import { initHome } from './home.js';
+import { initCustomHome } from './home-custom.js';
 import { initCustomSelects } from './custom-select.js';
 import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
@@ -361,6 +362,7 @@ async function boot() {
   await initLogs();
   await initAccounts();
   initHome();
+  initCustomHome();
   initSkinManager();
   await loadActiveAccountSkin();
   await initVersions();
