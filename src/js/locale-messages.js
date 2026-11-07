@@ -1,10 +1,6 @@
 // Launcher-owned copy only. Placeholder values are kept as data, never HTML.
 export const english = Object.fromEntries(`
 Скачивание Minecraft|Minecraft downloads
-Использовать GUST-прокси для скачивания Minecraft|Use the GUST proxy for Minecraft downloads
-Minecraft, Java и загрузчики модов скачиваются с официальных сайтов. GUST/WISP помогает, если прямое соединение недоступно, но может работать медленнее.|Minecraft, Java and mod loaders download from official websites. GUST/WISP can help when a direct connection is unavailable, but may be slower.
-WISP-сервер|WISP server
-Скачивание через GUST/WISP. Настройка применится после сохранения.|Downloads through GUST/WISP. The setting applies after saving.
 Прямое скачивание с официальных сайтов Microsoft / Mojang и загрузчиков модов.|Direct downloads from official Microsoft / Mojang and mod loader websites.
 Не удалось применить настройки прокси: {0}|Could not apply proxy settings: {0}
 Комнаты пока доступны только в версии для Windows.|Rooms are currently available only on Windows.
@@ -641,8 +637,6 @@ Minecraft сразу подключится к этому серверу. Нео
 Сезонные темы временно недоступны, мы переделываем их оформление.|Seasonal themes are temporarily unavailable while we redo their look.
 Недоступна|Unavailable
 Скачивание|Downloads
-GUST-прокси|GUST proxy
-Minecraft, Java и загрузчики качаются с официальных сайтов. Если они у тебя не открываются, включи прокси: файлы пойдут через WISP-сервер, как в браузере GUST. Медленнее, но работает.|Minecraft, Java and loaders download from official websites. If those don’t open for you, turn on the proxy: files go through a WISP server, like in the GUST browser. Slower, but it works.
 Список версий|Version list
 Обновить|Refresh
 Установленные версии|Installed versions

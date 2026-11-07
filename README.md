@@ -13,11 +13,11 @@ The repository is private while the launcher is being polished. Downloads are se
 - Rooms with six-character invitation codes and up to 14 participants. The bundled Go helper creates **ChillAdapter** in `10.10.0.0/28`, tries an encrypted direct UDP connection and falls back to an encrypted relay.
 - Classic and seven downloadable themes, including the End with an obsidian pillar and Ender Dragon, local caching, deletion and revision updates every 15 minutes. Seasonal weather fills the main scene and respects reduced-motion settings.
 - Russian and English interface languages, applied after saving Settings and remembered between launches. Usernames, file paths and third-party content keep their original spelling.
-- Official Minecraft, Java and loader downloads, directly or through the optional GUST-compatible WISP transport. File mirrors have been removed; TLS certificates and file integrity checks remain enabled.
+- Official Minecraft, Java and loader downloads, directly. File mirrors have been removed; TLS certificates and file integrity checks remain enabled.
 - Launcher update checks on every start, optional update notices and a manual check at the end of Settings. Installers download from the ChillLauncher server and must match the release size and SHA-256.
 - Settings edits are drafts until saved; closing the window discards them.
 - Setup and removal share the same interface. Clean setup warns before clearing the chosen installation folder; full removal lists the game and application folders before deleting profiles, versions, worlds, mods and saved account tokens. Ordinary removal preserves user data. Windows lists the installed application size.
-- Settings use the same dropdowns as version selection. The GUST proxy switch and WISP endpoint are saved locally. Catalogs use bounded requests, a validated local cache and a bundled manifest for blocked/offline starts; a failed refresh preserves existing entries.
+- Settings use the same dropdowns as version selection. Catalogs use bounded requests, a validated local cache and a bundled manifest for blocked/offline starts; a failed refresh preserves existing entries.
 
 - Game loader selections are remembered separately for each Minecraft version. The launcher window can hide while playing and return after the game, stay open, or exit after the game.
 
@@ -66,4 +66,4 @@ node --test src/js/i18n.test.js src/js/locale-translate.test.js src/js/seasonal-
 
 Runtime credentials, caches, local automation files and compiled release executables are excluded from Git. Release binaries and checksums are attached to the matching GitHub release.
 
-Linux builds run in `.github/workflows/linux-release.yml`: Tauri creates Debian/AppImage packages, then the official Arch base-devel container packages the same compiled launcher with `makepkg`. The WISP transport is an independent implementation compatible with GUST; the browser code is not embedded.
+Linux builds run in `.github/workflows/linux-release.yml`: Tauri creates Debian/AppImage packages, then the official Arch base-devel container packages the same compiled launcher with `makepkg`.

@@ -8,7 +8,7 @@ Minecraft Java launcher for Windows 10/11 x64 and Linux x86_64 (Tauri 2: Rust ba
 | --- | --- |
 | `src/` | Launcher UI. No framework, no bundler: `index.html` + ES modules in `src/js/`, entry `app.js`. Styles: `styles/base.css` (tokens, fonts), `layout.css`, `controls.css`, `pages.css`. `js/nav.js` keeps one page open at a time and sets `--dock-h`. |
 | `src-tauri/src/` | Rust backend. All Tauri commands are registered in `lib.rs`. |
-| `vpn-service/` | Go helper for rooms (Wintun adapter `10.10.0.0/28`, UDP direct + relay). Built into `src-tauri/embedded/chill-vpn-helper.exe` and embedded with `include_bytes!`. That .exe is git-ignored but required to compile on Windows. `cmd/chill-vpn-server` is the VPS broker. `wisp/` + `cmd/chill-wisp-server` is our own GUST/WISP download relay (only Mojang/loader hosts on :443, public IPs only); `cmd/chill-wisp-smoke` fetches the version manifest through any WISP endpoint. |
+| `vpn-service/` | Go helper for rooms (Wintun adapter `10.10.0.0/28`, UDP direct + relay). Built into `src-tauri/embedded/chill-vpn-helper.exe` and embedded with `include_bytes!`. That .exe is git-ignored but required to compile on Windows. `cmd/chill-vpn-server` is the VPS broker. |
 | `installer/`, `uninstaller/`, `setup-common/` | Custom Tauri setup. The installer embeds the launcher (gzip) and the uninstaller at build time (`installer/src-tauri/build.rs`). `uninstaller/build.rs` copies UI assets from `installer/src/`. |
 | `auth-service/` | Node Ely.by OAuth broker (`auth.chillpaiper.ru`). Holds the client secret server-side. |
 | `rooms-service/` | Legacy Node WebRTC signalling (`/rooms`), kept for old clients; deploy scripts health-check it. |
@@ -29,7 +29,6 @@ node --test src/js/*.test.js                          # UI unit tests
 cargo test --manifest-path src-tauri/Cargo.toml       # backend tests
 go test ./...                                         # in vpn-service/ and mirror-service/
 node --test server.test.mjs                           # in auth-service/ and rooms-service/
-go run ./cmd/chill-wisp-smoke -endpoint wss://...     # in vpn-service/: GUST relay smoke test
 node design/verify-download-site-192.mjs http://127.0.0.1:4185/   # site check against a local static server
 & .\design\build-release-192.ps1                    # full Windows release (run without redirecting stderr)
 python design/linux/actions-release.py status|download   # Linux CI run for the release branch; download fills release-1.9.2/
@@ -49,7 +48,6 @@ Linux packages are built by `.github/workflows/linux-release.yml` on every push 
 - Password bots keep the VPS sshd busy, so it drops some new connections before the banner ("Connection timed out during banner exchange"). `deploy-download-site-new-192.ps1` retries ssh/scp on connection failures; do the same in other deploy scripts rather than touching the server's SSH settings.
 - The old VPS `185.236.24.82` was removed by its owner on 2026-10-29; `147.45.124.56` was retired earlier. The Windows scripts use `$Tools.sshKey` from `design/toolchain.ps1`, not a key name.
 - The mirror gateway is `design/apply-mirror-190.sh`: systemd `chilllauncher-mirror` runs as user `chilllauncher-drive` on 127.0.0.1:9088 with `-curseforge-key-file=/var/lib/chilllauncher-drive/curseforge.key` (key 600, server only). Send the key on stdin with `with-key`; never on the command line or in the repo.
-- GUST relay (not deployed yet): `design/deploy-wisp.ps1` builds and checks it, `-Deploy` installs it to `/opt/chilllauncher-wisp` on 127.0.0.1:9090 behind `wisp.chillpaiper.ru` (Caddy block `# BEGIN/END CHILLLAUNCHER WISP`), `-VerifyLive` runs the smoke test. The DNS record must be DNS only (grey cloud). After that, point `DEFAULT_ENDPOINT` in `src-tauri/src/version/gust.rs` to it.
 - All domains sit behind Cloudflare. Each service has its own Caddy block; deploy scripts replace only their own block (`# BEGIN/END CHILLLAUNCHER ...` markers or the domain block).
 
 ## Conventions and gotchas

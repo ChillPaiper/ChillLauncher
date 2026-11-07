@@ -24,8 +24,7 @@ pub(crate) fn is_transient(error: &LauncherError) -> bool {
             None => !error.is_builder() && !error.is_redirect(),
         },
         LauncherError::Download(message) => {
-            message.starts_with("GUST/WISP:")
-                || message.starts_with("SHA1 mismatch")
+            message.starts_with("SHA1 mismatch")
                 || ["HTTP 408", "HTTP 425", "HTTP 429", "HTTP 5"]
                     .iter()
                     .any(|prefix| message.starts_with(prefix))
@@ -1358,7 +1357,7 @@ impl Downloader {
 
     /// Downloads one file, retrying transient failures. A single dropped
     /// connection must not abort an installation of thousands of files,
-    /// which happens easily through a slow GUST/WISP relay.
+    /// which happens easily on a slow connection.
     async fn download_file(
         client: &reqwest::Client,
         url: &str,
@@ -2384,7 +2383,6 @@ mod retry_tests {
     #[test]
     fn only_transient_failures_are_retried() {
         let download = |message: &str| LauncherError::Download(message.to_string());
-        assert!(is_transient(&download("GUST/WISP: не удалось скачать файл через прокси")));
         assert!(is_transient(&download("HTTP 503 Service Unavailable error downloading a.jar: x")));
         assert!(is_transient(&download("HTTP 429 Too Many Requests error downloading a.jar: x")));
         assert!(is_transient(&download("SHA1 mismatch for a.jar: expected 1, got 2")));

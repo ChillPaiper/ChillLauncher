@@ -1,4 +1,4 @@
-//! Official origins, direct or through the GUST-compatible WISP tunnel.
+//! Official origins, fetched directly.
 use crate::error::LauncherError;
 use futures::StreamExt;
 use std::time::Duration;
@@ -21,11 +21,7 @@ pub(crate) fn official_url(raw: &str) -> Result<reqwest::Url, LauncherError> {
 
 pub async fn send(client: &reqwest::Client, raw: &str) -> Result<reqwest::Response, LauncherError> {
     let url = official_url(raw)?;
-    if super::gust::enabled() {
-        super::gust::client().await?.get(url).send().await.map_err(|error| {
-            LauncherError::Download(format!("GUST/WISP: не удалось скачать файл через прокси. Проверь адрес и доступность WISP-сервера: {error}"))
-        })
-    } else { Ok(client.get(url).send().await?) }
+    Ok(client.get(url).send().await?)
 }
 
 pub(crate) async fn response_bytes(response: reqwest::Response, limit: u64) -> Result<Vec<u8>, LauncherError> {
@@ -66,7 +62,7 @@ pub async fn fetch_loader_availability(mc_version: String) -> Result<serde_json:
     super::validate_version_component(&mc_version, "Minecraft version", 64).map_err(|e| e.to_string())?;
     // Compatibility metadata is separate from download transports and never supplies mirrored files.
     if let Ok(Ok(value)) = tokio::time::timeout(Duration::from_secs(8), loader_catalog(&mc_version)).await { return Ok(value); }
-    let timeout = Duration::from_secs(if super::gust::enabled() { 90 } else { 20 });
+    let timeout = Duration::from_secs(20);
     let (fabric, forge, neo) = tokio::join!(
         tokio::time::timeout(timeout, super::fabric::fetch_fabric_versions(&mc_version)),
         tokio::time::timeout(timeout, super::forge::fetch_forge_versions(&mc_version)),

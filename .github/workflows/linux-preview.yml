@@ -2,7 +2,7 @@ name: Build Linux preview
 
 on:
   push:
-    branches: [codex/linux-gust-preview]
+    branches: [codex/linux-preview]
   workflow_dispatch:
 
 permissions:

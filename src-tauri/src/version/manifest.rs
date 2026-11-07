@@ -135,7 +135,7 @@ impl VersionManifest {
             .timeout(Duration::from_secs(12))
             .redirect(reqwest::redirect::Policy::none())
             .build()?;
-        let timeout = Duration::from_secs(if super::gust::enabled() { 90 } else { 12 });
+        let timeout = Duration::from_secs(12);
         let result = tokio::time::timeout(timeout, async {
             let response = super::transport::send(&client, MANIFEST_URL).await?;
             let bytes = super::transport::response_bytes(response, MAX_MANIFEST_SIZE).await?;

@@ -477,7 +477,6 @@ pub fn run() {
             remember_game_directory,
             updates::install_launcher_update,
             fetch_version_manifest,
-            crate::version::gust::set_gust_proxy,
             fetch_version_meta,
             fetch_fabric_versions,
             fetch_forge_versions,

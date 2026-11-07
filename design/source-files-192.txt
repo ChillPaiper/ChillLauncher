@@ -115,7 +115,6 @@ src-tauri/capabilities/default.json
 src-tauri/embedded/lanserverproperties-1.13.2-neoforge.jar
 src-tauri/embedded/version_manifest_v2.json
 src-tauri/examples/forge_install_probe.rs
-src-tauri/examples/gust_probe.rs
 src-tauri/examples/rooms_probe.rs
 src-tauri/icons/128x128.png
 src-tauri/icons/128x128@2x.png
@@ -207,7 +206,6 @@ src-tauri/src/updates.rs
 src-tauri/src/version/fabric.rs
 src-tauri/src/version/forge.rs
 src-tauri/src/version/forgeoptifine.rs
-src-tauri/src/version/gust.rs
 src-tauri/src/version/installed.rs
 src-tauri/src/version/manifest.rs
 src-tauri/src/version/meta.rs
@@ -235,7 +233,6 @@ src/js/app.js
 src/js/builds.js
 src/js/confirm.js
 src/js/custom-select.js
-src/js/download-proxy.js
 src/js/download.js
 src/js/home.js
 src/js/i18n.js
@@ -306,15 +303,9 @@ vpn-service/cmd/chill-vpn-adapter-check/main.go
 vpn-service/cmd/chill-vpn-helper/main.go
 vpn-service/cmd/chill-vpn-server/main.go
 vpn-service/cmd/chill-vpn-smoke/main.go
-vpn-service/cmd/chill-wisp-server/main.go
-vpn-service/cmd/chill-wisp-smoke/main.go
-vpn-service/deploy/wisp/Caddyfile
-vpn-service/deploy/wisp/chilllauncher-wisp.service
 vpn-service/go.mod
 vpn-service/go.sum
 vpn-service/internal/keepalive/keepalive.go
 vpn-service/internal/keepalive/keepalive_test.go
 vpn-service/protocol/packet.go
 vpn-service/protocol/packet_test.go
-vpn-service/wisp/server.go
-vpn-service/wisp/server_test.go

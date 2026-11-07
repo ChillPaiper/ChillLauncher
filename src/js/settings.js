@@ -4,7 +4,6 @@ import { showConfirm } from './confirm.js';
 import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from './versions.js';
 
 import { beginThemeSettings, discardThemeSettings, prepareThemeSettings, commitThemeSettings, unlockThemeSettings } from './themes.js';
-import { applyDownloadProxy, readProxySettings, renderDownloadProxyNote, DEFAULT_WISP } from './download-proxy.js';
 import { initVersions } from './versions.js';
 import { setRam, getRam } from './ram.js';
 
@@ -177,9 +176,6 @@ export function initSettings() {
   for (const type of ['input', 'change', 'ram-change']) modal.addEventListener(type, syncBar);
   const restore = (animate = false) => {
     input('language-select').value = getLanguage();
-    const proxy = readProxySettings();
-    input('toggle-gust-proxy').checked = proxy.enabled;
-    input('gust-proxy-endpoint').value = proxy.endpoint;
     input('game-dir-input').value = localStorage.getItem('game_dir') || '';
     input('game-dir-input').classList.remove('input-error');
     input('game-dir-input').setAttribute('aria-invalid', 'false');
@@ -239,12 +235,8 @@ export function initSettings() {
       isolate_mods: String(input('toggle-mod-isolation').checked),
       chill_update_notices: String(input('toggle-launcher-updates').checked),
       launcher_behavior: input('launcher-behavior').value,
-      chill_gust_proxy: String(input('toggle-gust-proxy').checked),
-      chill_gust_endpoint: input('gust-proxy-endpoint').value.trim() || DEFAULT_WISP,
     };
     const language = input('language-select').value;
-    const previousProxy = readProxySettings();
-    const sourceChanged = values.chill_gust_proxy !== String(previousProxy.enabled) || values.chill_gust_endpoint !== previousProxy.endpoint;
     saving = true;
     // Freeze the draft while theme/source validation is in progress.
     const controls = [...modal.querySelectorAll('button, input, select')];
@@ -255,7 +247,6 @@ export function initSettings() {
       const prepared = await prepareThemeSettings();
       await invoke('validate_game_directory', { gameDir });
       await invoke('remember_game_directory', { gameDir });
-      if (sourceChanged) await applyDownloadProxy({ enabled: values.chill_gust_proxy === 'true', endpoint: values.chill_gust_endpoint });
       for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
       clean = snapshot();
       await commitThemeSettings(prepared);

@@ -3,7 +3,6 @@ use crate::error::LauncherError;
 pub mod fabric;
 pub mod forge;
 pub mod forgeoptifine;
-pub mod gust;
 pub mod installed;
 pub mod manifest;
 pub mod meta;

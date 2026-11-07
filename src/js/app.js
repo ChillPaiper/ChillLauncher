@@ -21,7 +21,6 @@ import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
 import { initRooms } from './rooms.js';
 import { initI18n, getLanguage } from './i18n.js';
-import { initDownloadProxy } from './download-proxy.js';
 import { initLauncherUpdates } from './updates.js';
 import { initPlatform } from './platform.js';
 import { initNavigation } from './nav.js';
@@ -350,7 +349,6 @@ async function boot() {
   initCustomSelects();
   initNavigation();
   initMotion();
-  await initDownloadProxy();
   await initThemes();
   initSeasonalWeather();
   await initGameDir();

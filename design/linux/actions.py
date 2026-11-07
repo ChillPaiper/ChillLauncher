@@ -12,7 +12,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'ChillPaiper/ChillLauncher'
-BRANCH = 'codex/linux-gust-preview'
+BRANCH = 'codex/linux-preview'
 p = argparse.ArgumentParser()
 p.add_argument('mode', choices=['status', 'jobs', 'download', 'logs'])
 p.add_argument('--run', type=int)

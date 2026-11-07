@@ -1,5 +1,0 @@
-wisp.chillpaiper.ru {
-    reverse_proxy 127.0.0.1:9090 {
-        header_up X-Relay-Client-IP {remote_host}
-    }
-}
