@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 
 TOOLS_ROOT = Path(os.environ.get('CHILL_TOOLS', r'D:\DlyaClode'))
-VPS = 'root@201.8.90.9'
+VPS = 'root@194.48.143.155'
 SSH_KEY = Path.home() / '.ssh' / 'id_ed25519'
 
 

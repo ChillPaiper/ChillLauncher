@@ -193,7 +193,10 @@
       transition: height 700ms var(--spring);
     }
     .bars span:last-child { background: var(--accent); }
-    .weeks figcaption { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--faint); }
+    .weeks figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-top: 8px; font-size: 12px; color: var(--faint); }
+    /* Each caption stays on one line; in a narrow column the second one moves under the first. */
+    .weeks figcaption span { white-space: nowrap; }
+    .weeks figcaption span:last-child { margin-left: auto; }
 
     /* Появление: блоки поднимаются по очереди (класс .is-entering ставит функция enter()). */
     @keyframes rise { from { opacity: 0; translate: 0 22px; } }
@@ -254,7 +257,7 @@
         last: (when, target) => `Последняя игра: ${when}, ${target}`,
         today: 'сегодня', yesterday: 'вчера', daysAgo: n => `${n} ${plural(n, 'день', 'дня', 'дней')} назад`,
         firstGame: 'Здесь появится статистика после первой игры.',
-        weeksStart: '12 недель назад', weeksNow: h => `эта неделя: ${h} ч`,
+        weeksStart: '12 недель назад', weeksNow: h => `эта неделя: ${h} ч`,
       },
       en: {
         morning: 'Good morning,', day: 'Good afternoon,', evening: 'Good evening,', night: 'Good night,',
@@ -267,7 +270,7 @@
         last: (when, target) => `Last game: ${when}, ${target}`,
         today: 'today', yesterday: 'yesterday', daysAgo: n => `${n} days ago`,
         firstGame: 'Your numbers appear here after the first game.',
-        weeksStart: '12 weeks ago', weeksNow: h => `this week: ${h} h`,
+        weeksStart: '12 weeks ago', weeksNow: h => `this week: ${h} h`,
       },
     };
     const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', optifine: 'OptiFine', forgeoptifine: 'Forge + OptiFine' };

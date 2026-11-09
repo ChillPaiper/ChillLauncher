@@ -6,9 +6,9 @@ if ($Deploy -and $PackageOnly) { throw 'Choose one deployment mode' }
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $serviceRoot = Join-Path $projectRoot 'rooms-service'
-$server = '201.8.90.9'
+$server = '194.48.143.155'
 $domain = 'rooms.chillpaiper.ru'
-$expectedFingerprint = 'SHA256:PTJ2a+tpXjsaYk+J/L9o90gofARh16AGmI5UB5xvijo'
+$expectedFingerprint = 'SHA256:ME2VH4n1qH/CUkB5toyDtVPN+TyHhsKd9m1MAIx9pTE'
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 $ssh = $Tools.ssh
 $scp = $Tools.scp

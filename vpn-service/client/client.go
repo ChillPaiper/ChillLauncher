@@ -23,7 +23,7 @@ import (
 )
 
 const Endpoint = "wss://rooms.chillpaiper.ru/vpn/v1/rooms"
-const OriginIP = "201.8.90.9"
+const OriginIP = "194.48.143.155"
 
 type Device interface {
 	Read([]byte) (int, error)

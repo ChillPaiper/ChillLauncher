@@ -12,7 +12,7 @@ import (
 func main() {
 	listen := flag.String("listen", "127.0.0.1:9089", "Caddy upstream")
 	udp := flag.String("udp", ":3480", "UDP coordination address")
-	udpHost := flag.String("udp-host", "201.8.90.9", "public UDP coordinator (must bypass HTTP proxies)")
+	udpHost := flag.String("udp-host", "194.48.143.155", "public UDP coordinator (must bypass HTTP proxies)")
 	flag.Parse()
 	server := broker.New(3480)
 	server.UDPHost = *udpHost

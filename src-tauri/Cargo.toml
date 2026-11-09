@@ -1,6 +1,6 @@
 [package]
 name = "craft-launcher"
-version = "1.9.3"
+version = "1.9.4"
 description = "ChillLauncher — твой Minecraft, мои правила"
 authors = ["CraftLauncher"]
 edition = "2021"

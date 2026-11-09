@@ -2,7 +2,7 @@
 
 ## Обновление сервиса
 
-Сервис работает на VPS `185.236.24.82`. Обновление: `powershell -ExecutionPolicy Bypass -File design/deploy-auth-new.ps1 -Deploy`. Скрипт загружает файлы в новую папку `/opt/chilllauncher-auth/releases/<id>`, прогоняет тесты на сервере, переключает `current`, ставит unit и блок Caddy. При любой ошибке возвращает прежнее состояние. Секрет Ely.by уже лежит в `/etc/chilllauncher-auth.env`. Чтобы заменить его, перед запуском задайте `CHILL_ELYBY_CLIENT_ID` и `CHILL_ELYBY_CLIENT_SECRET`. Проверка снаружи: `design/deploy-auth-new.ps1 -VerifyLive`.
+Сервис работает на VPS `194.48.143.155`. Обновление: `powershell -ExecutionPolicy Bypass -File design/deploy-auth-new.ps1 -Deploy`. Скрипт загружает файлы в новую папку `/opt/chilllauncher-auth/releases/<id>`, прогоняет тесты на сервере, переключает `current`, ставит unit и блок Caddy. При любой ошибке возвращает прежнее состояние. Секрет Ely.by уже лежит в `/etc/chilllauncher-auth.env`. Чтобы заменить его, перед запуском задайте `CHILL_ELYBY_CLIENT_ID` и `CHILL_ELYBY_CLIENT_SECRET`. Проверка снаружи: `design/deploy-auth-new.ps1 -VerifyLive`.
 
 Ниже описана исходная ручная установка, для справки.
 

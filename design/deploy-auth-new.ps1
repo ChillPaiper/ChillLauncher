@@ -10,9 +10,9 @@ if ($Deploy -and $VerifyLive) { throw 'Choose one mode: -Deploy or -VerifyLive' 
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $serviceRoot = Join-Path $projectRoot 'auth-service'
-$server = '201.8.90.9'
+$server = '194.48.143.155'
 $domain = 'auth.chillpaiper.ru'
-$expectedFingerprint = 'SHA256:PTJ2a+tpXjsaYk+J/L9o90gofARh16AGmI5UB5xvijo'
+$expectedFingerprint = 'SHA256:ME2VH4n1qH/CUkB5toyDtVPN+TyHhsKd9m1MAIx9pTE'
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 $curl = 'C:\Windows\System32\curl.exe'
 $revision = ([regex]::Match((Get-Content -LiteralPath (Join-Path $serviceRoot 'server.mjs') -Raw),

@@ -135,6 +135,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 /* ── Switch ──────────────────────────────────────────────── */
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: none; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch:has(input:disabled), .switch input:disabled { cursor: default; }
 .slider-round {
   position: absolute; inset: 0; border-radius: 99px; background: var(--panel-2);
   box-shadow: inset 0 0 0 1px var(--line-strong); transition: background var(--base) var(--ease);
@@ -148,8 +149,8 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .switch input:checked + .slider-round { background: var(--accent); box-shadow: none; }
 .switch input:checked + .slider-round::before { translate: 18px 0; background: #fff; }
 /* Pressed, the knob stretches toward the side it will move to. */
-.switch:active .slider-round::before { width: 23px; }
-.switch:active input:checked + .slider-round::before { translate: 13px 0; }
+.switch:not(:has(input:disabled)):active .slider-round::before { width: 23px; }
+.switch:not(:has(input:disabled)):active input:checked + .slider-round::before { translate: 13px 0; }
 .switch input:focus-visible + .slider-round { box-shadow: inset 0 0 0 2px var(--accent-light); }
 .switch input:disabled + .slider-round { opacity: .45; }
 

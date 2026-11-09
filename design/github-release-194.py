@@ -1,4 +1,4 @@
-"""Publish verified binaries only after the matching private source commit is on main."""
+"""Publish verified binaries only after the matching source commit is on main."""
 import argparse
 import hashlib
 import json
@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = 'ChillPaiper/ChillLauncher'
-TAG = 'v1.8.3'
+TAG = 'v1.9.4'
 parser = argparse.ArgumentParser()
 parser.add_argument('--publish', action='store_true')
 parser.add_argument('--verify', action='store_true')
@@ -33,29 +33,28 @@ def request(path, data=None, method=None, content_type='application/json'):
         'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ChillLauncher-release-publisher'})
     if body is not None: req.add_header('Content-Type', content_type)
     try:
-        with urllib.request.urlopen(req, timeout=180) as response: return json.load(response)
+        # Uploads of the 88 MB AppImage can outlast 180 s on a slow uplink.
+        with urllib.request.urlopen(req, timeout=1800 if url.startswith('https://uploads.github.com/') else 180) as response: return json.load(response)
     except urllib.error.HTTPError as error:
         raise SystemExit(f'GitHub HTTP {error.code}; stopped without printing credentials')
 
-repo = request('/repos/' + REPO)
-if not repo['private']: raise SystemExit('Repository must remain private')
 branch = request('/repos/' + REPO + '/branches/main')
 if branch['commit']['sha'] != args.source_commit:
     if args.publish: raise SystemExit('Remote main does not contain the expected current source commit')
     comparison = request('/repos/' + REPO + '/compare/' + args.source_commit + '...' + branch['commit']['sha'])
     if comparison['status'] not in ['identical', 'ahead']:
         raise SystemExit('Remote main does not descend from the tagged release source commit')
-assets = [ROOT / 'release-1.8.3' / name for name in ['ChillLauncher-Setup-1.8.3.exe', 'ChillLauncher.exe', 'Wintun-LICENSE.txt', 'SHA256SUMS.txt']]
+assets = [ROOT / 'release-1.9.4' / name for name in ['ChillLauncher-Setup-1.9.4.exe', 'ChillLauncher.exe', 'Wintun-LICENSE.txt', 'SHA256SUMS.txt', 'ChillLauncher-1.9.4-linux-amd64.deb', 'ChillLauncher-1.9.4-linux-x86_64.AppImage', 'ChillLauncher-1.9.4-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']]
 if not all(path.is_file() for path in assets): raise SystemExit('Missing release files')
 releases = request('/repos/' + REPO + '/releases?per_page=10')
 release = next((item for item in releases if item['tag_name'] == TAG), None)
 if args.publish:
-    notes = (ROOT / 'design/release-notes-183.md').read_text(encoding='utf-8')
+    notes = (ROOT / 'design/release-notes-194.md').read_text(encoding='utf-8')
     if release and not release['draft']:
-        raise SystemExit('Release 1.8.3 is already published; use --verify without changing assets or tags')
+        raise SystemExit('Release 1.9.4 is already published; use --verify without changing assets or tags')
     if release is None:
         release = request('/repos/' + REPO + '/releases', {'tag_name': TAG,
-            'target_commitish': args.source_commit, 'name': 'ChillLauncher 1.8.3',
+            'target_commitish': args.source_commit, 'name': 'ChillLauncher 1.9.4',
             'body': notes, 'draft': True, 'prerelease': False}, 'POST')
     existing = {asset['name']: asset for asset in release['assets']}
     for path in assets:
@@ -76,5 +75,5 @@ for path in assets:
     asset = uploaded.get(path.name, {})
     if asset.get('digest') != 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest() or asset.get('size') != path.stat().st_size:
         raise SystemExit('Release verification failed: ' + path.name)
-print('Private repository source and release tag:', args.source_commit)
+print('Source commit and release tag:', args.source_commit)
 print('Release:', release['html_url'])

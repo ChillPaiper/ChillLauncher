@@ -16,7 +16,7 @@ python3 - "$unit" "$release/vpn-server" <<'PY'
 import pathlib,re,sys
 p=pathlib.Path(sys.argv[1])
 text,n=re.subn(r'(?m)^ExecStart=/opt/chilllauncher-network/releases/[^ /]+/vpn-server .*$',
-              'ExecStart='+sys.argv[2]+' --listen=127.0.0.1:9089 --udp=:3480 --udp-host=201.8.90.9',p.read_text())
+              'ExecStart='+sys.argv[2]+' --listen=127.0.0.1:9089 --udp=:3480 --udp-host=194.48.143.155',p.read_text())
 if n!=1: raise SystemExit('Unexpected VPN unit')
 p.write_text(text)
 PY

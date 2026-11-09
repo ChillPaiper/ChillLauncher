@@ -1,13 +1,13 @@
-"""Verify the 1.9.3 setup embeds the exact launcher and uninstaller."""
+"""Verify the 1.9.4 setup embeds the exact launcher and uninstaller, then write SHA256SUMS and the updater manifest
+(download-site-beta/launcher/latest.json, published by publish-updater-194.py)."""
 from pathlib import Path
 import gzip
 import hashlib
 
 root = Path(__file__).resolve().parents[1]
-release = root / "release-1.9.3"
-site = root / "download-site-beta/release-1.9.3"
+release = root / "release-1.9.4"
 portable = release / "ChillLauncher.exe"
-setup = release / "ChillLauncher-Setup-1.9.3.exe"
+setup = release / "ChillLauncher-Setup-1.9.4.exe"
 payloads = list((root / "installer/src-tauri/target/release/build").glob("installer-*/out/payload.gz"))
 assert payloads, "No embedded setup payload found"
 latest_payload = max(payloads, key=lambda path: path.stat().st_mtime_ns)
@@ -29,27 +29,21 @@ assert digest(uninstaller_bytes) == digest(uninstaller.read_bytes()), "Setup emb
 setup_bytes = setup.read_bytes()
 assert compressed_payload in setup_bytes, "Shipped setup does not contain the checked launcher"
 assert uninstaller_bytes in setup_bytes, "Shipped setup does not contain the checked uninstaller"
-assert launcher_hash == digest((site / portable.name).read_bytes()), "Site portable differs"
-assert digest(setup_bytes) == digest((site / setup.name).read_bytes()), "Site setup differs"
 print("Launcher SHA256:", launcher_hash)
 print("Setup SHA256:", digest(setup_bytes))
-print("Embedded payloads and site downloads match release: yes")
+print("Embedded payloads match release: yes")
 checksums = []
-names = ['ChillLauncher.exe', 'ChillLauncher-Setup-1.9.3.exe', 'Wintun-LICENSE.txt']
-linux_names = ['ChillLauncher-1.9.3-linux-amd64.deb', 'ChillLauncher-1.9.3-linux-x86_64.AppImage', 'ChillLauncher-1.9.3-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']
+names = ['ChillLauncher.exe', 'ChillLauncher-Setup-1.9.4.exe', 'Wintun-LICENSE.txt']
+linux_names = ['ChillLauncher-1.9.4-linux-amd64.deb', 'ChillLauncher-1.9.4-linux-x86_64.AppImage', 'ChillLauncher-1.9.4-linux-x86_64.pkg.tar.zst', 'INSTALL-LINUX.md']
 if any((release / name).exists() for name in linux_names):
     assert all((release / name).is_file() for name in linux_names), 'Incomplete Linux release'
     names.extend(linux_names)
-    for name in linux_names:
-        (site / name).write_bytes((release / name).read_bytes())
 for name in names:
     checksums.append(f'{digest((release / name).read_bytes())}  {name}')
 (release / 'SHA256SUMS.txt').write_text('\n'.join(checksums) + '\n', encoding='utf-8', newline='\n')
-for name in ['SHA256SUMS.txt', 'Wintun-LICENSE.txt']:
-    (site / name).write_bytes((release / name).read_bytes())
 
 import json
-manifest = {'version':'1.9.3', 'url':'https://download.chillpaiper.ru/release-1.9.3/ChillLauncher-Setup-1.9.3.exe?build=20261107-release193', 'sha256':digest(setup_bytes), 'size':len(setup_bytes)}
+manifest = {'version':'1.9.4', 'url':'https://download.chillpaiper.ru/release-1.9.4/ChillLauncher-Setup-1.9.4.exe?build=20261109-release194', 'sha256':digest(setup_bytes), 'size':len(setup_bytes)}
 updates = root / 'download-site-beta/launcher'
 updates.mkdir(exist_ok=True)
 (updates / 'latest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')

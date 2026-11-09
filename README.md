@@ -1,68 +1,62 @@
 # ChillLauncher
 
-Minecraft Java launcher for Windows 10/11 x64 and Linux x86_64. Current release: **1.8.4**.
+Лаунчер Minecraft Java для Windows 10/11 x64 и Linux x86_64. Текущая версия: **1.9.4**.
 
-The repository is private while the launcher is being polished. Downloads are served from [download.chillpaiper.ru](https://download.chillpaiper.ru/).
+**Скачать:** [последний релиз](https://github.com/ChillPaiper/ChillLauncher/releases/latest). Для Windows есть установщик `ChillLauncher-Setup-*.exe` и переносная версия `ChillLauncher.exe`. Для Linux есть `.deb` (Debian, Ubuntu, Astra), `.pkg.tar.zst` (Arch, Manjaro, EndeavourOS) и AppImage; подробности в [инструкции для Linux](design/linux/INSTALL-LINUX.md).
 
-## Features
+## Возможности
 
-- Minecraft versions with version-specific Vanilla, Forge, Fabric, NeoForge, OptiFine and ForgeOptiFine availability.
-- Microsoft, Ely.by and offline profiles; skins and separate game instances.
-- Mods, shaders, textures, maps, modpacks and server plugins through Modrinth. CurseForge catalogs and downloads use the VPS gateway; the publisher API key stays on the server.
-- Local Minecraft servers with their own interactive Windows terminal.
-- Rooms with six-character invitation codes and up to 14 participants. The bundled Go helper creates **ChillAdapter** in `10.10.0.0/28`, tries an encrypted direct UDP connection and falls back to an encrypted relay.
-- Russian and English interface languages, applied after saving Settings and remembered between launches. Usernames, file paths and third-party content keep their original spelling.
-- Official Minecraft, Java and loader downloads, directly. File mirrors have been removed; TLS certificates and file integrity checks remain enabled.
-- Launcher update checks on every start, optional update notices and a manual check at the end of Settings. Installers download from the ChillLauncher server and must match the release size and SHA-256.
-- Settings edits are drafts until saved; closing the window discards them.
-- Setup and removal share the same interface. Clean setup warns before clearing the chosen installation folder; full removal lists the game and application folders before deleting profiles, versions, worlds, mods and saved account tokens. Ordinary removal preserves user data. Windows lists the installed application size.
-- Settings use the same dropdowns as version selection. Catalogs use bounded requests, a validated local cache and a bundled manifest for blocked/offline starts; a failed refresh preserves existing entries.
+- Любые версии Minecraft с Fabric, Forge, NeoForge и OptiFine там, где они есть для этой версии.
+- Аккаунты Microsoft, Ely.by и офлайн. Скин аккаунта в 3D на главном экране и статистика игры.
+- Моды, шейдеры, ресурспаки, карты, модпаки и плагины из Modrinth и CurseForge. Ключ CurseForge хранится только на сервере.
+- Сборки: своя версия, загрузчик и набор модов под отдельным именем.
+- Комнаты: игра по сети с друзьями по шестизначному коду. Встроенный помощник на Go создаёт виртуальную сеть `10.10.0.0/28`, сначала пробует прямое зашифрованное соединение, а если не выходит, идёт через зашифрованный ретранслятор.
+- Локальные серверы Minecraft со своей консолью.
+- Оформление: свои цвета, шрифт и фоновая картинка с размытием. Можно сделать и свой главный экран на HTML, CSS и JavaScript: лаунчер даёт подробно расписанный шаблон, а страница работает в песочнице.
+- Русский и английский интерфейс. Лаунчер проверяет обновления при запуске и ставит их сам.
 
-- Game loader selections are remembered separately for each Minecraft version. The launcher window can hide while playing and return after the game, stay open, or exit after the game.
+## Сборка из исходников
 
-## Rooms
+Понадобятся Node.js, Rust, Go 1.24+, Python 3.12, Windows C++ Build Tools и всё, что нужно Tauri 2 под Windows (WebView2). Пути к инструментам ищет `design/toolchain.ps1`: сначала в `PATH`, потом в папке из `CHILL_TOOLS`.
 
-The host creates a room, opens a Minecraft world to LAN or starts a local Java server, then shares the room code. Minecraft LAN announcements and listening Java servers supply the actual connection address automatically. There is no manual port setting. Members show their selected account nickname, skin head and sign-in provider.
+```powershell
+npm ci
+& .\design\build-release-194.ps1      # Go-помощник, лаунчер, удаление и установщик для Windows
+python design/verify-release-194.py   # проверяет вложенные файлы, пишет SHA256SUMS и latest.json
+```
 
-Keep both launchers and the host world running. The first adapter setup requests Windows administrator permission. Room TCP is limited to the host and the isolated subnet, with Java-specific Windows firewall rules and blocked system-service ports; it does not replace the system's default network connection. Other VPN routes can conflict with this subnet.
+Linux-пакеты собирает GitHub Actions (`.github/workflows/linux-release.yml`): deb и AppImage на Ubuntu 22.04, затем Arch-пакет в официальном контейнере Arch.
 
-## Source layout
+Тесты:
 
-| Directory | Purpose |
+```powershell
+node --test src/js/*.test.js                       # интерфейс
+cargo test --manifest-path src-tauri/Cargo.toml    # бэкенд
+go test ./...                                      # в vpn-service/ и mirror-service/
+node --test server.test.mjs                        # в auth-service/ и rooms-service/
+```
+
+## Устройство репозитория
+
+| Папка | Что там |
 | --- | --- |
-| `src/` | Launcher HTML, CSS, JavaScript and assets |
-| `src-tauri/` | Rust launcher backend |
-| `installer/`, `uninstaller/` | Windows installation and removal |
-| `vpn-service/` | Go network helper, adapter and relay |
-| `mirror-service/` | Download gateway and rclone integration |
-| `auth-service/` | Ely.by authentication broker |
-| `rooms-service/` | Legacy room signalling compatibility |
-| `download-site-beta/` | Download site |
-| `design/` | Release preparation, build and deployment scripts |
+| `src/` | Интерфейс лаунчера: HTML, CSS и JavaScript-модули без фреймворка и сборщика |
+| `src-tauri/` | Бэкенд на Rust (Tauri 2) |
+| `installer/`, `uninstaller/`, `setup-common/` | Свой установщик и удаление для Windows |
+| `vpn-service/` | Go-помощник для комнат и сервер-координатор |
+| `mirror-service/` | Шлюз на сервере для CurseForge |
+| `auth-service/` | Сервер входа через Ely.by (секрет приложения хранится только на сервере) |
+| `rooms-service/` | Старый сервер сигналов комнат, оставлен для старых версий |
+| `download-site-beta/` | Исходники старого сайта загрузки и файл обновления `launcher/latest.json` |
+| `design/` | Скрипты сборки, проверки, релиза и деплоя, исходники логотипа и анимаций |
 
-## Install on Linux
+## Разработчики
 
-The download site provides an OS and distribution picker, native installers and installation commands. Debian/Ubuntu/Astra use `.deb`; Arch/Manjaro/EndeavourOS use a ready-made `.pkg.tar.zst`. AppImage is the portable alternative. No source compilation is needed for installation. Packages add ChillLauncher to the desktop application menu.
+- **ChillPaiper** — автор и владелец проекта.
+- **Claude** (Anthropic) — писал код вместе с автором.
 
-See [Linux installation instructions](design/linux/INSTALL-LINUX.md). Builds target x86_64 with Ubuntu 22.04 as the native build baseline; the exact Astra version still needs compatibility testing. Linux account tokens use Secret Service. Virtual network rooms and the Windows installer updater remain Windows features; Linux updates use the package manager. macOS is planned for 2.0.
+## Лицензия
 
-## Build 1.8.4
+Код распространяется под [GPL-3.0](LICENSE). Шрифты Tektur и Onest выпущены под SIL Open Font License (файлы `OFL-*.txt` рядом со шрифтами), skinview3d под MIT, Wintun под своей лицензией (`vpn-service/adapter/WINTUN-LICENSE.txt`).
 
-Requirements: Node.js, Rust, Go 1.24+, Windows C++ build tools and WebView2/Tauri build prerequisites. Install npm dependencies with `npm ci`.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File design/build-release-184.ps1
-python design/verify-release-184.py
-```
-
-The build script compiles the Go helper before the launcher, then builds the uninstaller and embeds both binaries into the setup program. Adjust the tool paths near the top of the script for your machine. The signed Wintun library and its licence are bundled under `vpn-service/adapter/`.
-
-Targeted language regression checks:
-
-```powershell
-node --test src/js/i18n.test.js src/js/locale-translate.test.js
-```
-
-Runtime credentials, caches, local automation files and compiled release executables are excluded from Git. Release binaries and checksums are attached to the matching GitHub release.
-
-Linux builds run in `.github/workflows/linux-release.yml`: Tauri creates Debian/AppImage packages, then the official Arch base-devel container packages the same compiled launcher with `makepkg`.
+ChillLauncher не связан с Mojang и Microsoft. Minecraft является товарным знаком Mojang AB.

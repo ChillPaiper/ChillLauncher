@@ -1,6 +1,6 @@
-# Установка ChillLauncher 1.9.3 для Linux
+# Установка ChillLauncher 1.9.4 для Linux
 
-Скачай пакет для своего дистрибутива на https://download.chillpaiper.ru/.
+Скачай пакет для своего дистрибутива на странице релизов: https://github.com/ChillPaiper/ChillLauncher/releases/latest
 Это готовый лаунчер: собирать программу из исходников не нужно.
 Все пакеты предназначены для компьютеров x86_64.
 
@@ -10,7 +10,7 @@
 Если менеджер пакетов не открывается, открой терминал в папке со скачанным файлом:
 
 ```sh
-sudo apt install ./ChillLauncher-1.9.3-linux-amd64.deb
+sudo apt install ./ChillLauncher-1.9.4-linux-amd64.deb
 ```
 
 После установки найди **ChillLauncher** в меню приложений. Для запуска из терминала: `chilllauncher`.
@@ -21,7 +21,7 @@ sudo apt install ./ChillLauncher-1.9.3-linux-amd64.deb
 Скачай готовый `.pkg.tar.zst` и установи его:
 
 ```sh
-sudo pacman -U ./ChillLauncher-1.9.3-linux-x86_64.pkg.tar.zst
+sudo pacman -U ./ChillLauncher-1.9.4-linux-x86_64.pkg.tar.zst
 ```
 
 После установки открой **ChillLauncher** из меню приложений или выполни `chilllauncher`.
@@ -32,8 +32,8 @@ PKGBUILD и компиляторы для установки не нужны.
 AppImage — переносная версия. Открой терминал в папке со скачанным файлом:
 
 ```sh
-chmod +x ChillLauncher-1.9.3-linux-x86_64.AppImage
-./ChillLauncher-1.9.3-linux-x86_64.AppImage
+chmod +x ChillLauncher-1.9.4-linux-x86_64.AppImage
+./ChillLauncher-1.9.4-linux-x86_64.AppImage
 ```
 
 Если недоступен FUSE, запусти файл с `--appimage-extract-and-run`.
