@@ -1,9 +1,8 @@
-name: Build Linux release
+name: Release ChillLauncher 1.9.5
 
 on:
   push:
     branches: [codex/release-1.9.5]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,6 +16,9 @@ jobs:
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: b777c4276d80e9ef285ac2537e93103d5c645136
+          persist-credentials: false
       - name: Linux build dependencies
         run: |
           sudo apt-get update -qq
@@ -33,7 +35,7 @@ jobs:
           node-version: '22'
           cache: npm
       - name: Rust toolchain
-        run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
+        run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/cache/restore@v4
         id: rust-cache
         with:
@@ -41,8 +43,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: linux-release-rust-1.97.1-
+          key: linux-release-rust-1.100.1-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: linux-release-rust-1.100.1-
       - name: Build Debian and AppImage
         run: |
           npm ci
@@ -61,7 +63,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: linux-release-rust-1.100.1-${{ hashFiles('src-tauri/Cargo.lock') }}
       - name: Build Arch installer
         run: bash design/linux/package-arch.sh
       - name: Finalize checksums
@@ -72,3 +74,68 @@ jobs:
           path: release-1.9.5/*
           if-no-files-found: error
           retention-days: 1
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b777c4276d80e9ef285ac2537e93103d5c645136
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vpn-service/go.mod
+          cache-dependency-path: vpn-service/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build Windows launcher and setup
+        shell: pwsh
+        run: |
+          $env:CHILL_TOOLS = $env:RUNNER_TEMP
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./design/build-release-195.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChillLauncher-Windows-release
+          path: release-1.9.5/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ChillLauncher-*-release
+          merge-multiple: true
+          path: dist
+      - name: Verify files and publish v1.9.5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist
+          test "$(cat SOURCE_COMMIT.txt)" = "b777c4276d80e9ef285ac2537e93103d5c645136"
+          sha256sum -c SHA256SUMS-LINUX.txt
+          files=(ChillLauncher.exe ChillLauncher-Setup-1.9.5.exe ChillLauncher-1.9.5-linux-amd64.deb ChillLauncher-1.9.5-linux-x86_64.AppImage ChillLauncher-1.9.5-linux-x86_64.pkg.tar.zst INSTALL-LINUX.md Wintun-LICENSE.txt)
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## Что изменилось
+          - Добавили поддержку комнат на Linux.
+          - Ползунок памяти учитывает объём оперативной памяти компьютера.
+          - В оформлении появились девять градиентов для ника, лёгкий снег и сохранение тем. Эффекты можно включать отдельно. По умолчанию оба выключены.
+          - Исправили смещение цветного ника под персонажем.
+          - Перенесли запросы CurseForge на новый сервер.
+
+          Для Windows x64 выберите установщик **ChillLauncher-Setup-1.9.5.exe** или переносную версию **ChillLauncher.exe**. Для Linux x86_64 доступны DEB, AppImage и пакет Arch. Инструкция находится в INSTALL-LINUX.md.
+          NOTES
+          gh release create v1.9.5 --target b777c4276d80e9ef285ac2537e93103d5c645136 --title "ChillLauncher 1.9.5" --notes-file notes.md "${files[@]}" SHA256SUMS.txt
