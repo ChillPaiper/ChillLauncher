@@ -434,6 +434,8 @@ export async function refreshActiveAccountAvatar() {
 }
 
 async function updateActiveBadge(acc) {
+  if (acc) activeName.dataset.player = acc.username;
+  else delete activeName.dataset.player;
   if (!acc) {
     setText(activeName, "Нет аккаунта");
     setText(activeType, "—");

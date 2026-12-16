@@ -1,0 +1,38 @@
+$ErrorActionPreference = 'Stop'
+$projectRoot = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $projectRoot
+
+. (Join-Path $PSScriptRoot 'toolchain.ps1')
+$nodeBinary = $Tools.node
+$cargoBinary = $Tools.cargo
+
+$signature=Get-AuthenticodeSignature -LiteralPath (Join-Path $projectRoot 'vpn-service/adapter/wintun.dll')
+if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'WireGuard') { throw 'Bundled Wintun signature is invalid' }
+# Cargo builds and embeds the Go helper for its own target via src-tauri/build.rs.
+$env:GO = $Tools.go
+
+if (-not (Test-Path -LiteralPath (Join-Path $projectRoot 'node_modules/@tauri-apps/cli/tauri.js'))) {
+    & (Join-Path (Split-Path -Parent $nodeBinary) 'npm.cmd') ci
+    if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+}
+& $nodeBinary 'node_modules/@tauri-apps/cli/tauri.js' build --no-bundle
+if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
+
+& $cargoBinary build --locked --release --manifest-path 'uninstaller/Cargo.toml'
+if ($LASTEXITCODE -ne 0) { throw 'Uninstaller build failed' }
+
+$env:CHILL_INSTALLER_LAUNCHER_PATH = Join-Path $projectRoot 'src-tauri/target/release/craft-launcher.exe'
+$env:CHILL_INSTALLER_UNINSTALLER_PATH = Join-Path $projectRoot 'uninstaller/target/release/uninstaller.exe'
+& $cargoBinary build --locked --release --manifest-path 'installer/src-tauri/Cargo.toml'
+if ($LASTEXITCODE -ne 0) { throw 'Custom installer build failed' }
+
+$releaseDir = Join-Path $projectRoot 'release-1.9.5'
+New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+$portable = Join-Path $releaseDir 'ChillLauncher.exe'
+$setup = Join-Path $releaseDir 'ChillLauncher-Setup-1.9.5.exe'
+Copy-Item -LiteralPath $env:CHILL_INSTALLER_LAUNCHER_PATH -Destination $portable -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'installer/src-tauri/target/release/installer.exe') -Destination $setup -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'vpn-service/adapter/WINTUN-LICENSE.txt') -Destination (Join-Path $releaseDir 'Wintun-LICENSE.txt') -Force
+
+Get-Item -LiteralPath $portable,$setup | Select-Object FullName,Length
+Get-FileHash -Algorithm SHA256 -LiteralPath $portable,$setup | Select-Object Path,Hash

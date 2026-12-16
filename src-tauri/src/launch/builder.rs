@@ -358,9 +358,7 @@ impl LaunchBuilder {
         ) {
             return Err(LauncherError::Launch("Unsupported mod loader".to_string()));
         }
-        let maximum_ram = crate::java::runtime::get_system_ram_mb()
-            .saturating_sub(512)
-            .clamp(512, 262_144) as u32;
+        let maximum_ram = crate::memory::maximum(crate::java::runtime::get_system_ram_mb());
         if !(512..=maximum_ram).contains(&ram_mb) {
             return Err(LauncherError::Launch(format!(
                 "Requested memory must be between 512 MB and {maximum_ram} MB"

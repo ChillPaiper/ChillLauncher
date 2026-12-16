@@ -2,7 +2,7 @@ name: Build Linux release
 
 on:
   push:
-    branches: [codex/release-1.9.4]
+    branches: [codex/release-1.9.5]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +21,13 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vpn-service/go.mod
+          cache-dependency-path: vpn-service/go.sum
+      - name: Test Go room helper
+        working-directory: vpn-service
+        run: go test ./...
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -44,7 +51,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChillLauncher-Linux-native
-          path: release-1.9.4/*
+          path: release-1.9.5/*
           if-no-files-found: error
           retention-days: 1
       - uses: actions/cache/save@v4
@@ -62,6 +69,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChillLauncher-Linux-release
-          path: release-1.9.4/*
+          path: release-1.9.5/*
           if-no-files-found: error
           retention-days: 1

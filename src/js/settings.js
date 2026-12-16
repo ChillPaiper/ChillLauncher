@@ -2,7 +2,7 @@ import { setHTML, setText, setAttr, setLanguage, getLanguage } from './i18n.js';
 import { toast } from './toast.js';
 import { showConfirm } from './confirm.js';
 import { renderVersionOptions, refreshInstalledVersions, getInstalledMap } from './versions.js';
-import { setRam, getRam } from './ram.js';
+import { setRam, getRam, savedRam } from './ram.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -176,7 +176,7 @@ export function initSettings() {
     input('game-dir-input').value = localStorage.getItem('game_dir') || '';
     input('game-dir-input').classList.remove('input-error');
     input('game-dir-input').setAttribute('aria-invalid', 'false');
-    setRam(localStorage.getItem('ram_mb') || '2048', animate);
+    setRam(savedRam(), animate);
     input('extra-jvm-args').value = localStorage.getItem('extra_jvm_args') || '';
     input('quick-server-input').value = localStorage.getItem('quick_server') || '';
     input('toggle-snapshots').checked = localStorage.getItem('show_snapshots') === 'true';

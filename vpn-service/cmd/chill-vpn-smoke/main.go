@@ -61,8 +61,9 @@ func (d *device) Write(b []byte) error {
 }
 func (d *device) Close() error { d.once.Do(func() { close(d.closed) }); return nil }
 func main() {
+	adapter.HandleSetup()
 	udp := flag.Bool("udp", false, "also try UDP traversal")
-	native := flag.Bool("native-host", false, "use the real Windows adapter for the host (elevation required)")
+	native := flag.Bool("native-host", false, "use the native room adapter for the host (elevation required)")
 	output := flag.String("output", "", "save the diagnostic result")
 	flag.Parse()
 	if *output != "" {
@@ -82,7 +83,7 @@ func main() {
 	if *output != "" {
 		message := "PASS public encrypted relay, short code, selected port and client cleanup\n"
 		if *native {
-			message = "PASS public encrypted relay, real Wintun adapter, Windows TCP response on port 1212 and cleanup\n"
+			message = "PASS public encrypted relay, native adapter, TCP response on port 1212 and cleanup\n"
 		}
 		_ = os.WriteFile(*output, []byte(message), 0600)
 	}
@@ -202,12 +203,12 @@ send:
 		select {
 		case reply := <-guest.in:
 			if len(reply) < 40 || reply[9] != 6 || reply[33]&0x12 != 0x12 || string(reply[12:20]) != string([]byte{10, 10, 0, 1, 10, 10, 0, 2}) || binary.BigEndian.Uint16(reply[20:22]) != 1212 || binary.BigEndian.Uint32(reply[28:32]) != 1001 {
-				return fmt.Errorf("invalid Windows TCP reply: %x", reply)
+				return fmt.Errorf("invalid TCP reply: %x", reply)
 			}
 		case e := <-done:
 			return fmt.Errorf("client stopped: %v", e)
 		case <-ctx.Done():
-			return errors.New("Windows did not reply through the virtual network")
+			return errors.New("Host did not reply through the virtual network")
 		}
 	} else {
 		select {

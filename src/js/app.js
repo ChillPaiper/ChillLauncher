@@ -25,7 +25,7 @@ import { initLauncherUpdates } from './updates.js';
 import { initPlatform } from './platform.js';
 import { initNavigation } from './nav.js';
 import { initMotion } from './motion.js';
-import { initRam, setRam, setRamMax, getRam } from './ram.js';
+import { initRam, savedRam } from './ram.js';
 
 // ── Titlebar Controls ────────────────────────────────────────
 document.getElementById('btn-minimize').addEventListener('click', () => invoke('win_minimize'));
@@ -36,9 +36,6 @@ document.getElementById('titlebar').addEventListener('mousedown', (e) => {
   if (e.target.closest('.titlebar-btn')) return;
   invoke('win_drag');
 });
-
-// ── RAM ──────────────────────────────────────────────────────
-initRam();
 
 // ── Game Directory ───────────────────────────────────────────
 const gameDirInput = document.getElementById('game-dir-input');
@@ -248,7 +245,7 @@ async function launchSelectedGame(serverOverride = null) {
     if (!proceed) return;
   }
 
-  const ramMb = parseInt(localStorage.getItem('ram_mb') || String(getRam()), 10);
+  const ramMb = savedRam();
 
   isLaunching = true;
   launchStage = 'preparing';
@@ -320,21 +317,6 @@ async function launchSelectedGame(serverOverride = null) {
 
 btnPlay.addEventListener('click', () => launchSelectedGame());
 
-// ── RAM Max from System ──────────────────────────────────────
-async function initRamMax() {
-  try {
-      const totalMb = await invoke('get_system_ram_mb');
-      const maxAlloc = Math.min(totalMb, 32768);
-      // Safer default: 25% of RAM, capped at 4GB (Vanilla Minecraft doesn't need 8GB, which causes OOM on loaded systems)
-      const recommended = Math.floor(Math.min(totalMb * 0.25, 4096) / 256) * 256;
-      setRamMax(maxAlloc);
-    if (!localStorage.getItem('ram_mb')) {
-      setRam(recommended);
-      localStorage.setItem('ram_mb', recommended);
-    }
-  } catch (_) {}
-}
-
 // ── Boot ─────────────────────────────────────────────────────
 // The tray menu is native, so it learns the UI language separately.
 function syncTrayLanguage() {
@@ -355,7 +337,8 @@ async function boot() {
     for (const key of ['chill_theme', 'chill_gust_proxy', 'chill_gust_endpoint']) localStorage.removeItem(key);
   } catch { /* storage is unavailable */ }
   await initGameDir();
-  await initRamMax();
+  const limits = await invoke('game_memory', { requested: localStorage.getItem('ram_mb') }).catch(() => null);
+  if (initRam(limits)) toast('Объём памяти для игры скорректирован под этот компьютер.', 'info');
   initDownload();
   initSettings();
   initLauncherUpdates({ supported: platform.installerUpdates, version: platform.version });

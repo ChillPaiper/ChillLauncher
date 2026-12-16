@@ -1,20 +1,22 @@
-// Memory setting: a wide switch-like track whose white knob springs to the value,
-// and a field for typing an exact amount in MB. settings.js restores and saves
-// the value through setRam/getRam; a launch reads it from localStorage.
+import { setText } from './i18n.js';
 
 export const RAM_MIN = 512;
 const STEP = 256;
 
 let range, field, track, presets = [];
-let max = 16384, value = 2048, shown = 2048, velocity = 0, frame = 0, typing = 0;
+let max = 7680, recommended = 2048, total = 8192, value = 2048, shown = 2048, velocity = 0, frame = 0, typing = 0;
 
 const clamp = mb => Math.min(max, Math.max(RAM_MIN, Math.round(mb)));
 // Dragging is continuous; the value snaps to 256 MB, and the right end is exactly the maximum.
 const snap = mb => (mb >= max - STEP / 2 ? max : clamp(Math.round(mb / STEP) * STEP));
-const paint = mb => track.style.setProperty('--ram-p', String(Math.min(1, Math.max(0, (mb - RAM_MIN) / (max - RAM_MIN)))));
+const paint = mb => track.style.setProperty('--ram-p', String(Math.min(1, Math.max(0, (mb - RAM_MIN) / Math.max(1, max - RAM_MIN)))));
+
+let committed = 2048;
+export const savedRam = () => committed;
 
 function markPreset() {
-  for (const preset of presets) preset.classList.toggle('is-current', clamp(Number(preset.dataset.val)) === value);
+  document.getElementById('ram-warning').hidden = value <= total * .75;
+  for (const preset of presets) preset.classList.toggle('is-current', Number(preset.dataset.val) === value);
 }
 
 // A damped spring carries the knob. With `count` the number rolls along with it,
@@ -53,7 +55,8 @@ function commit(mb, count = true) {
 }
 
 export function setRam(mb, animate = false) {
-  value = clamp(Number(mb) || 2048);
+  clearTimeout(typing);
+  value = clamp(Number(mb) || recommended);
   range.value = String(value);
   markPreset();
   if (animate) {
@@ -68,17 +71,28 @@ export function setRam(mb, animate = false) {
 
 export const getRam = () => value;
 
-export function setRamMax(mb) {
-  max = Math.max(RAM_MIN + 256, Math.round(mb));
-  range.max = String(max);
-  setRam(value);
-}
-
-export function initRam() {
+export function initRam(limits) {
+  if (limits) {
+    ({ max, total, recommended } = limits);
+    committed = limits.selected;
+    localStorage.setItem('ram_mb', String(committed));
+  }
+  window.addEventListener('settings-saved', () => { committed = value; });
   range = document.getElementById('ram-slider');
   field = document.getElementById('ram-input');
   track = document.getElementById('ram-track');
-  presets = [...document.querySelectorAll('.ram-preset')];
+  range.max = String(max);
+  range.disabled = max === RAM_MIN;
+  setText(document.getElementById('ram-info'), 'Рекомендуется ' + recommended + ' МБ, максимум ' + max + ' МБ.');
+  presets = (limits?.presets || []).map(mb => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ram-preset';
+    button.dataset.val = String(mb);
+    setText(button, mb / 1024 + ' ГБ');
+    return button;
+  });
+  document.querySelector('.ram-presets').replaceChildren(...presets);
   // While dragging, the knob stays exactly under the pointer; on release it springs onto the snapped value.
   range.addEventListener('input', () => {
     const raw = Number(range.value);
@@ -106,7 +120,7 @@ export function initRam() {
   });
   // Typing moves the knob after a short pause; leaving the field also tidies the number.
   field.addEventListener('input', () => {
-    const digits = field.value.replace(/\D/g, '').slice(0, 5);
+    const digits = field.value.replace(/\D/g, '').slice(0, 6);
     if (digits !== field.value) field.value = digits;
     clearTimeout(typing);
     typing = setTimeout(() => { if (Number(digits) >= RAM_MIN) commit(Number(digits), false); }, 450);
@@ -121,5 +135,6 @@ export function initRam() {
     if (event.key === 'Escape') { field.value = String(value); field.blur(); }
   });
   for (const preset of presets) preset.addEventListener('click', () => commit(Number(preset.dataset.val)));
-  setRam(localStorage.getItem('ram_mb') || range.value);
+  setRam(committed);
+  return Boolean(limits?.adjusted);
 }

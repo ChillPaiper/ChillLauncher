@@ -1,9 +1,47 @@
 // Launcher-owned copy only. Placeholder values are kept as data, never HTML.
 export const english = Object.fromEntries(`
+Максимум памяти для Minecraft.|Maximum memory for Minecraft.
+Рекомендуется {0} МБ, максимум {1} МБ.|Recommended {0} MB, maximum {1} MB.
+Оставь больше памяти для системы и других программ.|Leave more memory for the system and other applications.
+Объём памяти для игры скорректирован под этот компьютер.|Game memory adjusted for this computer.
+Эффекты|Effects
+RGB-переливание ника|RGB username
+Плавный градиент на нике в профиле и на главном экране.|A flowing gradient on your name in the profile and on the home screen.
+Палитра|Palette
+Цвета ника|Username colors
+Радуга|Rainbow
+Северное сияние|Aurora
+Закат|Sunset
+Лёд|Ice
+Орхидея|Orchid
+Мята|Mint
+Пламя|Flame
+Золото|Gold
+Неон|Neon
+Снег|Snow
+Лёгкий снег на фоне главного экрана.|Gentle snowfall in the background of your home screen.
+Мои оформления|My themes
+Сохранить текущее оформление|Save current theme
+Цвета, фон, шрифт, эффекты и настройки главного экрана сохранятся на этом компьютере.|Colors, background, font, effects and home settings will be saved on this computer.
+Переименовать оформление|Rename theme
+Переименовать|Rename
+Применить|Apply
+Обновить оформление?|Update theme?
+Текущие настройки заменят сохранённый вариант.|Your current settings will replace the saved theme.
+Удалить оформление?|Delete theme?
+Сохранённый вариант будет удалён с этого компьютера.|This saved theme will be removed from this computer.
+Оформление сохранено.|Theme saved.
+Оформление применено.|Theme applied.
+Такое название уже есть.|Name already in use.
+Введи название оформления.|Enter a theme name.
+Не удалось сохранить оформление.|Could not save the theme.
+Не удалось открыть сохранённые оформления.|Could not open saved themes.
+Не удалось применить оформление.|Could not apply the theme.
+Не удалось восстановить все настройки оформления.|Could not restore all theme settings.
+Не удалось удалить оформление.|Could not delete the theme.
 Скачивание Minecraft|Minecraft downloads
 Прямое скачивание с официальных сайтов Microsoft / Mojang и загрузчиков модов.|Direct downloads from official Microsoft / Mojang and mod loader websites.
 Не удалось применить настройки прокси: {0}|Could not apply proxy settings: {0}
-Комнаты пока доступны только в версии для Windows.|Rooms are currently available only on Windows.
 В Linux можно играть через обычные серверы Minecraft.|On Linux you can play on regular Minecraft servers.
 Обновления через пакет Linux|Updates through the Linux package
 Linux-бета: для обновления установите новый пакет лаунчера. Игровые данные сохранятся.|Linux beta: install the new launcher package to update. Your game data will be kept.
@@ -646,7 +684,15 @@ Minecraft сразу подключится к этому серверу. Нео
 Выкл.|Off
 Скин не появился в игре? Включи пакет ресурсов «ChillLauncher Skin» в меню «Пакеты ресурсов». Minecraft иногда отключает его сам, если считает несовместимым.|Skin not showing in the game? Enable the “ChillLauncher Skin” resource pack in the Resource Packs menu. Minecraft sometimes turns it off when it thinks it is incompatible.
 Комната — это общая сеть для тебя и друзей. Один создаёт комнату и отправляет код из 6 символов, остальные входят по коду. До 14 игроков. Если напрямую соединиться не выходит, связь пойдёт через сервер.|A room is a shared network for you and your friends. One player creates a room and sends a 6-character code, the others join with it. Up to 14 players. If a direct connection fails, traffic goes through the server.
-Комнаты пока работают только в Windows|Rooms currently work only on Windows
+Комнаты недоступны на этой платформе|Rooms are not supported on this platform
+При подключении подтверди запрос на создание сети. Во время игры можно свернуть лаунчер.|Approve the network setup prompt when joining. You can minimize the launcher while playing.
+В системе недоступен TUN. Проверь /dev/net/tun.|TUN is unavailable. Check /dev/net/tun.
+Для комнат в Linux установи pkexec и агент polkit.|Install pkexec and a polkit agent to use rooms on Linux.
+Для комнат в Linux установи iproute2.|Install iproute2 to use rooms on Linux.
+Сеть 10.10.0.0/28 уже занята. Проверь другие VPN.|The 10.10.0.0/28 network is in use. Check other VPNs.
+Нет разрешения на создание сети. Проверь агент polkit и повтори вход.|Permission denied. Check your polkit agent and try joining again.
+Не удалось создать виртуальную сеть. Проверь TUN и iproute2.|Could not create the virtual network. Check TUN and iproute2.
+Сетевой помощник не ответил вовремя|The network helper timed out
 Получишь код для друзей. Потом зайди в свой мир и нажми «Открыть для сети» в меню паузы — лаунчер всё настроит сам.|You get a code for your friends. Then join your world and press “Open to LAN” in the pause menu; the launcher sets up the rest.
 Войти по коду|Join with a code
 Попроси код у друга. Версия игры и моды должны совпадать с его.|Ask a friend for the code. Your game version and mods must match theirs.

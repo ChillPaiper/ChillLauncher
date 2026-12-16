@@ -5,8 +5,17 @@ use std::time::Duration;
 
 const ORIGIN: &str = "https://download.chillpaiper.ru/mirror/v1/curseforge";
 
-fn client() -> Result<reqwest::Client, String> {
+// Pin only CurseForge requests to the new gateway. Keep the public host for
+// SNI, certificate verification and the existing download URL allowlist.
+pub(super) fn gateway() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(12))
+        .no_proxy()
+        .resolve("download.chillpaiper.ru", ([48, 103, 246, 183], 443).into())
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    gateway()
         .user_agent(concat!("ChillLauncher/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(300))
         .redirect(reqwest::redirect::Policy::none())

@@ -11,6 +11,7 @@ mod java;
 pub mod launch;
 mod mods;
 mod path_safety;
+mod memory;
 mod platform;
 mod rooms;
 mod server;
@@ -18,9 +19,9 @@ mod storage;
 mod tray;
 mod updates;
 pub mod version;
-#[cfg(windows)]
+#[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
 mod vpn_rooms;
-#[cfg(not(windows))]
+#[cfg(not(all(target_arch = "x86_64", any(windows, target_os = "linux"))))]
 #[path = "vpn_rooms_unavailable.rs"]
 mod vpn_rooms;
 
@@ -291,11 +292,6 @@ async fn find_java() -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn get_system_ram_mb() -> u64 {
-    crate::java::runtime::get_system_ram_mb()
-}
-
-#[tauri::command]
 async fn get_game_dir() -> String {
     crate::launch::builder::default_game_dir()
 }
@@ -520,6 +516,11 @@ pub fn run() {
             rooms::room_p2p_state,
             rooms::room_p2p_frame,
             // Appearance settings
+            appearance::themes::appearance_effects,
+            appearance::themes::list_themes,
+            appearance::themes::save_theme,
+            appearance::themes::apply_theme,
+            appearance::themes::delete_theme,
             appearance::save_custom_font,
             appearance::read_custom_font,
             appearance::remove_custom_font,
@@ -535,7 +536,7 @@ pub fn run() {
             is_game_running,
             get_running_game_count,
             find_java,
-            get_system_ram_mb,
+            memory::game_memory,
             get_game_dir,
             check_folder_exists,
             win_minimize,

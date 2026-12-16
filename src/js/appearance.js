@@ -6,6 +6,8 @@
 // The home screen itself can be replaced by a page of one's own: see home-custom.js.
 
 import { t } from './i18n.js';
+import { initLookEffects } from './look-effects.js';
+import { initLibrary } from './look-library.js';
 import { toast } from './toast.js';
 import { FITS, setHomePicture, setHomePictureBlur, setHomePictureFit } from './home-picture.js';
 
@@ -22,6 +24,12 @@ const PICTURE_LIMIT = 10 * 1024 * 1024;
 
 let baseFont = '';
 let customFont = false;
+let currentFace = null;
+
+// The library contains only visual settings, never game paths or account data.
+const LOOK_KEYS = ['appearance_colors', 'appearance_font_name', 'home_picture_name',
+  'home_picture_blur', 'home_picture_fit', 'home_show_skin', 'home_show_stats',
+  'skin_motion', 'home_custom', 'look_rgb', 'look_gradient', 'look_snow'];
 
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -123,12 +131,16 @@ async function applyFont(font) {
   const root = document.documentElement;
   if (!baseFont) baseFont = getComputedStyle(root).getPropertyValue('--font-ui').trim();
   if (!font) {
+    if (currentFace) document.fonts.delete(currentFace);
+    currentFace = null;
     root.style.removeProperty('--font-ui');
     customFont = false;
     return;
   }
   const face = new FontFace('ChillCustom', `url(data:application/octet-stream;base64,${font.data}) format('${font.format}')`);
   await face.load();
+  if (currentFace) document.fonts.delete(currentFace);
+  currentFace = face;
   document.fonts.add(face);
   root.style.setProperty('--font-ui', `'ChillCustom', ${baseFont}`);
   customFont = true;
@@ -156,6 +168,10 @@ export function initAppearance() {
 
   const page = document.getElementById('modal-look');
   if (!page) return;
+  let refreshEffects = () => {};
+  invoke('appearance_effects').then(effects => {
+    refreshEffects = initLookEffects(read, write, effects);
+  }).catch(error => console.warn('Appearance effects unavailable', error));
   const pickers = Object.fromEntries(COLOR_KEYS.map(key => [key, document.getElementById(`look-${key}`)]));
   const hexes = Object.fromEntries(COLOR_KEYS.map(key => [key, document.getElementById(`look-${key}-hex`)]));
   const fontStatus = document.getElementById('look-font-status');
@@ -345,7 +361,33 @@ export function initAppearance() {
     showHome();
   });
 
+  async function restore(settings) {
+    for (const key of LOOK_KEYS) {
+      if (settings[key] == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, settings[key]);
+    }
+    await applyFont(await invoke('read_custom_font'));
+    hasPicture = await loadPicture();
+    const colors = storedColors();
+    if (colors) applyColors(colors);
+    else for (const name of VARIABLES) document.documentElement.style.removeProperty(name);
+    showHome();
+    syncFields();
+    refreshEffects();
+    for (const event of ['palette-changed', 'skin-motion-changed', 'custom-home-changed']) {
+      window.dispatchEvent(new CustomEvent(event));
+    }
+  }
+
+  initLibrary({
+    capture: () => Object.fromEntries(LOOK_KEYS.map(key => [key, read(key)])),
+    ready: Promise.all([fontReady, pictureReady]),
+    uploading: () => fontPick.disabled || picturePick.disabled,
+    apply: restore,
+  });
+
   document.getElementById('btn-look').addEventListener('click', () => {
+    refreshEffects();
     syncFields();
     page.classList.remove('hidden');
     page.querySelector('.page-scroll').scrollTop = 0;

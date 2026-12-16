@@ -1,0 +1,66 @@
+/* Limit animated paint to the glyphs. The rest of the theme keeps its accent. */
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .rgb-enabled #active-name[data-player], .rgb-enabled .player-name[data-player], #look-example {
+    width: fit-content; max-width: 100%;
+    background-image: var(--name-gradient); background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: nick-ribbon 9s linear infinite;
+  }
+  .rgb-enabled .player-name[data-player] { margin-inline: auto; }
+}
+@keyframes nick-ribbon { to { background-position: -200% center; } }
+#look-example { font-weight: 600; font-size: var(--text-lg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#look-gradients { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; }
+#look-gradients button {
+  position: relative; height: 34px; border-radius: 8px; padding: 3px;
+  transition: background var(--fast), scale var(--fast);
+}
+#look-gradients button::before {
+  content: ""; display: block; height: 100%; border-radius: 5px;
+  background: var(--sample) 0 center / 200% 100%;
+}
+#look-gradients button:hover { scale: 1.08; }
+#look-gradients button[aria-pressed=true] { box-shadow: inset 0 0 0 1.5px var(--text); }
+#look-gradients button[aria-pressed=true]::after {
+  content: "✓"; position: absolute; inset: 0; display: grid; place-items: center;
+  font-weight: 700; font-size: 14px; color: #0c1121;
+}
+#home-snow {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  user-select: none; contain: strict;
+}
+#home-snow i {
+  position: absolute; top: -6px; aspect-ratio: 1; border-radius: 50%;
+  background: #e6f4ff; animation: snow-drift linear infinite;
+}
+@keyframes snow-drift {
+  0% { transform: translate(0, 0); }
+  45% { transform: translate(var(--drift), 45vh); }
+  100% { transform: translate(calc(var(--drift) * .35), 103vh); }
+}
+body:has(.modal-overlay.page:not(.hidden)) #home-snow i,
+.effects-paused :is(#home-snow i, #active-name[data-player], .player-name[data-player], #look-example) {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #home-snow { display: none; }
+  :is(#active-name[data-player], .player-name[data-player], #look-example) { animation: none !important; }
+}
+@media (forced-colors: active) {
+  :is(#active-name[data-player], .player-name[data-player], #look-example) { color: CanvasText !important; }
+}
+#look-library .setting:has(#look-cancel:not([hidden])) { grid-template-columns: 1fr; }
+.look-save { display: flex; gap: 8px; align-items: center; }
+.look-save .input { min-width: 0; flex: 1; }
+.look-save .btn { flex: none; }
+.look-item { grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
+.look-item-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.look-item-name strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.look-dots { display: flex; flex: none; padding-left: 4px; }
+.look-dots i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-strong); margin-left: -4px; }
+.look-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+#look-library[aria-busy=true] { opacity: .7; }
+@media (max-width: 1000px) {
+  .look-item { grid-template-columns: 1fr; gap: 10px; }
+  .look-actions { justify-content: flex-start; }
+}

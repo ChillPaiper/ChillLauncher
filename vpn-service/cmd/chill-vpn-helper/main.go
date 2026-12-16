@@ -1,4 +1,4 @@
-// Windows starts this helper through UAC. Its only control channel is the
+// Windows uses UAC. Linux requests permission only for TUN setup. The control channel is the
 // launcher's authenticated loopback connection, and it exits when that closes.
 package main
 
@@ -33,6 +33,7 @@ type command struct {
 }
 
 func main() {
+	adapter.HandleSetup()
 	config := flag.String("control-file", "", "private launcher bootstrap file")
 	flag.Parse()
 	if e := serve(*config); e != nil {
@@ -123,7 +124,9 @@ func serve(path string) error {
 			send(map[string]any{"type": "status", "state": "connecting", "mode": message.Mode, "generation": message.Generation})
 			go func(message command) {
 				defer close(completed)
-				err := client.Run(runCtx, client.Config{Mode: message.Mode, Code: message.Code, Port: message.Port, Profile: message.Profile, Factory: adapter.Create, OnStatus: func(status client.Status) {
+				err := client.Run(runCtx, client.Config{Mode: message.Mode, Code: message.Code, Port: message.Port, Profile: message.Profile, Factory: func(slot byte, port uint16) (client.Device, error) {
+					return adapter.CreateContext(runCtx, slot, port)
+				}, OnStatus: func(status client.Status) {
 					bytes, _ := json.Marshal(status)
 					var value map[string]any
 					_ = json.Unmarshal(bytes, &value)

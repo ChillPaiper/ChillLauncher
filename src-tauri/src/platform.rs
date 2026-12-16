@@ -16,7 +16,7 @@ pub fn get_launcher_platform() -> LauncherPlatform {
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
         version: env!("CARGO_PKG_VERSION"),
-        rooms_supported: cfg!(all(windows, target_arch = "x86_64")),
+        rooms_supported: cfg!(all(target_arch = "x86_64", any(windows, target_os = "linux"))),
         installer_updates: cfg!(windows),
     }
 }

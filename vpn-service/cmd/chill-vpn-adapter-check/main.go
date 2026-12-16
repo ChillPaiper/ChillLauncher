@@ -11,6 +11,7 @@ import (
 )
 
 func main() {
+	adapter.HandleSetup()
 	if len(os.Args) != 2 {
 		os.Exit(2)
 	}

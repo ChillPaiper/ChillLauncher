@@ -127,6 +127,7 @@ func run(ctx context.Context, url string, cfg Config) error {
 	}
 	device, e := cfg.Factory(welcome.Slot, welcome.Port)
 	if e != nil {
+		cancel() // Release the slot on setup failure, including a declined permission prompt.
 		return e
 	}
 	defer device.Close()

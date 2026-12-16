@@ -4,6 +4,8 @@
 //! Files are checked by their first bytes (fonts: TrueType, OpenType, WOFF; pictures: PNG, JPEG,
 //! WebP), and the size is capped.
 
+pub mod themes;
+
 use base64::Engine as _;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -86,6 +88,7 @@ pub(crate) fn stored_font(directory: &Path) -> Result<Option<(Vec<u8>, &'static 
 
 #[tauri::command]
 pub fn save_custom_font(app: AppHandle, data: String) -> Result<(), String> {
+    let _guard = themes::FILES.lock().map_err(|e|e.to_string())?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|_| "Файл шрифта не читается".to_string())?;
@@ -100,6 +103,7 @@ pub fn save_custom_font(app: AppHandle, data: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn read_custom_font(app: AppHandle) -> Result<Option<CustomFont>, String> {
+    let _guard = themes::FILES.lock().map_err(|e|e.to_string())?;
     Ok(stored_font(&appearance_directory(&app)?)?.map(|(bytes, format)| CustomFont {
         data: base64::engine::general_purpose::STANDARD.encode(&bytes),
         format,
@@ -108,11 +112,13 @@ pub fn read_custom_font(app: AppHandle) -> Result<Option<CustomFont>, String> {
 
 #[tauri::command]
 pub fn remove_custom_font(app: AppHandle) -> Result<(), String> {
+    let _guard = themes::FILES.lock().map_err(|e|e.to_string())?;
     remove_files(&appearance_directory(&app)?, &FONT_FILES)
 }
 
 #[tauri::command]
 pub fn save_home_picture(app: AppHandle, data: String) -> Result<(), String> {
+    let _guard = themes::FILES.lock().map_err(|e|e.to_string())?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|_| "Файл картинки не читается".to_string())?;
@@ -127,6 +133,7 @@ pub fn save_home_picture(app: AppHandle, data: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn read_home_picture(app: AppHandle) -> Result<Option<HomePicture>, String> {
+    let _guard = themes::FILES.lock().map_err(|e|e.to_string())?;
     let directory = appearance_directory(&app)?;
     for name in PICTURE_FILES {
         let path = directory.join(name);
@@ -144,6 +151,7 @@ pub fn read_home_picture(app: AppHandle) -> Result<Option<HomePicture>, String> 
 
 #[tauri::command]
 pub fn remove_home_picture(app: AppHandle) -> Result<(), String> {
+    let _guard = themes::FILES.lock().map_err(|e|e.to_string())?;
     remove_files(&appearance_directory(&app)?, &PICTURE_FILES)
 }
 

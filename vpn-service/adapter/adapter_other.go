@@ -1,4 +1,4 @@
-//go:build !windows || !amd64
+//go:build (!windows && !linux) || !amd64
 
 package adapter
 
@@ -8,5 +8,5 @@ import (
 )
 
 func Create(slot byte, port uint16) (client.Device, error) {
-	return nil, errors.New("ChillLauncher room adapter supports Windows x64")
+	return nil, errors.New("ChillLauncher room adapter supports Windows and Linux x64")
 }

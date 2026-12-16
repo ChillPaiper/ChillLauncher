@@ -200,10 +200,11 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 }
 
 .ram { display: flex; flex-direction: column; gap: 10px; }
+#ram-warning { color: var(--warning, #dfaa57); }
 .ram-head { display: flex; justify-content: flex-end; }
 .ram-field { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--muted); cursor: text; }
 .ram-input {
-  width: 7ch; height: 32px; padding: 0 8px; text-align: right;
+  width: 9ch; height: 32px; padding: 0 8px; text-align: right;
   font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text);
   background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm);
   transition: border-color var(--fast), background var(--fast), box-shadow var(--fast);

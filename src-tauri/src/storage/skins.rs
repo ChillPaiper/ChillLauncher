@@ -32,7 +32,7 @@ fn normalize_model(model: &str) -> Result<&'static str, String> {
     }
 }
 
-fn read_regular_file_limited(path: &Path, max_size: u64) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_regular_file_limited(path: &Path, max_size: u64) -> Result<Option<Vec<u8>>, String> {
     let metadata = match std::fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),

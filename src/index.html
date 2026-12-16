@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="styles/controls.css" />
   <link rel="stylesheet" href="styles/pages.css" />
   <link rel="stylesheet" href="styles/home.css" />
+  <link rel="stylesheet" href="styles/appearance.css" />
 </head>
 <body>
   <div id="titlebar" data-tauri-drag-region>
@@ -70,6 +71,7 @@
     <main id="main">
       <section id="main-banner" class="stage is-entering">
         <div class="home-picture" id="home-picture" aria-hidden="true"></div>
+        <div id="home-snow" aria-hidden="true"></div>
         <div class="stage-copy">
           <h1 class="stage-title">Мир начинается<br><span class="stage-title-accent">здесь</span></h1>
           <p class="stage-text">Выбери версию и тип внизу и нажми «Играть». Моды, скины и комнаты для игры с друзьями находятся слева.</p>
@@ -244,24 +246,20 @@
             <div class="setting">
               <div class="setting-text">
                 <span class="setting-title">Оперативная память</span>
-                <span class="setting-desc">Максимум памяти для Minecraft. Обычно хватает 4 ГБ, для больших сборок — 6–8 ГБ.</span>
+                <span class="setting-desc">Максимум памяти для Minecraft.</span>
+                <span class="setting-desc" id="ram-info"></span>
+                <span class="setting-desc" id="ram-warning" hidden>Оставь больше памяти для системы и других программ.</span>
               </div>
               <div class="setting-control ram">
                 <div class="ram-head">
-                  <label class="ram-field"><input id="ram-input" class="ram-input" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" value="2048" aria-label="Память в МБ" /><span>МБ</span></label>
+                  <label class="ram-field"><input id="ram-input" class="ram-input" type="text" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false" value="2048" aria-label="Память в МБ" /><span>МБ</span></label>
                 </div>
                 <div class="ram-track" id="ram-track">
                   <span class="ram-fill" aria-hidden="true"></span>
                   <span class="ram-knob" aria-hidden="true"></span>
-                  <input type="range" id="ram-slider" class="ram-range" min="512" max="16384" step="1" value="2048" aria-label="Оперативная память" />
+                  <input type="range" id="ram-slider" class="ram-range" min="512" max="7680" step="1" value="2048" aria-label="Оперативная память" />
                 </div>
-                <div class="ram-presets">
-                  <button class="ram-preset" data-val="2048" type="button">2 ГБ</button>
-                  <button class="ram-preset" data-val="4096" type="button">4 ГБ</button>
-                  <button class="ram-preset" data-val="8192" type="button">8 ГБ</button>
-                  <button class="ram-preset" data-val="12288" type="button">12 ГБ</button>
-                  <button class="ram-preset" data-val="16384" type="button">16 ГБ</button>
-                </div>
+                <div class="ram-presets"></div>
               </div>
             </div>
 
@@ -363,7 +361,7 @@
           </section>
 
           <section class="settings-section" aria-labelledby="settings-update-heading">
-            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.9.4</span></h3>
+            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.9.5</span></h3>
             <div class="setting">
               <div class="setting-text">
                 <label class="setting-title" for="toggle-launcher-updates">Сообщать о новых версиях</label>
@@ -613,6 +611,31 @@
             </div>
           </section>
 
+          <section class="settings-section" aria-labelledby="look-effects-heading">
+            <h3 class="section-label" id="look-effects-heading">Эффекты</h3>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-rgb">RGB-переливание ника</label>
+                <span class="setting-desc">Плавный градиент на нике в профиле и на главном экране.</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="look-rgb" /><span class="slider-round"></span></label>
+            </div>
+            <div class="setting" id="look-gradient-row" hidden>
+              <div class="setting-text">
+                <span class="setting-title">Палитра <span id="look-gradient-name" class="setting-meta"></span></span>
+                <span id="look-example" data-i18n-ignore></span>
+              </div>
+              <div id="look-gradients" role="group" aria-label="Цвета ника"></div>
+            </div>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" for="look-snow">Снег</label>
+                <span class="setting-desc">Лёгкий снег на фоне главного экрана.</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="look-snow" /><span class="slider-round"></span></label>
+            </div>
+          </section>
+
           <section class="settings-section" aria-labelledby="look-home-heading">
             <h3 class="section-label" id="look-home-heading">Главный экран</h3>
             <div class="setting">
@@ -698,6 +721,21 @@
               </div>
               <button class="btn btn-secondary" id="btn-look-home-folder" type="button">Открыть папку</button>
             </div>
+          </section>
+          <section class="settings-section" id="look-library" aria-labelledby="look-library-heading">
+            <h3 class="section-label" id="look-library-heading">Мои оформления</h3>
+            <div class="setting">
+              <div class="setting-text">
+                <label class="setting-title" id="look-save-title" for="look-save-name">Сохранить текущее оформление</label>
+                <span class="setting-desc">Цвета, фон, шрифт, эффекты и настройки главного экрана сохранятся на этом компьютере.</span>
+              </div>
+              <form class="look-save" id="look-save">
+                <input id="look-save-name" class="input" type="text" required maxlength="48" autocomplete="off" placeholder="Название" />
+                <button class="btn btn-ghost btn-sm" type="button" id="look-cancel" hidden>Отмена</button>
+                <button class="btn btn-secondary" type="submit">Сохранить</button>
+              </form>
+            </div>
+            <div id="look-list"></div>
           </section>
         </div>
       </div>
@@ -789,7 +827,7 @@
         <p class="rooms-lede">Комната — это общая сеть для тебя и друзей. Один создаёт комнату и отправляет код из 6 символов, остальные входят по коду. До 14 игроков. Если напрямую соединиться не выходит, связь пойдёт через сервер.</p>
 
         <section id="rooms-unavailable" class="rooms-unavailable hidden" role="status">
-          <h3>Комнаты пока работают только в Windows</h3>
+          <h3>Комнаты недоступны на этой платформе</h3>
           <p class="hint">В Linux можно играть через обычные серверы Minecraft.</p>
         </section>
 
@@ -851,7 +889,8 @@
           </div>
         </section>
         <p id="rooms-error" class="form-error hidden" role="alert"></p>
-        <p class="rooms-footnote hint">Комната живёт, пока запущен лаунчер хозяина. Если скрыть лаунчер в трей, комната продолжит работать.</p>
+        <p class="rooms-footnote hint only-linux">При подключении подтверди запрос на создание сети. Во время игры можно свернуть лаунчер.</p>
+        <p class="rooms-footnote hint only-windows">Комната живёт, пока запущен лаунчер хозяина. Если скрыть лаунчер в трей, комната продолжит работать.</p>
       </div>
     </div>
   </div>

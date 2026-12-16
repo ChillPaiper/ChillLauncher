@@ -1,8 +1,8 @@
-//! Linux preview has no virtual adapter. Never embed or execute the Windows helper.
+//! Unsupported target. Only Linux and Windows on x86_64 embed the room helper.
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-const UNAVAILABLE: &str = "Комнаты пока доступны только в версии для Windows. В Linux можно играть через обычные серверы Minecraft.";
+const UNAVAILABLE: &str = "Комнаты недоступны на этой платформе";
 
 pub fn room_active() -> bool {
     false

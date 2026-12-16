@@ -348,12 +348,12 @@ export function initRooms({ onPlay, supported = true }) {
     idlePanel.classList.add('hidden');
     activePanel.classList.add('hidden');
     modal.querySelector('.rooms-lede').classList.add('hidden');
-    modal.querySelector('.rooms-footnote').classList.add('hidden');
+    modal.querySelectorAll('.rooms-footnote').forEach(el => el.classList.add('hidden'));
     document.getElementById('rooms-unavailable').classList.remove('hidden');
     createButton.disabled = true;
     joinButton.disabled = true;
     codeInput.disabled = true;
-    setAttr(openButton, 'title', 'Комнаты пока доступны только в версии для Windows.');
+    setAttr(openButton, 'title', 'Комнаты недоступны на этой платформе');
     return;
   }
   createButton.addEventListener('click', createRoom);

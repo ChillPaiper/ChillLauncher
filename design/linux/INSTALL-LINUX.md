@@ -1,4 +1,4 @@
-# Установка ChillLauncher 1.9.4 для Linux
+# Установка ChillLauncher 1.9.5 для Linux
 
 Скачай пакет для своего дистрибутива на странице релизов: https://github.com/ChillPaiper/ChillLauncher/releases/latest
 Это готовый лаунчер: собирать программу из исходников не нужно.
@@ -10,7 +10,7 @@
 Если менеджер пакетов не открывается, открой терминал в папке со скачанным файлом:
 
 ```sh
-sudo apt install ./ChillLauncher-1.9.4-linux-amd64.deb
+sudo apt install ./ChillLauncher-1.9.5-linux-amd64.deb
 ```
 
 После установки найди **ChillLauncher** в меню приложений. Для запуска из терминала: `chilllauncher`.
@@ -21,7 +21,7 @@ sudo apt install ./ChillLauncher-1.9.4-linux-amd64.deb
 Скачай готовый `.pkg.tar.zst` и установи его:
 
 ```sh
-sudo pacman -U ./ChillLauncher-1.9.4-linux-x86_64.pkg.tar.zst
+sudo pacman -U ./ChillLauncher-1.9.5-linux-x86_64.pkg.tar.zst
 ```
 
 После установки открой **ChillLauncher** из меню приложений или выполни `chilllauncher`.
@@ -32,8 +32,8 @@ PKGBUILD и компиляторы для установки не нужны.
 AppImage — переносная версия. Открой терминал в папке со скачанным файлом:
 
 ```sh
-chmod +x ChillLauncher-1.9.4-linux-x86_64.AppImage
-./ChillLauncher-1.9.4-linux-x86_64.AppImage
+chmod +x ChillLauncher-1.9.5-linux-x86_64.AppImage
+./ChillLauncher-1.9.5-linux-x86_64.AppImage
 ```
 
 Если недоступен FUSE, запусти файл с `--appimage-extract-and-run`.
@@ -44,6 +44,6 @@ AppImage собран на Ubuntu 22.04; работа на более стары
 Java установится автоматически при необходимости. Для проверки скачай игру в отдельную тестовую папку.
 
 Для сохранения токенов Microsoft/Ely.by нужен Secret Service, например GNOME Keyring. Offline-профили не требуют хранилища токенов.
-Комнаты с виртуальной сетью пока доступны в Windows; обычные серверы Minecraft доступны и в Linux.
+Для комнат нужны /dev/net/tun, iproute2, pkexec и запущенный графический агент polkit. На Debian и Ubuntu пакеты называются `iproute2` и `pkexec` (в старых выпусках `policykit-1`), на Arch — `iproute2` и `polkit`. Это относится и к AppImage. Запускай лаунчер от обычного пользователя. При создании комнаты или входе подтверди системный запрос на настройку временного адаптера. Во время игры можно свернуть лаунчер. Чтобы отключить адаптер, нажми «Выйти из комнаты».
 
 Обновление Linux-версии: скачай новый пакет и установи поверх существующего. Игровые данные сохранятся. Удаление программы выполняется через менеджер пакетов, игровые данные при этом сохраняются.

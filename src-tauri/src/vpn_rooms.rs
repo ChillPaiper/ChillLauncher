@@ -16,10 +16,7 @@ use tokio::{
     time::{timeout, Duration, Instant},
 };
 
-const HELPER: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/embedded/chill-vpn-helper.exe"
-));
+const HELPER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chill-vpn-helper.bin"));
 const ALPHABET: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_LINE: u64 = 64 * 1024;
 struct Runtime {
@@ -76,15 +73,31 @@ async fn status_if_current(app: &AppHandle, generation: u64, status: Value) {
 }
 fn private_folder() -> Result<PathBuf, String> {
     let local = directories::BaseDirs::new()
-        .ok_or("Не найдена папка данных Windows")?
+        .ok_or("Не найдена папка данных лаунчера")?
         .data_local_dir()
         .to_path_buf();
-    crate::path_safety::child_directory(&local, &["ChillLauncher", "Network", "1.7.6"], true)
-        .map_err(|e| e.to_string())
+    std::fs::create_dir_all(&local).map_err(|e| e.to_string())?;
+    let folder = crate::path_safety::child_directory(
+        &local,
+        &["ChillLauncher", "Network", env!("CARGO_PKG_VERSION")],
+        true,
+    )
+    .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(folder)
 }
 fn prepare_helper() -> Result<PathBuf, String> {
     let folder = private_folder()?;
-    let path = folder.join("chill-vpn-helper.exe");
+    let path = folder.join(if cfg!(windows) {
+        "chill-vpn-helper.exe"
+    } else {
+        "chill-vpn-helper"
+    });
     let expected = Sha256::digest(HELPER);
     match std::fs::symlink_metadata(&path) {
         Ok(metadata) => {
@@ -113,7 +126,7 @@ fn prepare_helper() -> Result<PathBuf, String> {
     Ok(path)
 }
 #[cfg(windows)]
-fn elevate(helper: &std::path::Path, config: &std::path::Path) -> Result<(), String> {
+fn start_helper(helper: &std::path::Path, config: &std::path::Path) -> Result<(), String> {
     use std::os::windows::fs::OpenOptionsExt;
     #[link(name = "shell32")]
     extern "system" {
@@ -159,9 +172,25 @@ fn elevate(helper: &std::path::Path, config: &std::path::Path) -> Result<(), Str
     }
     Ok(())
 }
-#[cfg(not(windows))]
-fn elevate(_: &std::path::Path, _: &std::path::Path) -> Result<(), String> {
-    Err("Виртуальные комнаты поддерживают Windows x64".into())
+#[cfg(target_os = "linux")]
+fn start_helper(helper: &std::path::Path, config: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(helper, std::fs::Permissions::from_mode(0o700))
+        .map_err(|e| e.to_string())?;
+    // The control channel and networking stay unprivileged. Only creation of
+    // the transient TUN uses a one-shot polkit prompt in the Go adapter.
+    let mut command = std::process::Command::new(helper);
+    crate::platform::clean_child_env(&mut command);
+    let mut child = command
+        .arg("--control-file")
+        .arg(config)
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Не удалось запустить сетевой помощник ({e})"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 async fn line(reader: &mut BufReader<tokio::net::tcp::OwnedReadHalf>) -> Result<Value, String> {
@@ -235,7 +264,7 @@ async fn helper(app: &AppHandle) -> Result<mpsc::Sender<Value>, String> {
     file.sync_all().map_err(|e| e.to_string())?;
     drop(file);
     let config = bootstrap.clone();
-    let launched = tokio::task::spawn_blocking(move || elevate(&executable, &config))
+    let launched = tokio::task::spawn_blocking(move || start_helper(&executable, &config))
         .await
         .map_err(|e| e.to_string());
     match launched {
@@ -247,8 +276,7 @@ async fn helper(app: &AppHandle) -> Result<mpsc::Sender<Value>, String> {
     }
     let stream = timeout(Duration::from_secs(25), authenticated(&listener, &token)).await;
     let _ = std::fs::remove_file(&bootstrap);
-    let stream =
-        stream.map_err(|_| "Сетевой помощник не ответил после запроса Windows".to_string())??;
+    let stream = stream.map_err(|_| "Сетевой помощник не ответил вовремя".to_string())??;
     let (control, mut commands) = mpsc::channel::<Value>(16);
     let helper_id = {
         let mut state = runtime().lock().await;
@@ -287,7 +315,10 @@ async fn helper(app: &AppHandle) -> Result<mpsc::Sender<Value>, String> {
         if state.helper_id == helper_id {
             state.control = None;
             if state.status["state"] != "idle" {
-                set_status(&mut state, json!({"state":"error","error":"Сетевой помощник завершился. Создай комнату снова."}));
+                set_status(
+                    &mut state,
+                    json!({"state":"error","error":"Сетевой помощник завершился. Создай комнату снова."}),
+                );
                 let _ = app.emit("vpn-room-status", state.status.clone());
             }
         }
@@ -298,7 +329,10 @@ async fn start(app: AppHandle, mode: &str, code: String, profile: Value) -> Resu
     let (generation, status) = {
         let mut state = runtime().lock().await;
         state.generation += 1;
-        set_status(&mut state, json!({"state":"connecting","mode":mode,"transport":"vpn"}));
+        set_status(
+            &mut state,
+            json!({"state":"connecting","mode":mode,"transport":"vpn"}),
+        );
         (state.generation, state.status.clone())
     };
     let _ = app.emit("vpn-room-status", status.clone());

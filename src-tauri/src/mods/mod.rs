@@ -1818,7 +1818,12 @@ pub async fn download_mod_file(
     let game_path_buf = validated_game_path(&game_dir, true)?;
     let game_path = game_path_buf.as_path();
 
-    let client = reqwest::Client::builder()
+    let builder = if is_curseforge {
+        curseforge::gateway()
+    } else {
+        reqwest::Client::builder()
+    };
+    let client = builder
         .user_agent("ChillLauncher/1.5.0 (https://chillpaiper.ru)")
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if trusted_content_url(attempt.url().as_str()).is_some() {

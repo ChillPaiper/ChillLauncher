@@ -127,7 +127,9 @@ function renderStats(stats) {
 
 function renderAccount() {
   const account = getActiveAccount();
-  setText(side.querySelector('.player-name'), account?.username || 'Без аккаунта', !account);
+  const name = side.querySelector('.player-name');
+  name.toggleAttribute('data-player', Boolean(account));
+  setText(name, account?.username || 'Без аккаунта', !account);
   const source = { elyby: 'Ely.by', microsoft: 'Microsoft', offline: 'Без входа' }[account?.type] || '';
   const since = Number(side.dataset.since);
   const sub = side.querySelector('.player-sub');
