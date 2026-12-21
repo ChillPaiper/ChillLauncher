@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles/layout.css" />
   <link rel="stylesheet" href="styles/controls.css" />
   <link rel="stylesheet" href="styles/pages.css" />
+  <link rel="stylesheet" href="styles/chillserver.css" />
   <link rel="stylesheet" href="styles/home.css" />
   <link rel="stylesheet" href="styles/appearance.css" />
 </head>
@@ -63,6 +64,7 @@
 
       <nav class="rail-nav rail-nav-bottom" aria-label="Служебное">
         <button class="rail-link" id="btn-look" type="button" data-page="modal-look">Оформление</button>
+        <button class="rail-link" id="btn-chill" type="button" data-page="modal-chill">Сервер</button>
         <button class="rail-link" id="btn-open-logs" type="button" data-page="modal-logs">Консоль</button>
         <button class="rail-link" id="btn-settings" type="button" data-page="modal-settings">Настройки</button>
       </nav>
@@ -361,7 +363,7 @@
           </section>
 
           <section class="settings-section" aria-labelledby="settings-update-heading">
-            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.9.5</span></h3>
+            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.10.0</span></h3>
             <div class="setting">
               <div class="setting-text">
                 <label class="setting-title" for="toggle-launcher-updates">Сообщать о новых версиях</label>
@@ -425,7 +427,7 @@
 
       <section class="server-panel hidden" id="server-panel" aria-label="Свой сервер Minecraft">
         <div class="server-panel-head">
-          <div><strong>Свой сервер</strong><span class="hint">Выбери ядро и версию. Плагины ставятся только на этот сервер.</span></div>
+          <div><strong>Свой сервер</strong><span id="server-help" class="hint">Выбери ядро и версию. Плагины ставятся только на этот сервер.</span></div>
           <span id="server-state" class="server-state">Не установлен</span>
         </div>
         <div class="server-fields">
@@ -434,6 +436,7 @@
               <select id="server-platform" class="select-styled">
                 <option value="paper">Paper</option>
                 <option value="purpur">Purpur</option>
+                <option value="vanilla">Vanilla (Mojang)</option>
                 <option value="spigot">Spigot</option>
                 <option value="craftbukkit">CraftBukkit</option>
               </select>
@@ -445,10 +448,18 @@
           <div class="server-field"><label class="field-label" for="server-ram">Память</label>
             <div class="select-wrap">
               <select id="server-ram" class="select-styled">
+                <option value="1536">1,5 ГБ</option>
                 <option value="2048">2 ГБ</option>
+                <option value="2560">2,5 ГБ</option>
                 <option value="4096">4 ГБ</option>
                 <option value="8192">8 ГБ</option>
               </select>
+            </div>
+          </div>
+          <div class="server-field" title="Число логических процессоров для Java при следующем запуске сервера.">
+            <label id="server-cpu-label" class="field-label" for="server-cpu">Ядра CPU</label>
+            <div class="select-wrap">
+              <select id="server-cpu" class="select-styled"><option value="0">Авто</option></select>
             </div>
           </div>
           <div class="server-actions">
@@ -459,7 +470,7 @@
         </div>
         <p id="server-platform-note" class="hint"></p>
         <label id="server-eula-wrap" class="check hidden"><input type="checkbox" id="server-eula" /> <span>Я принимаю <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> для своего сервера</span></label>
-        <p class="hint">Сервер откроется в отдельном терминале. Для остановки напиши <code>stop</code>. При первом запуске Paper может скачать файлы сервера — твоя игра не затрагивается.</p>
+        <p class="hint">Сервер откроется в отдельном терминале. Для остановки напиши <code>stop</code>.</p>
       </section>
 
       <section class="builds-panel hidden" id="panel-builds" aria-label="Сборки">
@@ -511,6 +522,10 @@
             </div>
           </div>
           <input autocomplete="off" type="search" id="mods-search-input" class="input search-input" placeholder="Поиск модов на Modrinth" />
+          <div id="content-batch" class="hidden">
+            <button type="button" class="btn btn-primary btn-sm" id="content-install-selected" aria-live="polite">Установить</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="content-clear-selected" aria-label="Снять выделение" title="Снять выделение">✕</button>
+          </div>
         </div>
         <div class="page-scroll mods-scroll">
           <div id="mods-catalog-loading" class="state-msg hidden"><span class="spinner"></span><span id="mods-catalog-loading-label">Поиск на Modrinth...</span></div>
@@ -815,6 +830,277 @@
     </div>
   </div>
 
+  <div id="modal-chill" class="modal-overlay page hidden" role="dialog" aria-labelledby="cs-title">
+    <div class="modal-box">
+      <div class="modal-header page-header">
+        <h2 id="cs-title">Сервер</h2>
+          <div id="cs-connection" class="cs-row cs-connection" hidden>
+            <span id="cs-current" data-i18n-ignore></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="cs-switch">Сменить хост</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="cs-refresh">Обновить</button>
+          </div>
+        <div class="page-header-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="cs-deb" title="Сохранить установочный пакет для Debian 13 x64">Скачать .deb</button>
+          <button type="button" class="modal-close" id="cs-close" aria-label="Закрыть">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.4"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="page-scroll" id="cs-scroll">
+        <section id="cs-welcome">
+          <p class="hint">Подключи домашний компьютер или VPS. Сервер продолжит работать, даже когда ты закроешь лаунчер.</p>
+          <div class="cs-login">
+            <form id="cs-add" autocomplete="off">
+              <h3>Подключение по SSH</h3>
+              <label>Адрес или профиль SSH
+                <input class="input" type="text" id="cs-host" required placeholder="alex@192.168.1.20" autocomplete="off" spellcheck="false" maxlength="128" />
+              </label>
+              <div class="segmented" id="cs-auth" role="group" aria-label="Способ входа">
+                <button type="button" aria-pressed="true" class="active" id="cs-by-password">Пароль</button>
+                <button type="button" aria-pressed="false" id="cs-by-key">Ключ SSH</button>
+              </div>
+              <label id="cs-secret">Пароль SSH
+                <input class="input" type="password" id="cs-password" required autocomplete="off" spellcheck="false" maxlength="1024" />
+              </label>
+              <p class="hint" id="cs-auth-note">Пароль остаётся в памяти. Через 3 минуты вне раздела «Сервер» потребуется новый вход.</p>
+              <button type="submit" class="btn btn-primary" id="cs-connect">Подключиться</button>
+              <output id="cs-response" role="status" data-i18n-ignore></output>
+            </form>
+            <aside class="cs-start">
+              <h3>Установка на Debian</h3>
+              <p class="hint">Введи адрес и данные SSH слева. Лаунчер сам перенесёт пакет на сервер, настроит комнаты и запустит службу.</p>
+              <button type="button" class="btn btn-secondary" id="cs-deploy">Установить на хост</button>
+              <p class="hint">Для установки или обновления нужны права root или sudo. Поддерживается Debian 13 x64. Миры и копии сохранятся.</p>
+              <p class="hint">Серверы хранятся в <code data-i18n-ignore>/var/lib/chillserver/servers</code>. Точный путь к миру есть во вкладке «Каталог».</p>
+              <p class="hint">Если ChillServer уже установлен, нажми «Подключиться».</p>
+            </aside>
+          </div>
+          <div id="cs-saved"></div>
+        </section>
+        <output id="cs-notice" hidden role="status" data-i18n-ignore></output>
+        <dialog id="cs-setup" aria-labelledby="cs-setup-title">
+          <form method="dialog" autocomplete="off">
+            <h3 id="cs-setup-title">Установить ChillServer?</h3>
+            <p class="hint" id="cs-target" data-i18n-ignore></p>
+            <p class="hint">Лаунчер установит ChillServer 1.0.0 и настроит сеть для комнат. У пользователя SSH появится доступ к управлению мирами на этом компьютере.</p>
+            <label id="cs-admin-label">Пароль sudo
+              <input id="cs-admin" type="password" maxlength="1024" class="input" autocomplete="off" placeholder="Если требуется" />
+            </label>
+            <div class="cs-row">
+              <button class="btn btn-secondary" type="button" id="cs-skip">Отмена</button>
+              <button class="btn btn-primary" type="submit" value="install" id="cs-install-host">Установить</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="cs-file-dialog" aria-labelledby="cs-file-title">
+          <form id="cs-file-form" autocomplete="off">
+            <h3 id="cs-file-title"></h3>
+            <p class="hint" id="cs-file-location" data-i18n-ignore></p>
+            <label id="cs-file-label">Имя
+              <input id="cs-file-name" type="text" class="input" required maxlength="255" spellcheck="false" />
+            </label>
+            <textarea id="cs-file-text" class="input input-mono" spellcheck="false" aria-label="Содержимое файла" autocapitalize="off" autocomplete="off" data-i18n-ignore></textarea>
+            <p class="hint" id="cs-file-hint"></p>
+            <output id="cs-file-message" class="hint" role="status" data-i18n-ignore></output>
+            <div class="cs-row" id="cs-file-actions">
+              <button type="button" class="btn btn-secondary" id="cs-file-close">Закрыть</button>
+              <button type="submit" class="btn btn-primary" id="cs-file-apply">Сохранить</button>
+            </div>
+            <div class="cs-row" id="cs-file-unsaved" hidden>
+              <span>Закрыть без сохранения?</span>
+              <button type="button" class="btn btn-secondary" id="cs-file-continue">Вернуться</button>
+              <button type="button" class="btn btn-danger-text" id="cs-file-discard">Сбросить правки</button>
+            </div>
+          </form>
+        </dialog>
+        <section id="cs-work" hidden>
+          <div class="cs-row cs-upgrade" id="cs-upgrade" hidden>
+            <span class="hint">Для доступа к файлам и обновлённым комнатам установи ChillServer 1.0.0 на хост.</span>
+            <button type="button" id="cs-upgrade-host" class="btn btn-secondary btn-sm">Обновить ChillServer</button>
+          </div>
+          <div id="cs-top" class="cs-row cs-top">
+            <div class="select-wrap launch-select cs-world-picker" data-i18n-ignore>
+              <select aria-label="Сервер" id="cs-world" data-search="Поиск сервера"></select>
+            </div>
+            <span id="cs-state"></span>
+            <button type="button" class="btn btn-secondary btn-sm" id="cs-new">+ Создать сервер</button>
+          </div>
+          <nav id="cs-tabs" class="tabs" aria-label="Управление сервером">
+            <button class="tab" data-tab="overview">Обзор</button>
+            <button class="tab" data-tab="config">Настройки</button>
+            <button class="tab" data-tab="console">Терминал</button>
+            <button class="tab" data-tab="files">Каталог</button>
+            <button class="tab" data-tab="plugins">Плагины</button>
+            <button class="tab" data-tab="backups">Копии</button>
+          </nav>
+          <div data-pane="overview" hidden>
+            <div class="cs-row cs-buttons">
+              <button class="btn btn-primary" data-act="install">Установить ядро и Java</button>
+              <button class="btn btn-secondary" data-act="eula">Принять EULA</button>
+              <button class="btn btn-ghost" id="cs-read-eula">Читать EULA</button>
+              <button class="btn btn-secondary" data-act="lan">Открыть в локальной сети</button>
+              <button class="btn btn-primary" data-act="start">Запустить</button>
+              <button class="btn btn-primary" data-act="invite">Код комнаты</button>
+              <button class="btn btn-secondary" data-act="restart">Перезапустить</button>
+              <button class="btn btn-danger-text" data-act="stop">Остановить</button>
+            </div>
+            <div id="cs-invitation" hidden>
+              <label for="cs-ticket">Постоянный код для друзей</label>
+              <div class="form-row">
+                <input id="cs-ticket" class="input input-mono" readonly data-i18n-ignore />
+                <button class="btn btn-secondary" id="cs-copy-ticket">Копировать</button>
+                <button class="btn btn-ghost btn-sm" data-act="rotate">Сменить код</button>
+              </div>
+              <p class="hint" id="cs-fingerprint" data-i18n-ignore></p>
+            </div>
+            <div class="cs-metrics" id="cs-metrics" data-i18n-ignore></div>
+            <p class="hint" id="cs-summary" data-i18n-ignore></p>
+            <div class="cs-access-overview">
+            <div class="cs-block">
+              <h3 id="cs-access-title">Подключение</h3>
+              <div id="cs-address-row" class="cs-row">
+                <strong id="cs-address" data-i18n-ignore></strong>
+                <button class="btn btn-secondary btn-sm" id="cs-copy-address">Копировать адрес</button>
+              </div>
+              <p id="cs-network-info" class="hint"></p>
+              <strong id="cs-lan-preview" hidden data-i18n-ignore></strong>
+              <button class="btn btn-secondary btn-sm" id="cs-configure">Настроить доступ</button>
+            </div>
+            <div class="cs-block">
+              <h3>Белый список</h3>
+              <div class="cs-row" id="cs-players" data-i18n-ignore></div>
+            </div>
+            </div>
+          </div>
+          <form data-pane="config" id="cs-settings" hidden>
+            <h3 id="cs-form-title">Новый сервер</h3>
+            <p class="hint" id="cs-edit-hint"></p>
+            <fieldset id="cs-editable">
+              <div class="cs-grid">
+                <label>Имя сервера<input required id="cs-name" class="input" pattern="[a-z][a-z0-9_\-]{0,31}" maxlength="32" placeholder="test1" autocomplete="off" title="Строчные латинские буквы, цифры, дефис или подчёркивание. Начни с буквы." /></label>
+                <div class="cs-field"><label id="cs-engine-title" for="cs-engine">Ядро</label>
+                  <div class="select-wrap"><select id="cs-engine"><option value="paper">Paper</option><option value="purpur">Purpur</option><option value="vanilla">Vanilla (Mojang)</option></select></div>
+                </div>
+                <div class="cs-field"><label id="cs-version-title" for="cs-version">Версия Minecraft</label>
+                  <div class="select-wrap"><select id="cs-version" data-search="Поиск версии" data-manual-version><option>1.21.11</option></select></div>
+                </div>
+              </div>
+              <p class="hint" id="cs-engine-note"></p>
+              <div class="cs-grid">
+                <label>Память, МиБ<input class="input" type="number" id="cs-heap" required min="1024" max="262144" /></label>
+                <label>Ядра CPU · 0 = авто<input class="input" type="number" id="cs-cpu" min="0" max="65535" required /></label>
+                <label>Максимум игроков<input class="input" type="number" id="cs-count" min="1" max="255" required /></label>
+                <label>Обзор, чанков<input class="input" type="number" id="cs-view" min="2" max="32" required /></label>
+                <label>Симуляция, чанков<input class="input" type="number" id="cs-sim" min="3" max="32" required /></label>
+                <label>Порт Minecraft<input class="input" type="number" id="cs-port" min="1024" max="65535" required /></label>
+              </div>
+              <h4 id="cs-access" tabindex="-1">Доступ к миру</h4>
+              <div class="cs-grid cs-access-grid">
+                <div class="cs-field"><label id="cs-network-title" for="cs-network">Способ подключения</label>
+                  <div class="select-wrap"><select id="cs-network">
+                    <option value="rooms">Через комнаты</option>
+                    <option value="public">Публичный адрес</option>
+                  </select></div>
+                </div>
+                <div class="cs-field"><label id="cs-online-title" for="cs-online">Тип сервера</label>
+                  <div class="select-wrap"><select id="cs-online">
+                    <option value="true">Лицензия</option>
+                    <option value="false">Пиратский</option>
+                  </select></div>
+                </div>
+                <label id="cs-ip-wrap" hidden>IPv4 хоста в сети<input class="input" id="cs-ip" placeholder="Автоматически" autocomplete="off" /></label>
+              </div>
+              <p class="hint" id="cs-net-note"></p>
+              <div class="cs-row cs-split cs-restrict-row">
+                <label for="cs-restrict">Вход по белому списку</label>
+                <label class="switch"><input type="checkbox" id="cs-restrict" checked aria-label="Вход по белому списку" /><span class="slider-round"></span></label>
+              </div>
+              <p class="hint" id="cs-restrict-note"></p>
+              <label id="cs-allowed">Ники через запятую<input class="input" id="cs-whitelist" placeholder="Steve, Alex" autocomplete="off" /></label>
+              <div class="cs-row cs-buttons">
+                <button type="submit" class="btn btn-primary" id="cs-apply">Создать и установить</button>
+                <button type="button" class="btn btn-secondary" id="cs-create-only">Только создать</button>
+              </div>
+            </fieldset>
+            <button class="btn btn-ghost btn-sm" type="button" id="cs-cancel">Отмена</button>
+            <div class="cs-remove cs-row" id="cs-remove" hidden>
+              <button type="button" class="btn btn-danger-text btn-sm" data-act="delete">Удалить сервер</button>
+              <span class="hint">Мир и копии можно будет восстановить из корзины ChillServer.</span>
+            </div>
+          </form>
+          <div data-pane="console" hidden>
+            <div class="cs-row cs-split">
+              <div class="cs-row"><label class="switch"><input type="checkbox" id="cs-follow" checked aria-label="Автопрокрутка"><span class="slider-round"></span></label><label for="cs-follow">Автопрокрутка</label></div>
+              <button class="btn btn-ghost btn-sm" id="cs-pause">Пауза</button>
+            </div>
+            <pre id="cs-output" role="log" aria-label="Журнал сервера" data-i18n-ignore></pre>
+            <form class="form-row" id="cs-send">
+              <input class="input input-mono" placeholder="Команда Minecraft, например list" id="cs-command" maxlength="1024" required autocomplete="off" spellcheck="false" />
+              <button type="submit" class="btn btn-primary">Отправить</button>
+            </form>
+            <p class="hint">Команды выполняются от имени консоли Minecraft. При закрытии вкладки мир продолжит работу.</p>
+          </div>
+          <div data-pane="files" hidden>
+            <div class="cs-row cs-file-path">
+              <span id="cs-path" title="Путь на хосте" data-i18n-ignore></span>
+              <button type="button" class="btn btn-ghost btn-sm" id="cs-copy-path">Копировать путь</button>
+            </div>
+            <div class="cs-row cs-split cs-file-bar">
+              <nav class="cs-row" id="cs-crumbs" aria-label="Путь в каталоге" data-i18n-ignore></nav>
+              <div class="cs-row" id="cs-file-tools" hidden>
+                <button type="button" class="btn btn-secondary btn-sm" id="cs-mkdir">+ Папка</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="cs-touch">+ Файл</button>
+                <button type="button" class="btn btn-primary btn-sm" id="cs-upload">Загрузить файл</button>
+              </div>
+            </div>
+            <div class="cs-row cs-split" id="cs-log-links" hidden>
+              <div class="cs-row">
+                <button type="button" class="btn btn-secondary btn-sm" id="cs-open-logs">Логи</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="cs-latest">Скачать latest.log</button>
+              </div>
+              <input type="search" class="input" id="cs-file-filter" placeholder="Поиск в папке" aria-label="Поиск по имени в текущей папке" spellcheck="false" autocomplete="off" />
+            </div>
+            <p class="hint" id="cs-file-mode"></p>
+            <div id="cs-file-list" data-i18n-ignore></div>
+            <p class="hint" id="cs-file-note" role="status"></p>
+            <button type="button" id="cs-more-files" class="btn btn-secondary btn-sm" hidden>Показать ещё</button>
+          </div>
+          <div data-pane="plugins" hidden>
+            <div id="cs-plugin-toolbar" class="cs-row">
+              <div class="segmented" role="group" aria-label="Список плагинов">
+                <button type="button" class="active" id="cs-catalog">Каталог Modrinth</button>
+                <button type="button" id="cs-installed">Установленные <span id="cs-plugin-count">0</span></button>
+              </div>
+              <span class="hint" id="cs-plugin-context" data-i18n-ignore></span>
+            </div>
+            <p class="hint" id="cs-plugin-note" hidden></p>
+            <form class="form-row" id="cs-search">
+              <div class="select-wrap"><select id="cs-source" aria-label="Каталог плагинов">
+                <option value="modrinth">Modrinth</option><option value="curseforge">CurseForge</option>
+              </select></div>
+              <input class="input" type="search" id="cs-query" maxlength="96" placeholder="Поиск плагинов" aria-label="Поиск плагинов" />
+              <button type="submit" class="btn btn-secondary btn-sm">Найти</button>
+            </form>
+            <div id="cs-batch" class="cs-row" hidden>
+              <button type="button" class="btn btn-primary btn-sm" id="cs-install-plugins"></button>
+              <button type="button" class="btn btn-ghost btn-sm" id="cs-clear-plugins">Снять выбор</button>
+            </div>
+            <div id="cs-plugins"></div>
+            <button type="button" id="cs-more" class="btn btn-secondary" hidden>Показать ещё</button>
+          </div>
+          <div data-pane="backups" hidden>
+            <div class="cs-row cs-split">
+              <h3>Резервные копии</h3>
+              <button class="btn btn-secondary" data-act="backup">Сделать копию</button>
+            </div>
+            <p class="hint">Перед созданием и восстановлением копии останови мир. При восстановлении предыдущий мир останется на диске.</p>
+            <div id="cs-backups"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-rooms" class="modal-overlay page hidden" role="dialog" aria-labelledby="rooms-title">
     <div class="modal-box">
       <div class="modal-header page-header">
@@ -824,7 +1110,11 @@
         </button>
       </div>
       <div class="page-scroll rooms-content">
-        <p class="rooms-lede">Комната — это общая сеть для тебя и друзей. Один создаёт комнату и отправляет код из 6 символов, остальные входят по коду. До 14 игроков. Если напрямую соединиться не выходит, связь пойдёт через сервер.</p>
+        <div class="segmented rooms-sessions" id="rooms-sessions" role="group" aria-label="Подключения">
+          <button type="button" class="active" aria-pressed="true" id="rooms-friends">С друзьями</button>
+          <button type="button" aria-pressed="false" id="rooms-server">ChillServer</button>
+        </div>
+        <p class="rooms-lede">Можно одновременно быть в комнате с друзьями и на сервере. Соединения работают независимо.</p>
 
         <section id="rooms-unavailable" class="rooms-unavailable hidden" role="status">
           <h3>Комнаты недоступны на этой платформе</h3>
@@ -839,17 +1129,19 @@
           </section>
           <section class="rooms-option" aria-labelledby="rooms-guest-title">
             <h3 id="rooms-guest-title">Войти по коду</h3>
-            <p>Попроси код у друга. Версия игры и моды должны совпадать с его.</p>
+            <p id="rooms-join-help">Вставь код друга или код сервера из раздела «Сервер» → «Код комнаты».</p>
             <div class="form-row">
-              <input autocomplete="off" id="room-code-input" class="input input-code" type="text" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="Код" aria-label="Код приглашения" />
+              <input autocomplete="off" id="room-code-input" class="input input-code" type="text" maxlength="4096" autocapitalize="off" spellcheck="false" placeholder="Код комнаты" aria-label="Код приглашения" />
               <button id="room-join" class="btn btn-secondary" type="button">Войти</button>
             </div>
           </section>
         </div>
 
+
+
         <section id="rooms-active" class="rooms-active hidden" aria-live="polite">
           <div class="rooms-status-line"><span class="rooms-live-dot" aria-hidden="true"></span><span id="rooms-role">Комната создана</span><span id="rooms-participants" class="hint"></span></div>
-          <div id="rooms-transport" class="hint" aria-live="polite">Ищем прямое соединение · сервер на подхвате</div>
+          <div id="rooms-transport" class="hint" aria-live="polite">Подключаемся…</div>
 
           <div class="rooms-code-block">
             <span class="field-label">Код комнаты</span>
@@ -872,12 +1164,6 @@
             </ol>
           </div>
 
-          <div id="rooms-radmin" class="rooms-guide hidden">
-            <strong>Прямое соединение не получилось</strong>
-            <p>Пока можно использовать Radmin VPN: все входят в одну сеть Radmin и подключаются по адресу хозяина.</p>
-            <a href="https://www.radmin-vpn.com/" target="_blank" rel="noopener noreferrer">Открыть сайт Radmin VPN</a>
-          </div>
-
           <div class="rooms-members-block">
             <h3 class="section-label">Участники</h3>
             <div id="rooms-members" class="rooms-members" role="list"></div>
@@ -890,7 +1176,7 @@
         </section>
         <p id="rooms-error" class="form-error hidden" role="alert"></p>
         <p class="rooms-footnote hint only-linux">При подключении подтверди запрос на создание сети. Во время игры можно свернуть лаунчер.</p>
-        <p class="rooms-footnote hint only-windows">Комната живёт, пока запущен лаунчер хозяина. Если скрыть лаунчер в трей, комната продолжит работать.</p>
+        <p class="rooms-footnote hint only-windows">Для обычной комнаты хозяину нужно оставить лаунчер открытым или свернуть его в трей. ChillServer на Debian работает и после закрытия лаунчера.</p>
       </div>
     </div>
   </div>

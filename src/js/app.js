@@ -6,7 +6,7 @@ import { setText, setAttr } from './i18n.js';
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 import { initAccounts, loadAccounts, getActiveAccount } from './accounts.js';
-import { initVersions, getSelectedVersion, getSelectedFabricLoader, getSelectedForgeVersion, getSelectedNeoForgeVersion, getSelectedForgeOptiFine, getInstalledMap, refreshInstalledVersions, isCurrentCombinationInstalled } from './versions.js';
+import { initVersions, getVersionCatalog, getSelectedVersion, getSelectedFabricLoader, getSelectedForgeVersion, getSelectedNeoForgeVersion, getSelectedForgeOptiFine, getInstalledMap, refreshInstalledVersions, isCurrentCombinationInstalled } from './versions.js';
 import { initDownload } from './download.js';
 import { initSettings } from './settings.js';
 import { initAppearance } from './appearance.js';
@@ -19,6 +19,7 @@ import { initCustomHome } from './home-custom.js';
 import { initCustomSelects } from './custom-select.js';
 import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
+import { initChillServer } from './chillserver.js';
 import { initRooms } from './rooms.js';
 import { initI18n, getLanguage } from './i18n.js';
 import { initLauncherUpdates } from './updates.js';
@@ -201,7 +202,7 @@ invoke('get_running_game_count').then((count) => {
   updatePlayButtonDisplay();
 }).catch(() => {});
 
-async function launchSelectedGame(serverOverride = null) {
+async function launchSelectedGame(serverOverride = null, chill = null) {
   if (isLaunching) return;
 
   const account = getActiveAccount();
@@ -211,13 +212,15 @@ async function launchSelectedGame(serverOverride = null) {
     return;
   }
 
-  const version = getSelectedVersion();
+  const version = chill
+    ? getVersionCatalog().find(v => v.id === chill.version)
+    : getSelectedVersion();
   if (!version) {
     toast('Выберите версию Minecraft', 'error');
     return;
   }
   // Capture the chosen pair before asynchronous checks and downloads.
-  const loader = document.getElementById('loader-select').value;
+  const loader = chill ? 'vanilla' : document.getElementById('loader-select').value;
   const fabricLoader = loader === 'fabric' ? getSelectedFabricLoader() : null;
   const forgeVersion = loader === 'forge' ? getSelectedForgeVersion() : null;
   const neoforgeVersion = loader === 'neoforge' ? getSelectedNeoForgeVersion() : null;
@@ -265,6 +268,7 @@ async function launchSelectedGame(serverOverride = null) {
         await invoke('download_version', {
           versionId: version.id,
           versionUrl: version.url,
+          chillProfile: chill?.profile_id || null,
           gameDir: gameDir,
           fabricLoader: fabricLoader,
           forgeVersion: forgeVersion,
@@ -297,7 +301,8 @@ async function launchSelectedGame(serverOverride = null) {
       server: serverOverride ?? (localStorage.getItem('quick_server')?.trim() || null),
       isolateMods: localStorage.getItem('isolate_mods') !== 'false',
       launcherBehavior: localStorage.getItem('launcher_behavior') || 'hide_restore',
-      build: getActiveBuild()?.id || null,
+      chillProfile: chill?.profile_id || null,
+      build: chill ? null : getActiveBuild()?.id || null,
     });
 
     toast(`Minecraft ${version.id} запущен!`, 'success');
@@ -330,6 +335,7 @@ async function boot() {
   const platform = await initPlatform();
   initCustomSelects();
   initNavigation();
+  initChillServer();
   initMotion();
   initAppearance();
   // Themes and the GUST proxy were removed in 1.9.3; drop what earlier versions saved for them.
@@ -349,7 +355,21 @@ async function boot() {
   initSkinManager();
   await loadActiveAccountSkin();
   await initVersions();
-  initRooms({ onPlay: launchSelectedGame, supported: platform.roomsSupported });
+  initRooms({ supported: platform.roomsSupported, onPlay: async (address, directOnly) => {
+    if (!directOnly) return launchSelectedGame(address);
+    try {
+      const guest = await invoke('chill_guest');
+      if (guest.address !== address) throw new Error('Изменился адрес комнаты');
+      const ok = await showConfirm({
+        title: 'Войти на ' + guest.name + '?',
+        message: 'Minecraft ' + guest.version + ' · чистый профиль.<br>Сверь отпечаток ключа с владельцем <b>' + guest.fingerprint +
+          '</b>.<br>Недостающие файлы загрузятся из каталога Minecraft. Текущая сборка останется без изменений.' +
+          (guest.online_mode ? '' : '<br>Проверка аккаунтов на этом сервере отключена.'),
+        confirmText: 'Подготовить и войти', cancelText: 'Отмена', danger: false,
+      });
+      if (ok) await launchSelectedGame(address, guest);
+    } catch (error) { toast(String(error), 'error'); }
+  }});
   await initBuilds({ play: launchSelectedGame });
   initModsManager();
   await updateAllContentCounts();

@@ -146,33 +146,36 @@ func TestCollisionRetriesWithoutReplacingRoom(t *testing.T) {
 		t.Fatal(a.Code, b.Code, n)
 	}
 }
-func TestRelayWorksWithoutAnyUDPBindingAndDoesNotDecrypt(t *testing.T) {
+func TestLegacyBinaryNeverForwardedEvenWithoutUDPBinding(t *testing.T) {
 	_, url := service(t)
 	hostKey, _ := protocol.NewKey()
 	guestKey, _ := protocol.NewKey()
 	host, a := connection(t, url, Join{Type: "create", Port: 25565, Public: base64.StdEncoding.EncodeToString(hostKey.PublicKey().Bytes())})
 	guest, b := connection(t, url, Join{Type: "join", Code: a.Code, Public: base64.StdEncoding.EncodeToString(guestKey.PublicKey().Bytes())})
 	tx, _ := protocol.NewCipher(guestKey, hostKey.PublicKey().Bytes(), b.Room, b.Slot, a.Slot)
-	rx, _ := protocol.NewCipher(hostKey, guestKey.PublicKey().Bytes(), a.Room, a.Slot, b.Slot)
+
 	ciphertext, _ := tx.Seal(protocol.Data, []byte("private Minecraft bytes"))
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if e := guest.Write(ctx, websocket.MessageBinary, ciphertext); e != nil {
 		t.Fatal(e)
 	}
+	// Confirm the broker processed the preceding frame before testing absence.
+	if e := guest.Write(ctx, websocket.MessageText, []byte(`{"type":"leave"}`)); e != nil {
+		t.Fatal(e)
+	}
 	for {
-		kind, bytes, e := host.Read(ctx)
-		if e != nil {
-			t.Fatal(e)
+		kind, data, err := host.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if kind != websocket.MessageBinary {
-			continue
+		if kind == websocket.MessageBinary {
+			t.Fatal("broker forwarded a binary frame")
 		}
-		_, plain, e := rx.Open(bytes)
-		if e != nil || string(plain) != "private Minecraft bytes" {
-			t.Fatal(e)
+		var update Update
+		if json.Unmarshal(data, &update) == nil && len(update.Members) == 1 {
+			break
 		}
-		break
 	}
 }
 func TestUDPRegistrationRejectsForgeryAndReplay(t *testing.T) {

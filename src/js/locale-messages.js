@@ -669,7 +669,15 @@ Minecraft сразу подключится к этому серверу. Нео
 Память в МБ|Memory in MB
 Установленные|Installed
 Выбери ядро и версию. Плагины ставятся только на этот сервер.|Choose a server platform and version. Plugins are installed only on this server.
+Выбрать для установки|Select to install
+Снять выделение|Clear selection
+Установить ({0})|Install ({0})
+Установлено плагинов · {0} из {1}|Plugins installed · {0} of {1}
+Vanilla не поддерживает плагины. Для плагинов выбери Paper, Purpur, Spigot или CraftBukkit.|Vanilla does not support plugins. Choose Paper, Purpur, Spigot or CraftBukkit to use plugins.
 Память|Memory
+Ядра CPU|CPU cores
+Авто|Auto
+Число логических процессоров для Java при следующем запуске сервера.|Logical processors available to Java on the next server start.
 Папка|Folder
 Сервер откроется в отдельном терминале. Для остановки напиши|The server opens in a separate terminal. To stop it, type
 . При первом запуске Paper может скачать файлы сервера — твоя игра не затрагивается.|. On its first start, Paper may download server files. Your game is unaffected.

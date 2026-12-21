@@ -6,6 +6,7 @@
 mod webview2;
 
 fn main() {
+    craft_launcher_lib::handle_askpass();
     // No window can open without WebView2, so check and repair it first.
     #[cfg(windows)]
     {

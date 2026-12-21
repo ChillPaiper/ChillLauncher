@@ -62,7 +62,7 @@ func (d *device) Write(b []byte) error {
 func (d *device) Close() error { d.once.Do(func() { close(d.closed) }); return nil }
 func main() {
 	adapter.HandleSetup()
-	udp := flag.Bool("udp", false, "also try UDP traversal")
+	udp := flag.Bool("udp", true, "use direct UDP (required)")
 	native := flag.Bool("native-host", false, "use the native room adapter for the host (elevation required)")
 	output := flag.String("output", "", "save the diagnostic result")
 	flag.Parse()
@@ -81,9 +81,9 @@ func main() {
 		os.Exit(1)
 	}
 	if *output != "" {
-		message := "PASS public encrypted relay, short code, selected port and client cleanup\n"
+		message := "PASS public encrypted direct UDP, short code, selected port and client cleanup\n"
 		if *native {
-			message = "PASS public encrypted relay, native adapter, TCP response on port 1212 and cleanup\n"
+			message = "PASS public encrypted direct UDP, native adapter, TCP response on port 1212 and cleanup\n"
 		}
 		_ = os.WriteFile(*output, []byte(message), 0600)
 	}
@@ -141,36 +141,21 @@ func check(udp, native bool) error {
 			}
 		}})
 	}()
-	transport := ""
-	ready := false
-	for !ready {
+	hostReady, guestReady := false, false
+	for !hostReady || !guestReady {
 		select {
 		case s := <-statuses:
-			ready = s.Mode == "host" && s.Participants == 2
-			transport = s.Transport
+			if s.Mode == "host" {
+				hostReady = s.Participants == 2 && s.Transport == "direct"
+			} else {
+				guestReady = s.Transport == "direct" && s.LocalAddress == "10.10.0.1:1212"
+			}
 		case e := <-done:
-			return fmt.Errorf("client stopped early: %v", e)
+			return fmt.Errorf("client stopped: %v", e)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
-	if udp {
-		timer := time.NewTimer(6 * time.Second)
-		defer timer.Stop()
-		for {
-			select {
-			case s := <-statuses:
-				if s.Mode == "host" {
-					transport = s.Transport
-				}
-			case <-timer.C:
-				goto send
-			case e := <-done:
-				return fmt.Errorf("client stopped: %v", e)
-			}
-		}
-	}
-send:
 	p := make([]byte, 40)
 	p[0] = 0x45
 	p[9] = 6
@@ -230,7 +215,7 @@ send:
 			return errors.New("client cleanup timed out")
 		}
 	}
-	fmt.Printf("Public TLS coordinator: 6-character code, .1/.2 addresses, selected port and encrypted %s transport verified; clients closed.\n", transport)
+	fmt.Printf("Public TLS coordinator: 6-character code, .1/.2 addresses, selected port and encrypted direct UDP transport verified; clients closed.\n")
 	return nil
 }
 

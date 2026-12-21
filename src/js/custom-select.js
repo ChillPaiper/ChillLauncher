@@ -18,7 +18,9 @@ export function setupCustomSelect(selectEl) {
   trigger.setAttribute('role', 'button');
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
-  trigger.setAttribute('aria-labelledby', selectEl.labels?.[0]?.id || selectEl.id + '-value');
+  const title = selectEl.labels?.[0]?.id;
+  if (selectEl.hasAttribute('aria-label')) trigger.setAttribute('aria-label', selectEl.getAttribute('aria-label'));
+  else trigger.setAttribute('aria-labelledby', [title, selectEl.id + '-value'].filter(Boolean).join(' '));
 
   const valueSpan = document.createElement('span');
   valueSpan.className = 'custom-select-value';
@@ -40,7 +42,8 @@ export function setupCustomSelect(selectEl) {
 
   const isMainVersionSearch = selectEl.id === 'version-select';
   const isServerVersionSearch = selectEl.id === 'server-version';
-  if (isMainVersionSearch || isServerVersionSearch) {
+  const localSearch = selectEl.dataset.search;
+  if (isMainVersionSearch || isServerVersionSearch || localSearch) {
     menu.classList.add('has-search');
     const searchWrap = document.createElement('div');
     searchWrap.className = 'custom-select-search-wrap';
@@ -52,7 +55,8 @@ export function setupCustomSelect(selectEl) {
 
     searchInput = searchWrap.querySelector('.custom-select-search-input');
     clearBtn = searchWrap.querySelector('.custom-select-search-clear');
-    if (isServerVersionSearch) setAttr(searchInput, 'placeholder', 'Поиск версии...');
+    if (isServerVersionSearch || localSearch) setAttr(searchInput, 'placeholder', localSearch || 'Поиск версии...');
+    searchInput.setAttribute('aria-label', searchInput.placeholder);
 
     searchWrap.addEventListener('click', (e) => e.stopPropagation());
 
@@ -75,7 +79,13 @@ export function setupCustomSelect(selectEl) {
     searchInput.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') {
+        e.preventDefault();
         closeMenu();
+        trigger.focus({preventScroll:true});
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const matches = itemsScroll.querySelectorAll('.custom-select-item:not([hidden])');
+        (e.key === 'ArrowDown' ? matches[0] : matches[matches.length-1])?.focus();
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const firstItem = itemsScroll.querySelector('.custom-select-item:not([hidden])');
@@ -92,9 +102,26 @@ export function setupCustomSelect(selectEl) {
 
   const filterLocalItems = (query) => {
     const needle = query.trim().toLocaleLowerCase();
+    itemsScroll.querySelector('.manual-version')?.remove();
+    itemsScroll.querySelector('.select-empty')?.remove();
     itemsScroll.querySelectorAll('.custom-select-item').forEach(item => {
       item.hidden = !!needle && !item.textContent.toLocaleLowerCase().includes(needle);
     });
+    if (!localSearch) return;
+    if (selectEl.hasAttribute('data-manual-version') && /^[0-9][0-9a-z._-]{0,29}$/i.test(needle) &&
+        !Array.from(selectEl.options).some(o => o.value.toLowerCase() === needle)) {
+      // Keep manual entry available when the remote version catalogue is offline.
+      const option = new Option('Использовать ' + query.trim(), query.trim());
+      appendOptionItem(option, '');
+      itemsScroll.lastElementChild.classList.add('manual-version');
+    }
+    if (!itemsScroll.querySelector('.custom-select-item:not([hidden])')) {
+      const empty = document.createElement('div');
+      empty.className = 'custom-select-group select-empty';
+      setText(empty, 'Ничего не найдено');
+      itemsScroll.appendChild(empty);
+    }
+    itemsScroll.scrollTop = 0;
   };
 
   const updateTriggerText = () => {
@@ -130,6 +157,7 @@ export function setupCustomSelect(selectEl) {
 
   const appendOptionItem = (opt, currentValue) => {
     const item = document.createElement('div');
+    if (opt.hidden) return;
     const isSelected = opt.value === currentValue;
     item.className = 'custom-select-item' + (isSelected ? ' selected' : '');
     item.dataset.value = opt.value;
@@ -157,6 +185,7 @@ export function setupCustomSelect(selectEl) {
       e.preventDefault();
       e.stopPropagation();
       if (selectEl.disabled) return;
+      if (item.classList.contains('manual-version')) selectEl.add(new Option(opt.value, opt.value));
       selectEl.value = opt.value;
       updateTriggerText();
       selectEl.dispatchEvent(new Event('change', { bubbles: true }));
@@ -219,7 +248,7 @@ export function setupCustomSelect(selectEl) {
         itemsScroll.appendChild(action);
       }
     }
-    if (isServerVersionSearch && searchInput?.value) filterLocalItems(searchInput.value);
+    if ((isServerVersionSearch || localSearch) && searchInput?.value) filterLocalItems(searchInput.value);
   };
 
   const openMenu = () => {
@@ -227,6 +256,7 @@ export function setupCustomSelect(selectEl) {
     // Close other open custom dropdowns
     document.querySelectorAll('.custom-select-menu:not(.hidden)').forEach(m => {
       if (m !== menu) {
+        if (m.dismissSelect) { m.dismissSelect(); return; }
         m.classList.add('hidden');
         m.previousElementSibling?.classList.remove('open');
         m.previousElementSibling?.setAttribute('aria-expanded', 'false');
@@ -235,7 +265,7 @@ export function setupCustomSelect(selectEl) {
     });
 
     renderMenu();
-    const bounds = wrap.closest('.modal-box')?.getBoundingClientRect();
+    const bounds = wrap.closest('#cs-scroll, .modal-box')?.getBoundingClientRect();
     const triggerBounds = trigger.getBoundingClientRect();
     const top = bounds?.top ?? 0;
     const bottom = bounds?.bottom ?? window.innerHeight;
@@ -252,8 +282,10 @@ export function setupCustomSelect(selectEl) {
 
     if (searchInput) {
       setTimeout(() => {
-        searchInput.focus();
-        searchInput.select();
+        if (!menu.classList.contains('hidden') && document.activeElement?.getAttribute('role') !== 'option') {
+          searchInput.focus({ preventScroll: true });
+          searchInput.select();
+        }
       }, 50);
     }
 
@@ -278,6 +310,7 @@ export function setupCustomSelect(selectEl) {
     }
   };
 
+  menu.dismissSelect = closeMenu;
   trigger.addEventListener('click', (e) => {
     e.stopPropagation();
     if (menu.classList.contains('hidden')) {
@@ -370,7 +403,7 @@ export function initCustomSelects() {
   const loaderSelect = document.getElementById('loader-select');
   if (versionSelect) setupCustomSelect(versionSelect);
   if (loaderSelect) setupCustomSelect(loaderSelect);
-  ['server-platform', 'server-version', 'server-ram', 'language-select', 'launcher-behavior', 'content-provider', 'build-version', 'build-loader', 'look-motion', 'look-picture-fit'].forEach(id => {
+  ['server-platform', 'server-version', 'server-ram', 'server-cpu', 'language-select', 'launcher-behavior', 'content-provider', 'build-version', 'build-loader', 'look-motion', 'look-picture-fit'].forEach(id => {
     setupCustomSelect(document.getElementById(id));
   });
 }

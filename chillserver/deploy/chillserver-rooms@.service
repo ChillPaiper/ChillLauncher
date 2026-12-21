@@ -1,0 +1,22 @@
+[Unit]
+Description=Prepare the ChillServer Rooms interface on demand
+
+[Service]
+# No command, arguments, or paths are accepted from the socket. Only the
+# separate TUN unit can modify the network. A reload leaves a live TUN up.
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-ask-password --no-pager reload-or-restart chillserver-tun.service
+ExecStart=/usr/bin/echo ready
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal
+TimeoutStartSec=12
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+DevicePolicy=closed

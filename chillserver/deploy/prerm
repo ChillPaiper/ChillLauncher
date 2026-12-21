@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now chillserver.service
+    systemctl stop chillserver-rooms.socket
+    systemctl disable --now chillserver-tun.service
+fi

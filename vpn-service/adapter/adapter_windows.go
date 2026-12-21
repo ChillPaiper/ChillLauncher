@@ -4,6 +4,7 @@ package adapter
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -25,8 +27,36 @@ import (
 	"golang.zx2c4.com/wintun"
 )
 
-const Alias = "ChillAdapter"
+const ServerAlias = "ChillServerAdapter"
 const adapterGUID = "{52AD4CF2-5C84-4B61-A8C1-C19F87E63BD7}"
+const serverAdapterGUID = "{5859F1F8-848A-4F0B-9A5B-2FB70ED398A6}"
+
+func identity(serverGuest bool) (string, string) {
+	if serverGuest {
+		return ServerAlias, serverAdapterGUID
+	}
+	return Alias, adapterGUID
+}
+
+// Keep a named kernel object alive for the lifetime of this adapter only.
+// The handle, not thread ownership, is the lease, so Close can run on any goroutine.
+func reserveAdapter(name, guid string) (windows.Handle, error) {
+	key, err := windows.UTF16PtrFromString("Global\\ChillLauncher.Adapter." + guid)
+	if err != nil {
+		return 0, err
+	}
+	lease, err := windows.CreateMutex(nil, false, key)
+	if err != nil {
+		if lease != 0 {
+			_ = windows.CloseHandle(lease)
+		}
+		if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+			return 0, fmt.Errorf("Адаптер %s уже используется", name)
+		}
+		return 0, err
+	}
+	return lease, nil
+}
 
 //go:embed wintun.dll
 var driver []byte
@@ -39,10 +69,45 @@ type Device struct {
 	adapter  *wintun.Adapter
 	session  wintun.Session
 	lock     *os.File
+	lease    windows.Handle
+	rules    string
 	closed   bool
 	started  bool
 	closing  chan struct{}
 	javaDone chan struct{}
+}
+
+// Two helpers may start together. Publish a complete DLL without replacing a
+// file a concurrent helper created. Both readers still verify the locked file.
+func installDriver(destination string) error {
+	file, err := os.CreateTemp(filepath.Dir(destination), ".wintun-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err = file.Write(driver); err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	from, err := windows.UTF16PtrFromString(file.Name())
+	if err != nil {
+		return err
+	}
+	to, err := windows.UTF16PtrFromString(destination)
+	if err != nil {
+		return err
+	}
+	err = windows.MoveFile(from, to)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	return err
 }
 
 func ensureDriver() (*os.File, error) {
@@ -55,23 +120,12 @@ func ensureDriver() (*os.File, error) {
 		_, _ = file.Write(driverLicense)
 		_ = file.Close()
 	}
-	if info, e := os.Lstat(destination); errors.Is(e, os.ErrNotExist) {
-		file, e := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if e != nil {
+	if _, e := os.Lstat(destination); errors.Is(e, os.ErrNotExist) {
+		if e := installDriver(destination); e != nil {
 			return nil, e
 		}
-		_, e = file.Write(driver)
-		if e == nil {
-			e = file.Sync()
-		}
-		closeErr := file.Close()
-		if e == nil {
-			e = closeErr
-		}
-		if e != nil {
-			return nil, e
-		}
-	} else if e != nil || !info.Mode().IsRegular() {
+	}
+	if info, e := os.Lstat(destination); e != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("Wintun path must be an ordinary file")
 	}
 	path, e := windows.UTF16PtrFromString(destination)
@@ -109,24 +163,23 @@ func command(name string, args ...string) error {
 	}
 	return nil
 }
-func checkConflict(ownAllowed bool) error {
-	pool := netip.MustParsePrefix("10.10.0.0/28")
+func checkConflict(ownAllowed bool, name string, pool netip.Prefix) error {
 	interfaces, e := net.Interfaces()
 	if e != nil {
 		return e
 	}
 	for _, intf := range interfaces {
-		if intf.Name == Alias {
+		if strings.EqualFold(intf.Name, name) {
 			if ownAllowed {
 				continue
 			}
-			return errors.New("another ChillLauncher room adapter is active")
+			return fmt.Errorf("Адаптер %s уже используется", name)
 		}
 		addresses, _ := intf.Addrs()
 		for _, address := range addresses {
 			prefix, e := netip.ParsePrefix(address.String())
-			if e == nil && prefix.Addr().Is4() && (prefix.Contains(pool.Addr()) || pool.Contains(prefix.Addr())) {
-				return errors.New("10.10.0.0/28 conflicts with an existing network")
+			if e == nil && prefix.Overlaps(pool) {
+				return fmt.Errorf("Подсеть %s уже занята", pool)
 			}
 		}
 	}
@@ -143,87 +196,113 @@ func checkConflict(ownAllowed bool) error {
 		return errors.New("invalid IPv4 route inventory")
 	}
 	for _, route := range routes {
-		if ownAllowed && route.InterfaceAlias == Alias {
+		if ownAllowed && strings.EqualFold(route.InterfaceAlias, name) {
 			continue
 		}
 		prefix, e := netip.ParsePrefix(route.DestinationPrefix)
-		if e == nil && prefix.Bits() != 0 && (prefix.Contains(pool.Addr()) || pool.Contains(prefix.Addr())) {
-			return fmt.Errorf("Сеть комнаты 10.10.0.0/28 перехватывает %s. Добавь её в исключения этого VPN или отключи его перед подключением", route.InterfaceAlias)
+		if e == nil && prefix.Bits() != 0 && prefix.Overlaps(pool) {
+			return fmt.Errorf("Сеть комнаты %s перехватывает %s. Добавь её в исключения этого VPN или отключи его перед подключением", pool, route.InterfaceAlias)
 		}
 	}
 	return nil
 }
-func roomJavaRules() error {
+func roomJavaRules(group string) error {
 	return command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"$ErrorActionPreference='Stop'; $paths=@(Get-Process java,javaw -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique); foreach($path in $paths){ if(!$path){continue}; $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($path))).Replace('-','').Substring(0,16); $name='ChillLauncherRoomJava-'+$hash; if(!(Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue)){ New-NetFirewallRule -Name $name -DisplayName 'ChillLauncher Minecraft room' -Group 'ChillLauncherRoomJava' -Direction Inbound -Action Allow -Protocol TCP -Program $path -LocalAddress 10.10.0.1 -RemoteAddress 10.10.0.0/28 -Profile Any | Out-Null } }")
+		"$ErrorActionPreference='Stop'; $paths=@(Get-Process java,javaw -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique); foreach($path in $paths){ if(!$path){continue}; $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($path))).Replace('-','').Substring(0,16); $name='"+group+"-Java-'+$hash; if(!(Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue)){ New-NetFirewallRule -Name $name -DisplayName 'ChillLauncher Minecraft room' -Group '"+group+"' -Direction Inbound -Action Allow -Protocol TCP -Program $path -LocalAddress 10.10.0.1 -RemoteAddress 10.10.0.0/28 -Profile Any | Out-Null } }")
 }
 
 func Create(slot byte, port uint16) (client.Device, error) {
-	if slot < 1 || slot > protocol.Participants {
+	return createAdapter(slot, port, false)
+}
+func CreateServerGuestContext(_ context.Context, slot byte, port uint16) (client.Device, error) {
+	return createAdapter(slot, port, true)
+}
+func createAdapter(slot byte, port uint16, serverGuest bool) (client.Device, error) {
+	if !validSlot(int(slot), serverGuest) {
 		return nil, errors.New("invalid room address")
 	}
-	if e := checkConflict(false); e != nil {
-		return nil, e
-	}
-	lock, e := ensureDriver()
+	name, id := identity(serverGuest)
+	subnet := network(serverGuest)
+	mask := net.IP(net.CIDRMask(subnet.Bits(), 32)).String()
+	guid, e := windows.GUIDFromString(id)
 	if e != nil {
 		return nil, e
 	}
-	// A stable GUID identifies only our adapter, even if Windows assigns a
-	// different connection alias while recreating it.
-	guid, e := windows.GUIDFromString(adapterGUID)
+	lease, e := reserveAdapter(name, id)
 	if e != nil {
-		lock.Close()
 		return nil, e
 	}
-	adapter, e := wintun.CreateAdapter(Alias, Alias, &guid)
-	if e != nil {
-		lock.Close()
-		return nil, fmt.Errorf("create adapter (administrator rights required): %w", e)
-	}
-	device := &Device{adapter: adapter, lock: lock, closing: make(chan struct{})}
+	device := &Device{lease: lease, closing: make(chan struct{})}
 	success := false
 	defer func() {
 		if !success {
 			device.Close()
 		}
 	}()
-	device.session, e = adapter.StartSession(1 << 20)
+	if e = checkConflict(false, name, subnet); e != nil {
+		return nil, e
+	}
+	if device.lock, e = ensureDriver(); e != nil {
+		return nil, e
+	}
+	// A stable GUID identifies only our adapter, even if Windows assigns a
+	// different connection alias while recreating it.
+	device.adapter, e = wintun.CreateAdapter(name, name, &guid)
+	if e != nil {
+		return nil, fmt.Errorf("create adapter (administrator rights required): %w", e)
+	}
+	device.session, e = device.adapter.StartSession(1 << 20)
 	if e != nil {
 		return nil, e
 	}
 	device.started = true
 	if e = command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"$ErrorActionPreference='Stop'; $a=Get-NetAdapter -IncludeHidden | Where-Object { $_.InterfaceGuid -eq '"+adapterGUID+"' }; if(@($a).Count -ne 1){throw 'ChillAdapter was not found'}; if($a.Name -ne '"+Alias+"'){$a | Rename-NetAdapter -NewName '"+Alias+"' -Confirm:$false}; if((Get-NetAdapter -IncludeHidden | Where-Object { $_.InterfaceGuid -eq '"+adapterGUID+"' }).Name -ne '"+Alias+"'){throw 'ChillAdapter alias was not applied'}"); e != nil {
+		"$ErrorActionPreference='Stop'; $a=Get-NetAdapter -IncludeHidden | Where-Object { $_.InterfaceGuid -eq '"+id+"' }; if(@($a).Count -ne 1){throw '"+name+" was not found'}; if($a.Name -ne '"+name+"'){$a | Rename-NetAdapter -NewName '"+name+"' -Confirm:$false}; if((Get-NetAdapter -IncludeHidden | Where-Object { $_.InterfaceGuid -eq '"+id+"' }).Name -ne '"+name+"'){throw '"+name+" alias was not applied'}"); e != nil {
 		return nil, e
 	}
 	// Every address is assigned by the coordinator on an isolated TUN. There
 	// is no shared Ethernet segment to probe. Disabling DAD here also ensures
 	// Minecraft can bind immediately, rather than seeing a tentative address.
-	if e = command("netsh.exe", "interface", "ipv4", "set", "interface", Alias, "dadtransmits=0", "store=active"); e != nil {
+	if e = command("netsh.exe", "interface", "ipv4", "set", "interface", name, "dadtransmits=0", "store=active"); e != nil {
 		return nil, e
 	}
-	if e = command("netsh.exe", "interface", "ipv4", "set", "address", "name="+Alias, "source=static", fmt.Sprintf("address=10.10.0.%d", slot), "mask=255.255.255.240", "gateway=none", "store=active"); e != nil {
+	if e = command("netsh.exe", "interface", "ipv4", "set", "address", "name="+name, "source=static", "address="+address(slot, serverGuest).Addr().String(), "mask="+mask, "gateway=none", "store=active"); e != nil {
 		return nil, e
 	}
-	if e = command("netsh.exe", "interface", "ipv4", "set", "subinterface", Alias, fmt.Sprintf("mtu=%d", protocol.MTU), "store=active"); e != nil {
+	if e = command("netsh.exe", "interface", "ipv4", "set", "subinterface", name, fmt.Sprintf("mtu=%d", protocol.MTU), "store=active"); e != nil {
 		return nil, e
 	}
-	// Rules are restricted to this adapter and room subnet, never 'allow all'.
-	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomMinecraft")
-	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomPing")
-	if slot == 1 && port != 0 {
-		if e = command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name=ChillLauncherRoomMinecraft", "dir=in", "action=allow", "protocol=TCP", fmt.Sprintf("localport=%d", port), "localip=10.10.0.1", "remoteip=10.10.0.0/28", "profile=any", "enable=yes"); e != nil {
+	// Server guests initiate TCP connections. No inbound firewall changes.
+	if !serverGuest {
+		if e = device.configureRoomRules(slot, port); e != nil {
 			return nil, e
+		}
+	}
+	// Some VPN apps copy newly created routes after the adapter appears.
+	// Verify again after setup, preserving every route owned by other software.
+	if e = checkConflict(true, name, subnet); e != nil {
+		return nil, e
+	}
+	success = true
+	return device, nil
+}
+
+func (device *Device) configureRoomRules(slot byte, port uint16) error {
+	// Never remove another process's rules, even across a fast reconnect.
+	device.rules = "ChillLauncherRoom-" + rand.Text()
+	if slot == 1 && port != 0 {
+		if e := command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name="+device.rules+"-Minecraft", "dir=in", "action=allow", "protocol=TCP", fmt.Sprintf("localport=%d", port), "localip=10.10.0.1", "remoteip=10.10.0.0/28", "profile=any", "enable=yes"); e != nil {
+			return e
 		}
 	}
 	if slot == 1 && port == 0 {
 		// Only Java programs receive inbound TCP on our isolated room address.
 		// Refresh while the room is active so a game started later also works.
-		if e = roomJavaRules(); e != nil {
-			return nil, e
-		}
 		device.javaDone = make(chan struct{})
+		if e := roomJavaRules(device.rules); e != nil {
+			close(device.javaDone)
+			return e
+		}
 		go func() {
 			defer close(device.javaDone)
 			ticker := time.NewTicker(8 * time.Second)
@@ -233,21 +312,12 @@ func Create(slot byte, port uint16) (client.Device, error) {
 				case <-device.closing:
 					return
 				case <-ticker.C:
-					_ = roomJavaRules()
+					_ = roomJavaRules(device.rules)
 				}
 			}
 		}()
 	}
-	if e = command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name=ChillLauncherRoomPing", "dir=in", "action=allow", "protocol=icmpv4:8,any", fmt.Sprintf("localip=10.10.0.%d", slot), "remoteip=10.10.0.0/28", "profile=any", "enable=yes"); e != nil {
-		return nil, e
-	}
-	// Some VPN apps copy newly created routes after the adapter appears.
-	// Verify again after setup, preserving every route owned by other software.
-	if e = checkConflict(true); e != nil {
-		return nil, e
-	}
-	success = true
-	return device, nil
+	return command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name="+device.rules+"-Ping", "dir=in", "action=allow", "protocol=icmpv4:8,any", fmt.Sprintf("localip=10.10.0.%d", slot), "remoteip=10.10.0.0/28", "profile=any", "enable=yes")
 }
 func (d *Device) Read(buffer []byte) (int, error) {
 	for {
@@ -307,14 +377,23 @@ func (d *Device) Close() error {
 	if d.started {
 		d.session.End()
 	}
-	d.adapter.Close()
-	d.lock.Close()
+	if d.adapter != nil {
+		d.adapter.Close()
+	}
+	if d.lock != nil {
+		d.lock.Close()
+	}
 	d.mu.Unlock()
 	if d.javaDone != nil {
 		<-d.javaDone
+		_ = command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-NetFirewallRule -Group '"+d.rules+"' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue")
 	}
-	_ = command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-NetFirewallRule -Group 'ChillLauncherRoomJava' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue")
-	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomMinecraft")
-	_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name=ChillLauncherRoomPing")
+	if d.rules != "" {
+		_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name="+d.rules+"-Minecraft")
+		_ = command("netsh.exe", "advfirewall", "firewall", "delete", "rule", "name="+d.rules+"-Ping")
+	}
+	if d.lease != 0 {
+		_ = windows.CloseHandle(d.lease)
+	}
 	return nil
 }

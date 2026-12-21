@@ -76,6 +76,8 @@ struct File {
     is_available: bool,
     file_name: String,
     file_length: u64,
+    #[serde(default)]
+    release_type: u8,
     hashes: Vec<FileHash>,
     #[serde(default)]
     game_versions: Vec<String>,
@@ -169,6 +171,7 @@ async fn compatible_file(
 ) -> Result<File, String> {
     let project = allowed_project(client, mod_id).await?;
     let class = match category {
+        "plugins" => 5,
         "mods" => 6,
         "resourcepacks" => 12,
         "maps" => 17,
@@ -187,7 +190,11 @@ async fn compatible_file(
         url.query_pairs_mut()
             .append_pair("modLoaderType", loader_id(loader)?);
     }
-    let response: Response<Vec<File>> = api(client, url).await?;
+    let mut response: Response<Vec<File>> = api(client, url).await?;
+    if category == "plugins" {
+        // Prefer stable files without changing ordering within each release tier.
+        response.data.sort_by_key(|file| file.release_type != 1);
+    }
     let loader_label = match loader {
         "forge" => "Forge",
         "fabric" => "Fabric",
@@ -199,6 +206,7 @@ async fn compatible_file(
         .into_iter()
         .find(|file| {
             validate_file(file, mod_id).is_ok()
+                && (category != "plugins" || file.file_name.ends_with(".jar"))
                 && (category == "maps"
                     || version.is_empty()
                     || file.game_versions.iter().any(|v| v == version))
@@ -221,12 +229,19 @@ pub async fn search_curseforge(
     loader: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let class = match category.as_str() {
+        "plugins" => {
+            let platform = loader.as_deref().unwrap_or_default();
+            let version = minecraft_version.as_deref().unwrap_or_default();
+            let id = format!("{platform}-{version}");
+            plugin_server(&id, Some(version), Some(platform))?;
+            "5"
+        }
         "mods" => "6",
         "resourcepacks" => "12",
         "maps" => "17",
         "modpacks" => "4471",
         "shaders" => "6552",
-        _ => return Err("Для плагинов используй каталог Modrinth".into()),
+        _ => return Err("Категория CurseForge не поддерживается".into()),
     };
     let mut url: reqwest::Url = format!("{ORIGIN}/mods/search").parse().unwrap();
     url.query_pairs_mut()
@@ -261,10 +276,20 @@ pub async fn install_curseforge(
         .get_or_init(|| tokio::sync::Mutex::new(()))
         .lock()
         .await;
+    if category == "plugins" {
+        plugin_server(
+            subfolder.as_deref().unwrap_or_default(),
+            Some(&minecraft_version),
+            Some(&loader),
+        )?;
+    }
     let client = client()?;
     let root_file =
         compatible_file(&client, project_id, &minecraft_version, &loader, &category).await?;
     if category != "mods" {
+        let plugin_hash = (category == "plugins")
+            .then(|| hash(&root_file))
+            .transpose()?;
         return super::download_mod_file(
             app,
             Some(operation_id),
@@ -279,6 +304,7 @@ pub async fn install_curseforge(
             Some(category),
             Some(minecraft_version),
             Some(loader),
+            plugin_hash,
         )
         .await;
     }

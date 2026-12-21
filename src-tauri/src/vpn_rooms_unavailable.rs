@@ -30,12 +30,12 @@ pub async fn vpn_room_join(
 }
 
 #[tauri::command]
-pub async fn vpn_room_leave(app: AppHandle) -> Result<Value, String> {
+pub async fn vpn_room_leave(app: AppHandle, server: Option<bool>) -> Result<Value, String> {
     let _ = app;
-    vpn_room_status().await
+    vpn_room_status(server).await
 }
 
 #[tauri::command]
-pub async fn vpn_room_status() -> Result<Value, String> {
-    Ok(json!({"state": "unavailable", "supported": false}))
+pub async fn vpn_room_status(server: Option<bool>) -> Result<Value, String> {
+    Ok(json!({"state": "unavailable", "supported": false, "directOnly": server.unwrap_or(false)}))
 }

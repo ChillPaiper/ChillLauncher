@@ -17,8 +17,18 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const Alias = "ChillAdapter"
+// Linux interface names are limited to 15 bytes. The managed server keeps
+// its own persistent chillserver0, which a launcher never creates or opens.
+const ServerAlias = "ChillServerTun"
 const setupFlag = "--configure-room-tun"
+const serverSetupFlag = "--configure-server-tun"
+
+func deviceName(serverGuest bool) string {
+	if serverGuest {
+		return ServerAlias
+	}
+	return Alias
+}
 
 type tun struct{ *os.File }
 
@@ -35,34 +45,36 @@ func (d tun) Write(packet []byte) error {
 // The private socket is inherited as stdin across pkexec. Passing the open
 // descriptor lets the unprivileged Go client own the lifetime of the interface.
 func HandleSetup() {
-	if len(os.Args) < 2 || os.Args[1] != setupFlag {
+	if len(os.Args) < 2 || (os.Args[1] != setupFlag && os.Args[1] != serverSetupFlag) {
 		return
 	}
 	if len(os.Args) != 3 || os.Geteuid() != 0 {
 		os.Exit(1)
 	}
+	serverGuest := os.Args[1] == serverSetupFlag
 	slot, err := strconv.Atoi(os.Args[2])
-	if err != nil || slot < 1 || slot > protocol.Participants {
+	if err != nil || !validSlot(slot, serverGuest) {
 		os.Exit(1)
 	}
 	if kind, err := unix.GetsockoptInt(0, unix.SOL_SOCKET, unix.SO_TYPE); err != nil || kind != unix.SOCK_SEQPACKET {
 		os.Exit(1)
 	}
-	if err := setup(byte(slot)); err != nil {
+	if err := setup(byte(slot), serverGuest); err != nil {
 		fmt.Fprint(os.Stderr, err)
 		os.Exit(1)
 	}
 	os.Exit(0)
 }
 
-func setup(slot byte) error {
+func setup(slot byte, serverGuest bool) error {
+	name := deviceName(serverGuest)
 	// A non-persistent, exclusive TUN cannot attach to or take over an existing device.
 	fd, err := unix.Open("/dev/net/tun", unix.O_RDWR|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
 	defer unix.Close(fd)
-	req, err := unix.NewIfreq(Alias)
+	req, err := unix.NewIfreq(name)
 	if err != nil {
 		return err
 	}
@@ -76,8 +88,8 @@ func setup(slot byte) error {
 		ip = "/usr/bin/ip"
 	}
 	for _, args := range [][]string{
-		{"address", "add", fmt.Sprintf("10.10.0.%d/28", slot), "dev", Alias},
-		{"link", "set", "dev", Alias, "mtu", strconv.Itoa(protocol.MTU), "up"},
+		{"address", "add", address(slot, serverGuest).String(), "dev", name},
+		{"link", "set", "dev", name, "mtu", strconv.Itoa(protocol.MTU), "up"},
 	} {
 		cmd := exec.Command(ip, args...)
 		cmd.Env = []string{"PATH=/usr/sbin:/usr/bin"}
@@ -93,7 +105,17 @@ func Create(slot byte, port uint16) (client.Device, error) {
 }
 
 func CreateContext(parent context.Context, slot byte, _ uint16) (client.Device, error) {
-	if slot < 1 || slot > protocol.Participants {
+	return createAdapter(parent, slot, false)
+}
+func CreateServerGuestContext(parent context.Context, slot byte, _ uint16) (client.Device, error) {
+	return createAdapter(parent, slot, true)
+}
+func createAdapter(parent context.Context, slot byte, serverGuest bool) (client.Device, error) {
+	flag := setupFlag
+	if serverGuest {
+		flag = serverSetupFlag
+	}
+	if !validSlot(int(slot), serverGuest) {
 		return nil, errors.New("invalid room slot")
 	}
 	if _, err := os.Stat("/dev/net/tun"); err != nil {
@@ -111,10 +133,11 @@ func CreateContext(parent context.Context, slot byte, _ uint16) (client.Device, 
 	if err != nil {
 		return nil, err
 	}
-	_, subnet, _ := net.ParseCIDR("10.10.0.0/28")
+	pool := network(serverGuest)
+	_, subnet, _ := net.ParseCIDR(pool.String())
 	for _, addr := range addrs {
-		if network, ok := addr.(*net.IPNet); ok && (network.Contains(subnet.IP) || subnet.Contains(network.IP)) {
-			return nil, errors.New("Сеть 10.10.0.0/28 уже занята. Проверь другие VPN.")
+		if existing, ok := addr.(*net.IPNet); ok && (existing.Contains(subnet.IP) || subnet.Contains(existing.IP)) {
+			return nil, fmt.Errorf("Сеть %s уже занята. Проверь другие VPN.", pool)
 		}
 	}
 	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
@@ -128,7 +151,7 @@ func CreateContext(parent context.Context, slot byte, _ uint16) (client.Device, 
 	defer cancel()
 	// Refer to the running image rather than looking the executable up again on disk.
 	cmd := exec.CommandContext(ctx, "/usr/bin/pkexec", "--disable-internal-agent",
-		fmt.Sprintf("/proc/%d/exe", os.Getpid()), setupFlag, strconv.Itoa(int(slot)))
+		fmt.Sprintf("/proc/%d/exe", os.Getpid()), flag, strconv.Itoa(int(slot)))
 	cmd.Stdin = child
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
@@ -156,5 +179,5 @@ func CreateContext(parent context.Context, slot byte, _ uint16) (client.Device, 
 		unix.Close(fds[0])
 		return nil, errors.New("cancelled TUN setup")
 	}
-	return tun{os.NewFile(uintptr(fds[0]), Alias)}, nil
+	return tun{os.NewFile(uintptr(fds[0]), deviceName(serverGuest))}, nil
 }

@@ -85,7 +85,7 @@ func cfAPIPath(r *http.Request) (string, bool) {
 	if path == "mods/search" {
 		q := url.Values{"gameId": {"432"}, "pageSize": {"24"}, "sortOrder": {"desc"}, "sortField": {"2"}}
 		input := r.URL.Query()
-		classes := map[string]bool{"6": true, "12": true, "17": true, "4471": true, "6552": true}
+		classes := map[string]bool{"5": true, "6": true, "12": true, "17": true, "4471": true, "6552": true}
 		if !classes[input.Get("classId")] {
 			return "", false
 		}

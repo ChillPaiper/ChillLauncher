@@ -19,7 +19,11 @@ import (
 const HeaderSize = 14
 const MTU = 1280
 const MaxFrame = HeaderSize + MTU + 16
-const Participants = 14
+
+// Existing launcher-only rooms keep their 14-address limit. Persistent
+// server rooms reserve .0 for the subnet and .255 for broadcast.
+const LegacyParticipants = 14
+const Participants = 254
 const Data byte = 0
 const Probe byte = 1
 const Ack byte = 2
@@ -125,7 +129,7 @@ func (c *Cipher) Open(frame []byte) (byte, []byte, error) {
 	return kind, plain, nil
 }
 
-// Allow only IPv4 traffic within 10.10.0.0/28. ICMP is available for ping;
+// Allow only IPv4 traffic within 10.10.0.0/24. ICMP is available for ping;
 // TCP goes only between guests and the host. Legacy rooms retain their port policy. The helper has no
 // default route and never forwards unrelated LAN or internet packets.
 func ValidateIP(packet []byte, source, destination byte, hostPort uint16) error {
@@ -160,9 +164,16 @@ func ValidateIP(packet []byte, source, destination byte, hostPort uint16) error 
 	to := binary.BigEndian.Uint16(packet[header+2 : header+4])
 	if hostPort == 0 {
 		gamePort := to
-		if source == 1 { gamePort = from }
-		if source != 1 && destination != 1 { return errors.New("TCP must connect to room host") }
-		switch gamePort { case 0, 135, 139, 445, 3389, 5985, 5986: return errors.New("Windows service is outside room policy") }
+		if source == 1 {
+			gamePort = from
+		}
+		if source != 1 && destination != 1 {
+			return errors.New("TCP must connect to room host")
+		}
+		switch gamePort {
+		case 0, 135, 139, 445, 3389, 5985, 5986:
+			return errors.New("Windows service is outside room policy")
+		}
 		return nil
 	}
 	if (destination == 1 && to == hostPort) || (source == 1 && from == hostPort) {

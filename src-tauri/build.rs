@@ -1,4 +1,18 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=CHILL_DEB_PATH");
+    let deb = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("chillserver.deb");
+    if let Some(path) = std::env::var_os("CHILL_DEB_PATH") {
+        let path = std::path::PathBuf::from(path);
+        println!("cargo:rerun-if-changed={}", path.display());
+        let data = std::fs::read(path).expect("Cannot read CHILL_DEB_PATH");
+        assert!(data.starts_with(b"!<arch>\n") && data.len() <= 64 << 20);
+        let hash = std::env::var("CHILL_DEB_SHA256").expect("Missing CHILL_DEB_SHA256");
+        assert!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+        std::fs::write(deb, data).unwrap();
+    } else {
+        std::fs::write(deb, b"").unwrap();
+    }
+    println!("cargo:rerun-if-env-changed=CHILL_DEB_SHA256");
     println!("cargo:rerun-if-changed=icons/icon.ico");
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
@@ -6,11 +20,23 @@ fn main() {
         println!("cargo:rerun-if-changed=../vpn-service");
         println!("cargo:rerun-if-env-changed=GO");
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-        let flags = if os == "windows" {
+        println!("cargo:rerun-if-env-changed=CHILLSERVER_DIRECT_ENDPOINT");
+        let mut flags = String::from(if os == "windows" {
             "-s -w -H=windowsgui"
         } else {
             "-s -w"
-        };
+        });
+        if let Ok(url) = std::env::var("CHILLSERVER_DIRECT_ENDPOINT") {
+            assert!(
+                url.starts_with("wss://")
+                    && url.ends_with("/vpn/v1/rooms")
+                    && url.len() < 512
+                    && url.bytes().all(|c| c.is_ascii_alphanumeric() || b"-.:/".contains(&c)),
+                "Expected wss://host[:port]/vpn/v1/rooms"
+            );
+            flags.push_str(" -X chilllauncher/vpn/client.DirectEndpoint=");
+            flags.push_str(&url);
+        }
         let status =
             std::process::Command::new(std::env::var_os("GO").unwrap_or_else(|| "go".into()))
                 .current_dir("../vpn-service")
@@ -22,7 +48,7 @@ fn main() {
                     "-trimpath",
                     "-buildvcs=false",
                     "-ldflags",
-                    flags,
+                    &flags,
                     "-o",
                 ])
                 .arg(out.join("chill-vpn-helper.bin"))

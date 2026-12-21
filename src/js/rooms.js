@@ -28,39 +28,75 @@ const participantLabel = document.getElementById('rooms-participants');
 const hintLabel = document.getElementById('rooms-active-hint');
 const transportLabel = document.getElementById('rooms-transport');
 const hostGuide = document.getElementById('rooms-host-guide');
-const fallbackPanel = document.getElementById('rooms-radmin');
+const codeHeading = codeLabel.closest('.rooms-code-block')?.querySelector('.field-label');
+const addressHeading = localConnectPanel.querySelector('.field-label');
 const errorLabel = document.getElementById('rooms-error');
 
+const views = [document.getElementById('rooms-friends'), document.getElementById('rooms-server')];
+const sessions = [null, null];
+const revisions = [0, 0];
+let selected = 0;
 let currentRoom = null;
 let connecting = false;
 let busy = false;
 let leaving = false;
-let statusReadGeneration = 0;
+
 let lastStatusError = null;
+function hasDirectPath(status) {
+  return status?.transport === 'direct' && Number(status.directPeers) > 0
+    && Boolean(status.localAddress) && ['connected', 'reconnecting'].includes(status.state);
+}
 function updateTransport(status) {
   if (!transportLabel) return;
-  const directCount = Number(status?.directPeers || 0);
-  setText(transportLabel, status?.state === 'reconnecting' ? 'Восстанавливаем связь с сервером…'
-    : status?.state !== 'connected' ? 'Подготавливаем виртуальную сеть…'
-    : status.transport === 'direct' ? 'Прямое соединение'
-    : status.transport === 'mixed' ? `Прямое соединение: ${directCount} · остальные через сервер`
-    : 'Соединение через сервер');
+  if (status?.directOnly && status.mode === 'guest') {
+    const direct = hasDirectPath(status);
+    setText(transportLabel, direct ? (status.path === 'lan' ? 'Подключено по домашней сети' : 'Прямое соединение с сервером') : 'Проверяем подключение к серверу…');
+    transportLabel.classList.toggle('is-direct', direct);
+    return;
+  }
+  setText(transportLabel, status?.state === 'reconnecting' ? 'Восстанавливаем связь с комнатой…'
+    : status?.state !== 'connected' ? 'Подготавливаем комнату…'
+    : status.transport === 'direct' ? 'Подключение установлено'
+    : status.transport === 'mixed' ? 'Подключаем остальных игроков…'
+    : status.mode === 'host' && status.participants === 1 ? 'Ждём друзей' : 'Подключаемся…');
   transportLabel.classList.toggle('is-direct', status?.transport === 'direct');
-  fallbackPanel?.classList.add('hidden');
+}
+
+function activeSession(s) { return Boolean(roomFromStatus(s)) || isConnecting(s); }
+
+function displaySessions() {
+  views.forEach((button, i) => {
+    button.classList.toggle('active', selected === i);
+    button.setAttribute('aria-pressed', String(selected === i));
+    button.classList.toggle('has-session', activeSession(sessions[i]));
+    button.classList.toggle('is-pending', isConnecting(sessions[i]));
+  });
+  openButton.classList.toggle('is-active', sessions.some(activeSession));
+}
+
+function switchSession(index) {
+  if (busy || index === selected) return;
+  selected = index;
+  lastStatusError = null;
+  codeInput.value = '';
+  render(sessions[index]);
 }
 
 function updateSidebarIndicator() {
-  const active = Boolean(currentRoom) || connecting;
+  displaySessions();
+  const active = sessions.some(activeSession);
+  const both = sessions.every(activeSession);
+  const foreground = currentRoom || roomFromStatus(sessions[1 - selected]);
   const hasError = !errorLabel.classList.contains('hidden');
-  const rawCount = Number(currentRoom?.participants);
-  const participants = currentRoom ? (Number.isInteger(rawCount) && rawCount > 0 ? rawCount : 1) : null;
+  const rawCount = Number(foreground?.participants);
+  const participants = foreground ? (Number.isInteger(rawCount) && rawCount > 0 ? rawCount : 1) : null;
   sidebarState.classList.toggle('is-active', active);
   sidebarState.classList.toggle('is-error', hasError && !currentRoom);
   sidebarState.classList.toggle('hidden', participants === null && !hasError);
-  setText(sidebarState, participants ?? (hasError ? '!' : ''));
+  setText(sidebarState, both ? '2 ✓' : foreground?.directOnly ? '✓' : participants ?? (hasError ? '!' : ''));
   setAttr(openButton, 'aria-label', hasError
     ? 'Комнаты: требуется внимание'
-    : currentRoom ? `Комнаты, игроков: ${participants}` : connecting ? 'Комнаты: подключение' : 'Комнаты');
+    : both ? 'Подключены комната и сервер' : foreground?.directOnly ? 'Комнаты, сервер подключён' : foreground ? `Комнаты, игроков: ${participants}` : connecting ? 'Комнаты: подключение' : 'Комнаты');
 }
 
 function showError(message, notifyWhenHidden = false) {
@@ -95,6 +131,7 @@ function syncStatusError(status) {
 
 function setBusy(value) {
   busy = value;
+  views.forEach(button => { button.disabled = value; });
   modal.setAttribute('aria-busy', value ? 'true' : 'false');
   createButton.disabled = value;
   joinButton.disabled = value;
@@ -103,9 +140,11 @@ function setBusy(value) {
 }
 
 function roomFromStatus(status) {
+  if (status?.directOnly && status.mode === 'guest' && !hasDirectPath(status)) return null;
   if (!status || (status.state && !['connected', 'reconnecting'].includes(status.state))
     || !['host', 'guest'].includes(status.mode) || typeof status.code !== 'string' || !status.code) return null;
   return {
+    directOnly: Boolean(status.directOnly),
     mode: status.mode,
     code: status.code,
     participants: status.participants,
@@ -114,6 +153,7 @@ function roomFromStatus(status) {
 }
 
 function isConnecting(status) {
+  if (status?.directOnly && status.mode === 'guest' && ['connected','reconnecting'].includes(status.state) && !hasDirectPath(status)) return true;
   return status?.state === 'connecting' && ['host', 'guest'].includes(status.mode);
 }
 
@@ -123,20 +163,25 @@ function participantText(value) {
   return `Участников: ${count}`;
 }
 
-function formatInviteCode(code) {
-  return code;
-}
-
 function render(status) {
+  sessions[selected] = status;
+  idlePanel.classList.toggle('is-server', !!selected);
+  setText(document.getElementById('rooms-guest-title'), selected ? 'Войти на сервер' : 'Войти по коду');
+  setText(document.getElementById('rooms-join-help'), selected
+    ? 'Вставь код CS-… от владельца сервера. Свою комнату с друзьями можно оставить открытой.'
+    : 'Вставь код друга или код сервера из раздела «Сервер» → «Код комнаты».');
+  codeInput.placeholder = selected ? 'CS-…' : 'Код комнаты';
+  setText(leaveButton, selected ? 'Отключиться от сервера' : 'Выйти из комнаты');
+  activePanel.classList.toggle('is-server', Boolean(status?.directOnly));
+  activePanel.classList.toggle('is-checking', Boolean(status?.directOnly && !hasDirectPath(status)));
   currentRoom = roomFromStatus(status);
-  renderRoomMembers(document.getElementById('rooms-members'), status?.members);
+  renderRoomMembers(document.getElementById('rooms-members'), status?.directOnly ? [] : status?.members);
   connecting = isConnecting(status);
   updateTransport(status);
   syncStatusError(status);
   const active = Boolean(currentRoom) || connecting;
   idlePanel.classList.toggle('hidden', active);
   activePanel.classList.toggle('hidden', !active);
-  openButton.classList.toggle('is-active', active);
   if (!active) {
     setText(codeLabel, '—');
     hostGuide.classList.add('hidden');
@@ -144,18 +189,24 @@ function render(status) {
     localConnectPanel.classList.add('hidden');
     setText(localAddressLabel, '');
     copyAddressButton.disabled = true;
-    fallbackPanel?.classList.add('hidden');
     return;
   }
 
   const isHost = status.mode === 'host';
   hostGuide.classList.toggle('hidden', !isHost || connecting);
-  setText(roleLabel, connecting ? 'Подключаем комнату…' : isHost ? 'Ты хозяин комнаты' : 'Ты в комнате друга');
-  setText(participantLabel, connecting ? '' : participantText(currentRoom.participants));
+  setText(roleLabel, connecting ? 'Подключаем комнату…' : isHost ? 'Ты хозяин комнаты' : status.directOnly ? 'Комната сервера' : 'Ты в комнате друга');
+  setText(participantLabel, connecting || status.directOnly ? '' : participantText(currentRoom.participants));
   participantLabel.classList.toggle('hidden', !participantLabel.textContent);
-  setText(codeLabel, status.code ? formatInviteCode(status.code) : 'Ожидаем код…');
-  copyButton.disabled = connecting;
-  setText(hintLabel, status.state === 'reconnecting'
+  if (codeHeading) setText(codeHeading, status.directOnly ? 'Сервер' : 'Код комнаты');
+  if (addressHeading) setText(addressHeading, status.directOnly ? 'Адрес сервера' : 'Адрес хозяина');
+  setText(codeLabel, status.directOnly ? status.serverName || 'ChillServer' : status.code || 'Ожидаем код…', !status.directOnly);
+  copyButton.classList.toggle('hidden', Boolean(status.directOnly));
+  copyButton.disabled = connecting || Boolean(status.directOnly);
+  setText(hintLabel, status.directOnly
+    ? !hasDirectPath(status) ? 'Добавляем сервер в локальную сеть…'
+      : status.state === 'reconnecting' ? 'Связь с сервером сохранена. Можно продолжать игру.'
+      : 'Нажми «Играть с другом». Лаунчер сам выберет версию Minecraft.'
+    : status.state === 'reconnecting'
     ? 'Связь прервалась. Восстанавливаем ту же комнату: код и виртуальный адрес сохраняются.'
     : connecting
     ? 'Получаем код комнаты. Игровое соединение настроится автоматически.'
@@ -164,14 +215,15 @@ function render(status) {
     : 'Соединение готово. Выбери ту же версию Minecraft, что у друга, и запускай игру.');
   playButton.classList.toggle('hidden', isHost || connecting);
   playButton.disabled = !currentRoom?.localAddress || status.state === 'reconnecting';
-  fallbackPanel?.classList.add('hidden');
   const localAddress = !isHost && currentRoom?.localAddress;
   const waitingForWorld = !isHost && currentRoom && !localAddress && !connecting;
-  if (waitingForWorld) setText(hintLabel, 'Ждём, пока хозяин откроет мир для сети или запустит сервер.');
+  if (waitingForWorld && !status.directOnly) setText(hintLabel, 'Ждём, пока хозяин откроет мир для сети или запустит сервер.');
   localConnectPanel.classList.toggle('hidden', !localAddress);
   setText(localAddressLabel, localAddress || '');
   if (localAddressHint && localAddress) {
-    setText(localAddressHint, 'Адрес открытого мира найден автоматически. Если Minecraft уже открыт: Сетевая игра → Прямое подключение.');
+    setText(localAddressHint, status.directOnly && status.lanDiscovery
+      ? 'Minecraft уже открыт? Найди сервер в разделе «Сетевая игра» или укажи этот адрес вручную.'
+      : 'В Minecraft открой «Сетевая игра» → «По адресу» и вставь адрес.');
   }
   copyAddressButton.disabled = !localAddress;
 }
@@ -202,7 +254,7 @@ async function connectWithDeadline(command, args) {
   } catch (error) {
     if (timedOut) {
       leaving = true;
-      try { await invoke('vpn_room_leave'); } catch (_) {}
+      try { await invoke('vpn_room_leave', {server: !!selected}); } catch (_) {}
       finally { leaving = false; render(null); }
     }
     throw error;
@@ -237,13 +289,12 @@ async function roomIdentity() {
 
 async function createRoom() {
   if (busy) return;
-  statusReadGeneration += 1;
-  const generation = statusReadGeneration;
+  const generation = ++revisions[selected];
   clearError();
   setBusy(true);
   try {
     const status = await connectWithDeadline('vpn_room_create', await roomIdentity());
-    if (generation !== statusReadGeneration) return;
+    if (generation !== revisions[selected]) return;
     if (!roomFromStatus(status) && !isConnecting(status)) throw new Error('Сервис комнат вернул неполный ответ.');
     const wasConnected = Boolean(currentRoom);
     render(status);
@@ -258,19 +309,27 @@ async function createRoom() {
 
 async function joinRoom() {
   if (busy) return;
-  statusReadGeneration += 1;
-  const generation = statusReadGeneration;
   clearError();
   const code = codeInput.value.trim();
+  const server = /^(CS|CST1)-/i.test(code);
+  if (server) codeInput.value = '';
   if (!code) {
     showError('Введи код, который прислал друг.');
     codeInput.focus();
     return;
   }
+  if (server !== Boolean(selected)) {
+    switchSession(Number(server));
+    if (activeSession(sessions[selected])) {
+      toast(server ? 'Сначала отключись от текущего сервера.' : 'Сначала выйди из текущей комнаты.', 'info');
+      return;
+    }
+  }
+  const generation = ++revisions[selected];
   setBusy(true);
   try {
     const status = await connectWithDeadline('vpn_room_join', { code, ...await roomIdentity() });
-    if (generation !== statusReadGeneration) return;
+    if (generation !== revisions[selected]) return;
     if ((!roomFromStatus(status) && !isConnecting(status)) || status.mode !== 'guest') {
       throw new Error('Не удалось получить адрес подключения к комнате.');
     }
@@ -287,14 +346,14 @@ async function joinRoom() {
 
 async function leaveRoom() {
   if (busy || (!currentRoom && !connecting)) return;
-  statusReadGeneration += 1;
+  revisions[selected]++;
   clearError();
   setBusy(true);
   leaving = true;
   try {
-    await invoke('vpn_room_leave');
+    await invoke('vpn_room_leave', {server: !!selected});
     render(null);
-    toast('Ты вышел из комнаты.', 'info');
+    toast(selected ? 'Сервер отключён.' : 'Ты вышел из комнаты.', 'info');
   } catch (error) {
     showError(`Не удалось выйти из комнаты: ${error}`, true);
   } finally {
@@ -345,6 +404,7 @@ export function initRooms({ onPlay, supported = true }) {
     if (event.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
   });
   if (!supported) {
+    document.getElementById('rooms-sessions').classList.add('hidden');
     idlePanel.classList.add('hidden');
     activePanel.classList.add('hidden');
     modal.querySelector('.rooms-lede').classList.add('hidden');
@@ -356,6 +416,7 @@ export function initRooms({ onPlay, supported = true }) {
     setAttr(openButton, 'title', 'Комнаты недоступны на этой платформе');
     return;
   }
+  views.forEach((button, i) => button.addEventListener('click', () => switchSession(i)));
   createButton.addEventListener('click', createRoom);
   joinButton.addEventListener('click', joinRoom);
   leaveButton.addEventListener('click', leaveRoom);
@@ -368,27 +429,40 @@ export function initRooms({ onPlay, supported = true }) {
     if (!currentRoom?.localAddress || busy) return;
     const address = currentRoom.localAddress;
     closeModal();
-    onPlay(address);
+    onPlay(address, currentRoom.directOnly);
   });
 
   render(null);
   listen('vpn-room-status', ({ payload }) => {
-    statusReadGeneration += 1;
-    const hadRoom = Boolean(currentRoom) || connecting;
-    const wasConnected = Boolean(currentRoom);
-    render(payload);
-    if (!wasConnected && currentRoom && !payload?.error) {
-      toast(currentRoom.mode === 'host' ? 'Комната готова. Поделись кодом с друзьями.' : 'Соединение готово. Запускай игру.', 'success');
+    const i = Number(Boolean(payload?.directOnly));
+    const previous = sessions[i];
+    const hadRoom = activeSession(previous);
+    revisions[i]++;
+    sessions[i] = payload;
+    if (!busy && !hadRoom && activeSession(payload) && !activeSession(sessions[selected])) selected = i;
+    if (selected === i) render(payload);
+    else {
+      updateSidebarIndicator();
+      if (payload?.error && previous?.error !== payload.error) toast(String(payload.error), 'error', 8000);
     }
-    if (!currentRoom && !connecting && hadRoom && !leaving && !payload?.error) {
-      showError('Соединение с комнатой завершено. Можно создать комнату или войти снова.', true);
+    const room = roomFromStatus(payload);
+    if (!roomFromStatus(previous) && room && !payload?.error && (!payload.directOnly || payload.transport === 'direct')) {
+      toast(room.mode === 'host' ? 'Комната готова. Поделись кодом с друзьями.' : 'Соединение готово. Запускай игру.', 'success');
+    }
+    if (!activeSession(payload) && hadRoom && !(leaving && i === selected) && !payload?.error) {
+      const message = i ? 'Соединение с сервером завершено.' : 'Соединение с комнатой завершено.';
+      if (i === selected) showError(message, true);
+      else toast(message, 'info');
     }
   });
-  const generation = statusReadGeneration;
-  invoke('vpn_room_status').then((status) => {
-    if (generation !== statusReadGeneration) return;
-    render(status);
-  }).catch((error) => {
-    console.warn('Unable to restore room status:', error);
+  sessions.forEach((_, i) => {
+    const generation = revisions[i];
+    invoke('vpn_room_status', {server: !!i}).then(status => {
+      if (generation !== revisions[i]) return;
+      sessions[i] = status;
+      if (!busy && activeSession(status) && !activeSession(sessions[selected])) selected = i;
+      if (selected === i) render(status);
+      else updateSidebarIndicator();
+    }).catch(error => console.warn('Unable to restore room status:', error));
   });
 }

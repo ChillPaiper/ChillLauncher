@@ -18,6 +18,10 @@ mod server;
 mod storage;
 mod tray;
 mod updates;
+mod chillserver;
+mod chill_files;
+mod chill_ssh;
+pub use chill_ssh::handle_askpass;
 pub mod version;
 #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
 mod vpn_rooms;
@@ -185,7 +189,14 @@ async fn download_version(
     fabric_loader: Option<String>,
     forge_version: Option<String>,
     neoforge_version: Option<String>,
+    chill_profile: Option<String>,
 ) -> Result<(), String> {
+    if let Some(id) = &chill_profile {
+        chillserver::check_launch(id, &version_id, None).await?;
+        if fabric_loader.is_some() || forge_version.is_some() || neoforge_version.is_some() {
+            return Err("Для этого мира нужен чистый клиент".into());
+        }
+    }
     Downloader::download_version(
         app,
         &version_id,
@@ -229,7 +240,19 @@ async fn launch_game(
     isolate_mods: Option<bool>,
     launcher_behavior: Option<crate::launch::window_behavior::WindowBehavior>,
     build: Option<String>,
+    chill_profile: Option<String>,
 ) -> Result<(), String> {
+    if let Some(id) = &chill_profile {
+        if server.is_none() || loader.as_deref() != Some("vanilla") || build.is_some() {
+            return Err("Неверная конфигурация входа в ChillServer".into());
+        }
+        chillserver::check_launch(id, &version_id, server.as_deref()).await?;
+        // Не трогаем .active_version, ForgeOptiFine и сборку текущего пользователя.
+        return LaunchBuilder::launch(
+            app, &version_id, &game_dir, account, ram_mb, "", Some("vanilla"),
+            server.as_deref(), launcher_behavior.unwrap_or_default(), None, Some(id),
+        ).await.map_err(|e| e.to_string());
+    }
     let root = crate::path_safety::game_directory(&game_dir, false).map_err(|e| e.to_string())?;
     crate::installation::remember_game_directory(&root)?;
     if crate::launch::builder::get_running_game_count() > 0
@@ -281,6 +304,7 @@ async fn launch_game(
         server.as_deref(),
         launcher_behavior.unwrap_or_default(),
         build.as_deref(),
+        None,
     )
     .await
     .map_err(|e| e.to_string())
@@ -533,6 +557,15 @@ pub fn run() {
             // Download & Launch
             download_version,
             launch_game,
+            chillserver::chill_guest,
+            chillserver::chill_manage,
+            chill_files::chill_file_download,
+            chill_files::chill_file_upload,
+            chillserver::chill_disconnect,
+            chillserver::chill_visibility,
+            chillserver::chill_install_host,
+            chillserver::chill_eula,
+            chillserver::chill_package,
             is_game_running,
             get_running_game_count,
             find_java,

@@ -1,5 +1,4 @@
-// Package broker coordinates room membership and forwards encrypted packets.
-// It never assigns an internet/default route and does not decrypt VPN traffic.
+// Package broker coordinates room membership. No gameplay passes between peers here.
 package broker
 
 import (
@@ -29,12 +28,15 @@ const Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 var CodePattern = regexp.MustCompile(`^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$`)
 
 type Join struct {
-	Type    string   `json:"type"`
-	Code    string   `json:"code,omitempty"`
-	Port    uint16   `json:"port,omitempty"`
-	Public  string   `json:"public"`
-	Token   string   `json:"token,omitempty"`
-	Profile *Profile `json:"profile,omitempty"`
+	Registration  string   `json:"registration,omitempty"`
+	SignedProfile string   `json:"signedProfile,omitempty"`
+	DirectOnly    bool     `json:"directOnly,omitempty"`
+	Type          string   `json:"type"`
+	Code          string   `json:"code,omitempty"`
+	Port          uint16   `json:"port,omitempty"`
+	Public        string   `json:"public"`
+	Token         string   `json:"token,omitempty"`
+	Profile       *Profile `json:"profile,omitempty"`
 }
 type Member struct {
 	Slot      byte     `json:"slot"`
@@ -44,22 +46,26 @@ type Member struct {
 	Connected bool     `json:"connected"`
 }
 type Welcome struct {
-	Type      string   `json:"type"`
-	Code      string   `json:"code"`
-	Room      string   `json:"room"`
-	Slot      byte     `json:"slot"`
-	Port      uint16   `json:"port"`
-	Token     string   `json:"token"`
-	UDPKey    string   `json:"udpKey"`
-	UDPPort   int      `json:"udpPort"`
-	UDPHost   string   `json:"udpHost,omitempty"`
-	Members   []Member `json:"members"`
-	WorldPort uint16   `json:"worldPort,omitempty"`
+	Permanent     bool     `json:"permanent,omitempty"`
+	SignedProfile string   `json:"signedProfile,omitempty"`
+	DirectOnly    bool     `json:"directOnly,omitempty"`
+	Type          string   `json:"type"`
+	Code          string   `json:"code"`
+	Room          string   `json:"room"`
+	Slot          byte     `json:"slot"`
+	Port          uint16   `json:"port"`
+	Token         string   `json:"token"`
+	UDPKey        string   `json:"udpKey"`
+	UDPPort       int      `json:"udpPort"`
+	UDPHost       string   `json:"udpHost,omitempty"`
+	Members       []Member `json:"members"`
+	WorldPort     uint16   `json:"worldPort,omitempty"`
 }
 type Update struct {
 	Type      string   `json:"type"`
 	Members   []Member `json:"members"`
 	WorldPort uint16   `json:"worldPort,omitempty"`
+	LeftSlot  byte     `json:"leftSlot,omitempty"`
 }
 type outgoing struct {
 	kind websocket.MessageType
@@ -77,16 +83,20 @@ type peer struct {
 	lastBind      time.Time
 	queue         chan outgoing
 	cancel        context.CancelFunc
-	bytes         int
-	window        time.Time
 	connected     bool
+	awaitWelcome  bool
 }
 type room struct {
-	code, id  string
-	port      uint16
-	worldPort uint16
-	members   map[byte]*peer
-	created   time.Time
+	permanent     bool
+	signedProfile string
+	directOnly    bool
+	inviteCode    string
+	inviteExpires time.Time
+	code, id      string
+	port          uint16
+	worldPort     uint16
+	members       map[byte]*peer
+	created       time.Time
 }
 type budget struct {
 	at       time.Time
@@ -101,8 +111,6 @@ type Server struct {
 	udpPort       int
 	udp           *net.UDPConn
 	CodeGenerator func() (string, error)
-	relayBytes    int
-	relayWindow   time.Time
 	UDPHost       string
 }
 
@@ -138,17 +146,31 @@ func (s *Server) allocateCode() (string, error) {
 		if !CodePattern.MatchString(code) {
 			return "", errors.New("invalid generated code")
 		}
-		if s.rooms[code] == nil {
+		if s.rooms[code] == nil && s.invitedRoom(code) == nil {
 			return code, nil
 		}
 	}
 	return "", errors.New("unable to allocate room code")
 }
+func (r *room) capacity() int {
+	if r.permanent {
+		return protocol.Participants
+	}
+	return protocol.LegacyParticipants
+}
+func participant(p *peer) Member {
+	m := Member{Slot: p.slot, Public: p.public, Endpoint: p.endpoint, Connected: p.connected}
+	// A server has no avatar roster. Keep the 254-slot control frame small.
+	if !p.room.permanent {
+		m.Profile = p.profile
+	}
+	return m
+}
 func members(r *room) []Member {
 	out := make([]Member, 0, len(r.members))
-	for i := byte(1); i <= protocol.Participants; i++ {
+	for i := byte(1); int(i) <= r.capacity(); i++ {
 		if p := r.members[i]; p != nil {
-			out = append(out, Member{Slot: i, Public: p.public, Endpoint: p.endpoint, Profile: p.profile, Connected: p.connected})
+			out = append(out, participant(p))
 		}
 	}
 	return out
@@ -167,9 +189,33 @@ func enqueue(p *peer, v any) bool {
 	}
 }
 func (s *Server) broadcast(r *room) {
-	value := Update{Type: "members", Members: members(r), WorldPort: r.worldPort}
+	s.broadcastChange(r, 0)
+}
+func membersFor(r *room, recipient *peer) []Member {
+	if r.permanent && recipient.slot != 1 {
+		return []Member{participant(r.members[1]), participant(recipient)}
+	}
+	out := members(r)
+	// В ChillServer гости обмениваются пакетами только с хостом.
+	if r.directOnly && recipient.slot != 1 {
+		for i, m := range out {
+			if m.Slot != 1 && m.Slot != recipient.slot {
+				out[i].Endpoint = ""
+			}
+		}
+	}
+	return out
+}
+func (s *Server) broadcastChange(r *room, left byte) {
+	value := Update{Type: "members", WorldPort: r.worldPort, LeftSlot: left}
+	if !r.directOnly {
+		value.Members = members(r)
+	}
 	for _, p := range r.members {
-		if p.connected {
+		if p.connected && !p.awaitWelcome {
+			if r.directOnly {
+				value.Members = membersFor(r, p)
+			}
 			enqueue(p, value)
 		}
 	}
@@ -200,18 +246,39 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var r *room
+	var permanentCode string
+	if message.Registration != "" {
+		if !message.DirectOnly || message.Type != "create" || message.SignedProfile == "" {
+			return Welcome{}, errors.New("invalid room registration")
+		}
+		permanentCode, e = ServerCode(message.Registration)
+		if e != nil {
+			return Welcome{}, e
+		}
+	}
 	if message.Type == "resume" {
 		old := s.tokens[message.Token]
 		if old == nil || old.room == nil || old.public != message.Public || old.room.code != message.Code {
 			return Welcome{}, errors.New("room session expired")
 		}
 		r = old.room
+		if r.directOnly != message.DirectOnly {
+			return Welcome{}, errors.New("direct-only mode mismatch")
+		}
 		p.slot, token, udpKey = old.slot, old.token, old.udpKey
 		p.profile = old.profile
 		p.udpCounter, p.endpoint, p.lastBind = old.udpCounter, old.endpoint, old.lastBind
 		old.room = nil // A late close from the old connection cannot remove its replacement.
 		old.cancel()
 	} else if message.Type == "create" {
+		if previous := s.invitedRoom(permanentCode); previous != nil {
+			if previous.members[1].connected {
+				return Welcome{}, errors.New("server room already active")
+			}
+			// A freshly authenticated host can replace its own disconnected
+			// session without waiting for the old resume lease to expire.
+			s.removeLocked(previous.members[1])
+		}
 		if len(s.rooms) >= 200 {
 			return Welcome{}, errors.New("room capacity reached")
 		}
@@ -223,21 +290,38 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 		if e != nil {
 			return Welcome{}, e
 		}
-		r = &room{code: code, id: id, port: message.Port, members: map[byte]*peer{}, created: time.Now()}
+		if len(message.SignedProfile) > 2048 || (!message.DirectOnly && message.SignedProfile != "") {
+			return Welcome{}, errors.New("invalid signed profile")
+		}
+		if message.DirectOnly && !validGamePort(message.Port) {
+			return Welcome{}, errors.New("direct-only port required")
+		}
+		r = &room{permanent: permanentCode != "", inviteCode: permanentCode, signedProfile: message.SignedProfile, directOnly: message.DirectOnly, code: code, id: id, port: message.Port, members: map[byte]*peer{}, created: time.Now()}
 		s.rooms[code] = r
 		p.slot = 1
 	} else if message.Type == "join" {
-		if !CodePattern.MatchString(message.Code) {
+		if !CodePattern.MatchString(message.Code) && !(message.DirectOnly && ServerCodePattern.MatchString(message.Code)) {
 			return Welcome{}, errors.New("invalid room code")
 		}
 		r = s.rooms[message.Code]
+		if message.DirectOnly {
+			r = s.invitedRoom(message.Code)
+			if r == nil || r.members[1] == nil || !r.members[1].connected {
+				return Welcome{}, errors.New("invite invalid or host unavailable")
+			}
+		} else if r != nil && r.directOnly {
+			return Welcome{}, errors.New("direct-only mode mismatch")
+		}
 		if r == nil {
 			return Welcome{}, errors.New("room not found")
 		}
-		if len(r.members) >= protocol.Participants {
+		if len(r.members) >= r.capacity() {
 			return Welcome{}, errors.New("room is full")
 		}
-		for slot := byte(2); slot <= protocol.Participants; slot++ {
+		if r.directOnly && !r.permanent {
+			r.inviteCode = ""
+		}
+		for slot := byte(2); int(slot) <= r.capacity(); slot++ {
 			if r.members[slot] == nil {
 				p.slot = slot
 				break
@@ -256,7 +340,7 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 	p.connected = true
 	r.members[p.slot] = p
 	s.tokens[token] = p
-	welcome := Welcome{Type: "welcome", Code: r.code, Room: r.id, Slot: p.slot, Port: r.port, Token: token, UDPKey: base64.StdEncoding.EncodeToString(udpKey), UDPPort: s.udpPort, UDPHost: s.UDPHost, Members: members(r), WorldPort: r.worldPort}
+	welcome := Welcome{Permanent: r.permanent, SignedProfile: r.signedProfile, DirectOnly: r.directOnly, Type: "welcome", Code: r.code, Room: r.id, Slot: p.slot, Port: r.port, Token: token, UDPKey: base64.StdEncoding.EncodeToString(udpKey), UDPPort: s.udpPort, UDPHost: s.UDPHost, Members: membersFor(r, p), WorldPort: r.worldPort}
 	return welcome, nil
 }
 func (s *Server) detach(p *peer) {
@@ -266,13 +350,16 @@ func (s *Server) detach(p *peer) {
 		return
 	}
 	p.connected = false
+	if p.slot == 1 && p.room.directOnly && !p.room.permanent {
+		p.room.inviteCode = ""
+	}
 	s.broadcast(p.room)
 	s.mu.Unlock()
 	time.AfterFunc(ResumeGrace, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if p.room != nil && p.room.members[p.slot] == p && !p.connected {
-			s.removeLocked(p)
+			s.dropLocked(p, false)
 		}
 	})
 }
@@ -282,6 +369,9 @@ func (s *Server) remove(p *peer) {
 	s.removeLocked(p)
 }
 func (s *Server) removeLocked(p *peer) {
+	s.dropLocked(p, true)
+}
+func (s *Server) dropLocked(p *peer, explicit bool) {
 	if p.room == nil {
 		return
 	}
@@ -299,43 +389,11 @@ func (s *Server) removeLocked(p *peer) {
 		return
 	}
 	if s.rooms[r.code] == r {
-		s.broadcast(r)
-	}
-}
-func (s *Server) relay(p *peer, frame []byte) error {
-	src, dst, _, _, e := protocol.Header(frame)
-	if e != nil || src != p.slot {
-		return errors.New("invalid relay packet")
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if p.room == nil {
-		return errors.New("room closed")
-	}
-	recipient := p.room.members[dst]
-	if recipient == nil || !recipient.connected {
-		return nil
-	}
-	now := time.Now()
-	if now.Sub(p.window) >= time.Second {
-		p.window = now
-		p.bytes = 0
-	}
-	if now.Sub(s.relayWindow) >= time.Second {
-		s.relayWindow = now
-		s.relayBytes = 0
-	}
-	p.bytes += len(frame)
-	s.relayBytes += len(frame)
-	if p.bytes > 2<<20 || s.relayBytes > 12<<20 {
-		return errors.New("relay capacity exceeded")
-	}
-	select {
-	case recipient.queue <- outgoing{websocket.MessageBinary, append([]byte(nil), frame...)}:
-		return nil
-	default:
-		recipient.cancel()
-		return errors.New("slow room participant")
+		if explicit && r.directOnly {
+			s.broadcastChange(r, p.slot)
+		} else {
+			s.broadcast(r)
+		}
 	}
 }
 func (s *Server) allowSource(address string) bool {
@@ -385,7 +443,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/vpn/v1/health" {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"ok":true,"protocol":1,"subnet":"10.10.0.0/28","participants":14}`)
+		io.WriteString(w, `{"ok":true,"protocol":1,"subnet":"10.10.0.0/28","participants":14,"serverSubnet":"10.100.10.0/24","serverParticipants":254,"persistent":true,"relay":false}`)
 		return
 	}
 	if r.URL.Path != "/vpn/v1/rooms" {
@@ -412,7 +470,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(64 << 10)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 	defer cancel()
-	p := &peer{conn: conn, queue: make(chan outgoing, 64), cancel: cancel}
+	p := &peer{conn: conn, queue: make(chan outgoing, 64), cancel: cancel, awaitWelcome: true}
 	defer s.detach(p)
 	initCtx, initCancel := context.WithTimeout(ctx, 10*time.Second)
 	kind, data, e := conn.Read(initCtx)
@@ -434,6 +492,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	p.awaitWelcome = false
 	if p.room != nil {
 		s.broadcast(p.room)
 	}
@@ -465,6 +524,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				s.remove(p)
 				return
 			}
+			var control Invitation
+			if len(data) <= 128 && json.Unmarshal(data, &control) == nil && control.Type == "invite" && inviteID.MatchString(control.ID) {
+				if s.issue(p, control.ID) {
+					continue
+				}
+			}
 			var world struct {
 				Type string `json:"type"`
 				Port uint16 `json:"port"`
@@ -484,8 +549,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			conn.Close(websocket.StatusPolicyViolation, "unexpected control message")
 			return
 		}
-		if kind != websocket.MessageBinary || s.relay(p, data) != nil {
-			conn.Close(websocket.StatusPolicyViolation, "invalid relay packet")
+		// Legacy launchers may send early packets before their UDP path is
+		// ready. Discard these. No binary frames are ever queued for peers.
+		if kind != websocket.MessageBinary || len(data) > protocol.MaxFrame {
+			conn.Close(websocket.StatusPolicyViolation, "invalid control frame")
 			return
 		}
 	}
@@ -547,6 +614,11 @@ func (s *Server) ListenUDP(ctx context.Context, address string) error {
 	if e != nil {
 		return e
 	}
+	return s.ServeUDP(ctx, udp)
+}
+
+// ServeUDP serves an already bound registration socket, closed at cancellation.
+func (s *Server) ServeUDP(ctx context.Context, udp *net.UDPConn) error {
 	s.mu.Lock()
 	s.udp = udp
 	s.udpPort = udp.LocalAddr().(*net.UDPAddr).Port

@@ -1,0 +1,11 @@
+[Unit]
+Description=ChillServer local request to prepare the Rooms interface
+PartOf=chillserver.service
+
+[Socket]
+ListenStream=/run/chillserver-rooms.sock
+SocketUser=chillserver
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes

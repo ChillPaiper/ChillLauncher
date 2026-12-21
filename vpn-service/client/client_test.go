@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"net"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -48,18 +49,33 @@ func packet(src, dst byte) []byte {
 	binary.BigEndian.PutUint16(bytes[22:24], 25565)
 	return bytes
 }
-func TestTwoClientsCarryMinecraftPacketsWithUDPDisabled(t *testing.T) {
+func TestNoUDPDoesNotFallback(t *testing.T) {
 	server := httptest.NewServer(broker.New(3480))
 	defer server.Close()
+	err := run(context.Background(), "ws"+strings.TrimPrefix(server.URL, "http")+"/vpn/v1/rooms", Config{Mode: "host", DisableUDP: true, Factory: func(byte, uint16) (Device, error) { return fake(), nil }, OnStatus: func(Status) { t.Fatal("connected without UDP") }})
+	if err == nil || !strings.Contains(err.Error(), "прямое соединение") {
+		t.Fatalf("expected direct path error, got %v", err)
+	}
+}
+func TestTwoClientsCarryMinecraftPacketsDirectly(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	udp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := broker.New(udp.LocalAddr().(*net.UDPAddr).Port)
+	b.UDPHost = "127.0.0.1"
+	go b.ServeUDP(ctx, udp)
+	server := httptest.NewServer(b)
+	defer server.Close()
 	url := "ws" + strings.TrimPrefix(server.URL, "http") + "/vpn/v1/rooms"
 	host := fake()
 	guest := fake()
 	status := make(chan Status, 8)
 	done := make(chan error, 2)
 	go func() {
-		done <- run(ctx, url, Config{Mode: "host", Port: 25565, DisableUDP: true, Factory: func(slot byte, port uint16) (Device, error) {
+		done <- run(ctx, url, Config{Mode: "host", Port: 25565, Factory: func(slot byte, port uint16) (Device, error) {
 			if slot != 1 || port != 25565 {
 				t.Error("host assignment")
 			}
@@ -78,18 +94,24 @@ func TestTwoClientsCarryMinecraftPacketsWithUDPDisabled(t *testing.T) {
 		t.Fatal("host did not connect")
 	}
 	go func() {
-		done <- run(ctx, url, Config{Mode: "guest", Code: created.Code, DisableUDP: true, Factory: func(slot byte, port uint16) (Device, error) {
+		done <- run(ctx, url, Config{Mode: "guest", Code: created.Code, Factory: func(slot byte, port uint16) (Device, error) {
 			if slot != 2 || port != 25565 {
 				t.Error("guest assignment")
 			}
 			return guest, nil
-		}, OnStatus: func(s Status) {}})
+		}, OnStatus: func(s Status) { status <- s }})
 	}()
-	deadline := time.After(3 * time.Second)
+	hostReady, guestReady := false, false
+	deadline := time.After(10 * time.Second)
 	for {
 		select {
 		case s := <-status:
-			if s.Participants == 2 {
+			if s.Mode == "host" {
+				hostReady = s.Transport == "direct"
+			} else {
+				guestReady = s.Transport == "direct"
+			}
+			if hostReady && guestReady {
 				goto ready
 			}
 		case <-deadline:
@@ -104,7 +126,7 @@ ready:
 			t.Fatal("packet changed")
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("relay did not deliver with UDP disabled")
+		t.Fatal("direct UDP did not deliver")
 	}
 	// The same tunnel rejects an attempt to reach a Windows file-sharing port.
 	blocked := packet(2, 1)

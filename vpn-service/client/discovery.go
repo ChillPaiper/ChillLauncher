@@ -10,6 +10,10 @@ import (
 
 // Minecraft broadcasts the open world's real port, including randomly assigned LAN ports.
 func lanPort(data string) uint16 {
+	// Do not publish our own concurrent ChillServer connection as the host's world.
+	if strings.HasPrefix(data, "[MOTD]ChillServer · ") {
+		return 0
+	}
 	start := strings.Index(data, "[AD]")
 	end := strings.Index(data, "[/AD]")
 	if start < 0 || end <= start+4 {

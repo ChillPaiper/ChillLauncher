@@ -1,0 +1,26 @@
+[Unit]
+Description=ChillServer dedicated Rooms interface
+After=network.target
+Before=chillserver.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/chillserver/tun up
+ExecReload=/usr/lib/chillserver/tun ensure
+ExecStop=/usr/lib/chillserver/tun down
+RuntimeDirectory=chillserver-tun
+RuntimeDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+
+[Install]
+WantedBy=multi-user.target

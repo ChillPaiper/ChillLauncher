@@ -1,4 +1,4 @@
-"""Inspect the private Linux build and download its artifacts without exposing credentials."""
+"""Inspect the Linux release build and download its artifacts without exposing credentials."""
 import argparse
 import io
 import json
@@ -12,7 +12,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'ChillPaiper/ChillLauncher'
-BRANCH = 'codex/release-1.9.5'
+VERSION = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
+BRANCH = f'codex/release-{VERSION}'
 p = argparse.ArgumentParser()
 p.add_argument('mode', choices=['status', 'jobs', 'download', 'logs'])
 p.add_argument('--run', type=int)
@@ -46,8 +47,8 @@ def request(path, binary=False):
         raise SystemExit(f'GitHub HTTP {error.code}; credentials not printed')
 
 repo = request('')
-if not repo['private']: raise SystemExit('Expected private repository')
-runs = request('/actions/runs?branch=' + BRANCH + '&per_page=5')['workflow_runs']
+if repo['full_name'].lower() != REPO.lower(): raise SystemExit('Unexpected repository')
+runs = request('/actions/workflows/linux-release.yml/runs?' + urllib.parse.urlencode({'branch': BRANCH, 'per_page': 5}))['workflow_runs']
 if not runs:
     print('No build runs yet')
     raise SystemExit(0)
@@ -67,15 +68,14 @@ if args.mode in ['jobs', 'logs']:
             print('Build log saved:', path.name)
 if args.mode == 'download':
     if run['conclusion'] != 'success': raise SystemExit('Build did not succeed')
-    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     # Website/publishing changes may follow the native build; every build input must still match.
-    inputs = ['src', 'src-tauri', 'package.json', 'package-lock.json', 'design/linux/package-release.py', 'design/linux/package-arch.sh', 'design/linux/INSTALL-LINUX.md', '.github/workflows/linux-release.yml']
+    inputs = ['src', 'src-tauri', 'chillserver', 'crates', 'vpn-service', 'package.json', 'package-lock.json', 'design/linux/package-release.py', 'design/linux/package-arch.sh', 'design/linux/INSTALL-LINUX.md', '.github/workflows/linux-release.yml']
     if subprocess.run(['git', 'diff', '--quiet', run['head_sha'], '--', *inputs], cwd=ROOT).returncode:
         raise SystemExit('Linux build inputs differ from current checkout')
     artifacts = request(f'/actions/runs/{run["id"]}/artifacts')['artifacts']
     artifact = next(item for item in artifacts if item['name'] == 'ChillLauncher-Linux-release')
     archive = request(f'/actions/artifacts/{artifact["id"]}/zip', binary=True)
-    dest = ROOT / 'release-1.9.5'
+    dest = ROOT / f'release-{VERSION}'
     dest.mkdir(exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
         for item in files.infolist():

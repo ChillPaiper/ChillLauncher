@@ -349,6 +349,7 @@ impl LaunchBuilder {
         server: Option<&str>,
         window_behavior: super::window_behavior::WindowBehavior,
         build: Option<&str>,
+        chill_profile: Option<&str>,
     ) -> Result<(), LauncherError> {
         crate::version::installed::validate_version_id(version_id)
             .map_err(LauncherError::Launch)?;
@@ -377,6 +378,14 @@ impl LaunchBuilder {
             }
         }
         let canonical_game_dir = crate::path_safety::game_directory(game_dir, false)?;
+        // assets, libraries, версии и Java берутся из проверенного кеша CL.
+        // Сохранения, настройки и моды располагаются в отдельной рабочей папке.
+        let play_root = if let Some(id) = chill_profile {
+            crate::path_safety::child_directory(&canonical_game_dir, &[".chilllauncher", "servers", id], true)?
+        } else {
+            canonical_game_dir.clone()
+        };
+        let play_dir = play_root.to_string_lossy();
         let game_dir_storage = canonical_game_dir.to_string_lossy().into_owned();
         let game_dir = game_dir_storage.as_str();
         let versions_dir =
@@ -460,14 +469,14 @@ impl LaunchBuilder {
         // Sync custom skin for offline account
         if account_type == "offline" && has_custom_skin {
             crate::storage::skins::SkinStorage::sync_skin_to_game(
-                game_dir, base_uuid, username, model, version_id,
+                &play_dir, base_uuid, username, model, version_id,
             )
             .map_err(|error| {
                 LauncherError::Launch(format!("Failed to apply custom skin: {error}"))
             })?;
         } else {
             crate::storage::skins::SkinStorage::remove_skin_from_game(
-                game_dir,
+                &play_dir,
                 Some(version_id),
                 Some(base_uuid),
                 Some(username),
@@ -765,7 +774,7 @@ impl LaunchBuilder {
             username,
             &launch_uuid,
             &access_token,
-            game_dir,
+            &play_dir,
             &assets_dir,
             asset_index,
             version_id,
@@ -780,8 +789,8 @@ impl LaunchBuilder {
         println!("Model: {}", model_display);
 
         // Spawn process with piped stdout/stderr (rotate debug log on each launch to prevent unbounded growth)
-        let log_path = format!("{}/launcher_debug.log", game_dir);
-        let old_log_path = format!("{}/launcher_debug.old.log", game_dir);
+        let log_path = format!("{}/launcher_debug.log", play_dir);
+        let old_log_path = format!("{}/launcher_debug.old.log", play_dir);
         if Path::new(&log_path).exists() {
             let _ = std::fs::remove_file(&old_log_path);
             let _ = std::fs::rename(&log_path, &old_log_path);
@@ -826,7 +835,7 @@ impl LaunchBuilder {
 
         let mut cmd = std::process::Command::new(&game_java);
         cmd.args(&jvm_args)
-            .current_dir(game_dir)
+            .current_dir(&play_root)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
         crate::platform::clean_child_env(&mut cmd);

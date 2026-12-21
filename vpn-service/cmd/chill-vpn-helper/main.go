@@ -24,6 +24,8 @@ type bootstrap struct {
 	Token string `json:"token"`
 }
 type command struct {
+	Ticket     string          `json:"ticket,omitempty"`
+	DirectOnly bool            `json:"directOnly,omitempty"`
 	Type       string          `json:"type"`
 	Mode       string          `json:"mode,omitempty"`
 	Code       string          `json:"code,omitempty"`
@@ -121,10 +123,13 @@ func serve(path string) error {
 			active = runCancel
 			done = make(chan struct{})
 			completed := done
-			send(map[string]any{"type": "status", "state": "connecting", "mode": message.Mode, "generation": message.Generation})
+			send(map[string]any{"type": "status", "state": "connecting", "directOnly": message.DirectOnly, "mode": message.Mode, "generation": message.Generation})
 			go func(message command) {
 				defer close(completed)
-				err := client.Run(runCtx, client.Config{Mode: message.Mode, Code: message.Code, Port: message.Port, Profile: message.Profile, Factory: func(slot byte, port uint16) (client.Device, error) {
+				err := client.Run(runCtx, client.Config{Ticket: message.Ticket, DirectOnly: message.DirectOnly, Mode: message.Mode, Code: message.Code, Port: message.Port, Profile: message.Profile, Factory: func(slot byte, port uint16) (client.Device, error) {
+					if message.DirectOnly {
+						return adapter.CreateServerGuestContext(runCtx, slot, port)
+					}
 					return adapter.CreateContext(runCtx, slot, port)
 				}, OnStatus: func(status client.Status) {
 					bytes, _ := json.Marshal(status)

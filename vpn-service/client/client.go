@@ -1,18 +1,15 @@
-// Package client connects a room-only adapter to direct UDP peers, with a TLS
-// WebSocket relay when UDP traversal is unavailable. No internet traffic enters it.
+// Package client connects virtual LAN devices directly. The WebSocket
+// carries only room coordination and is never a transport for data packets.
 package client
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"net/netip"
-	"net/url"
 	"sync"
 	"time"
 
@@ -23,7 +20,7 @@ import (
 )
 
 const Endpoint = "wss://rooms.chillpaiper.ru/vpn/v1/rooms"
-const OriginIP = "194.48.143.155"
+const OriginIP = "48.103.246.183"
 
 type Device interface {
 	Read([]byte) (int, error)
@@ -40,51 +37,111 @@ type Participant struct {
 	Connected bool            `json:"connected"`
 }
 type Status struct {
-	State        string        `json:"state"`
-	Code         string        `json:"code"`
-	Mode         string        `json:"mode"`
-	Participants int           `json:"participants"`
-	Members      []Participant `json:"members"`
-	LocalAddress string        `json:"localAddress"`
-	VirtualIP    string        `json:"virtualIp"`
-	DirectPeers  int           `json:"directPeers"`
-	Transport    string        `json:"transport"`
-	Error        string        `json:"error,omitempty"`
+	SignedProfile string        `json:"signedProfile,omitempty"`
+	DirectOnly    bool          `json:"directOnly,omitempty"`
+	State         string        `json:"state"`
+	Code          string        `json:"code"`
+	Mode          string        `json:"mode"`
+	Participants  int           `json:"participants"`
+	Members       []Participant `json:"members"`
+	LocalAddress  string        `json:"localAddress"`
+	VirtualIP     string        `json:"virtualIp"`
+	DirectPeers   int           `json:"directPeers"`
+	Transport     string        `json:"transport"`
+	Path          string        `json:"path,omitempty"`
+	Route         string        `json:"route,omitempty"`
+	Error         string        `json:"error,omitempty"`
 }
 type Config struct {
-	Mode       string
-	Code       string
-	Port       uint16
-	Profile    *broker.Profile
-	DisableUDP bool
-	Factory    Factory
-	OnStatus   func(Status)
+	Registration       string
+	Tickets            bool
+	Ticket             string
+	SignedProfile      string
+	DirectOnly         bool
+	CoordinatorTimeout time.Duration
+	Invites            <-chan broker.Invitation
+	OnInvite           func(broker.Invitation)
+	Mode               string
+	Code               string
+	Port               uint16
+	Profile            *broker.Profile
+	DisableUDP         bool
+	Factory            Factory
+	OnStatus           func(Status)
 }
 type link struct {
-	public   string
-	cipher   *protocol.Cipher
-	endpoint *net.UDPAddr
-	direct   time.Time
+	proof     string
+	public    string
+	offline   bool
+	cipher    *protocol.Cipher
+	endpoint  *net.UDPAddr
+	wan       *net.UDPAddr
+	local     bool
+	joined    time.Time
+	candidate *net.UDPAddr
+	lastProbe time.Time
+	direct    time.Time
 }
 type engine struct {
-	mu            sync.Mutex
-	cfg           Config
-	welcome       broker.Welcome
-	links         map[byte]*link
-	udp           *net.UDPConn
-	device        Device
-	relay         chan []byte
-	privatePublic string
-	makeCipher    func([]byte, byte) (*protocol.Cipher, error)
-	reconnecting  bool
-	membership    []broker.Member
-	worldPort     uint16
-	controls      chan uint16
+	pendingTickets []roomTicket
+	ticketHost     string
+	pathFailure    error
+	loopback       bool
+	mu             sync.Mutex
+	cfg            Config
+	welcome        broker.Welcome
+	links          map[byte]*link
+	udp            *net.UDPConn
+	lans           []lanNetwork
+	device         Device
+	privatePublic  string
+	makeCipher     func([]byte, byte) (*protocol.Cipher, error)
+	reconnecting   bool
+	membership     []broker.Member
+	ownEndpoint    netip.AddrPort
+	routeStarted   time.Time
+	directRoute    bool
+	worldPort      uint16
+	controls       chan uint16
 }
 
-func Run(ctx context.Context, cfg Config) error { return run(ctx, Endpoint, cfg) }
+func Run(ctx context.Context, cfg Config) error {
+	endpoint, err := coordinatorURL(cfg.DirectOnly, DirectEndpoint)
+	if err != nil {
+		return err
+	}
+	return run(ctx, endpoint, cfg)
+}
+
+var errRegisterAgain = errors.New("coordinator lost the room lease")
+
 func run(ctx context.Context, url string, cfg Config) error {
-	if cfg.Factory == nil || cfg.OnStatus == nil || (cfg.Mode != "host" && cfg.Mode != "guest") || (cfg.Mode == "guest" && !broker.CodePattern.MatchString(cfg.Code)) {
+	for {
+		err := runSession(ctx, url, cfg)
+		if !errors.Is(err, errRegisterAgain) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}
+
+func runSession(ctx context.Context, url string, cfg Config) error {
+	persistent := cfg.Registration != "" || (cfg.DirectOnly && broker.ServerCodePattern.MatchString(cfg.Code))
+	if cfg.Registration != "" {
+		if cfg.Mode != "host" || !cfg.DirectOnly || cfg.Tickets {
+			return errors.New("invalid room registration")
+		}
+		if _, err := broker.ServerCode(cfg.Registration); err != nil {
+			return err
+		}
+	}
+	ticket, err := cfg.prepareTicket()
+	if err != nil {
+		return err
+	}
+	if cfg.Factory == nil || cfg.OnStatus == nil || (cfg.Mode != "host" && cfg.Mode != "guest") || (cfg.Mode == "guest" && !persistent && !broker.CodePattern.MatchString(cfg.Code)) {
 		return errors.New("invalid room settings")
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -94,18 +151,24 @@ func run(ctx context.Context, url string, cfg Config) error {
 		return e
 	}
 	public := base64.StdEncoding.EncodeToString(private.PublicKey().Bytes())
-	message := broker.Join{Type: "join", Code: cfg.Code, Public: public, Profile: cfg.Profile}
+	// The v1 broker knows only ordinary rooms. Ticket authorization and the
+	// unconditional direct-only policy are enforced independently by both peers.
+	message := broker.Join{DirectOnly: cfg.DirectOnly && !cfg.Tickets, Type: "join", Code: cfg.Code, Public: public, Profile: cfg.Profile}
+	if ticket != nil {
+		message.Profile = &broker.Profile{Provider: "offline", Nickname: ticket.proof(public)}
+		clear(ticket.Key)
+		ticket.Key = nil
+	}
 	if cfg.Mode == "host" {
 		message.Type = "create"
+		message.Registration = cfg.Registration
 		message.Port = cfg.Port
-	}
-	conn, welcome, e := handshake(ctx, url, message, true)
-	if e != nil && ctx.Err() == nil {
-		var rejected *roomError
-		if !errors.As(e, &rejected) {
-			conn, welcome, e = handshake(ctx, url, message, false)
+		if !cfg.Tickets {
+			message.SignedProfile = cfg.SignedProfile
 		}
 	}
+	var route roomRoute
+	conn, welcome, e := handshake(ctx, url, message, &route)
 	if e != nil {
 		return publicError(e)
 	}
@@ -120,10 +183,22 @@ func run(ctx context.Context, url string, cfg Config) error {
 		if ctx.Err() == nil {
 			return
 		}
-		leaveRoom(url, broker.Join{Code: welcome.Code, Token: welcome.Token, Public: public})
+		route.leaveRoom(broker.Join{Code: welcome.Code, Token: welcome.Token, Public: public})
 	}()
-	if !broker.CodePattern.MatchString(welcome.Code) || welcome.Slot < 1 || welcome.Slot > 14 || len(welcome.Room) != 32 || (cfg.Mode == "host" && welcome.Slot != 1) || (cfg.Mode == "guest" && welcome.Slot == 1) {
+	if persistent != welcome.Permanent {
+		cancel()
+		return errors.New("Сервис комнат пока не поддерживает постоянные коды. Обнови координатор ChillServer.")
+	}
+	if !broker.CodePattern.MatchString(welcome.Code) || welcome.Slot < 1 || welcome.Slot > capacity(welcome) || len(welcome.Room) != 32 || (cfg.Mode == "host" && welcome.Slot != 1) || (cfg.Mode == "guest" && welcome.Slot == 1) {
 		return errors.New("invalid room assignment")
+	}
+	if cfg.DirectOnly && url != Endpoint && welcome.UDPHost == "" {
+		cancel()
+		return errors.New("Координатор ChillServer не сообщил UDP-адрес. Проверь параметр -udp-host.")
+	}
+	if err := cfg.bindTicket(&welcome, ticket, true); err != nil {
+		cancel()
+		return err
 	}
 	device, e := cfg.Factory(welcome.Slot, welcome.Port)
 	if e != nil {
@@ -131,7 +206,12 @@ func run(ctx context.Context, url string, cfg Config) error {
 		return e
 	}
 	defer device.Close()
-	engine := &engine{cfg: cfg, welcome: welcome, links: map[byte]*link{}, device: device, relay: make(chan []byte, 128), privatePublic: public, worldPort: welcome.WorldPort, controls: make(chan uint16, 1)}
+	engine := &engine{cfg: cfg, welcome: welcome, links: map[byte]*link{}, device: device, privatePublic: public, worldPort: welcome.WorldPort, controls: make(chan uint16, 1)}
+	engine.loopback = loopbackCoordinator(url)
+	engine.routeStarted = time.Now()
+	if ticket != nil {
+		engine.ticketHost = ticket.Host
+	}
 	engine.makeCipher = func(bytes []byte, slot byte) (*protocol.Cipher, error) {
 		return protocol.NewCipher(private, bytes, welcome.Room, welcome.Slot, slot)
 	}
@@ -139,13 +219,17 @@ func run(ctx context.Context, url string, cfg Config) error {
 		return e
 	}
 	if !cfg.DisableUDP {
-		engine.udp, e = net.ListenUDP("udp4", &net.UDPAddr{})
+		engine.udp, e = engine.listenUDP()
 		if e != nil {
 			engine.udp = nil
 		}
 		if engine.udp != nil {
 			defer engine.udp.Close()
 		}
+	}
+	if engine.udp == nil {
+		cancel()
+		return errors.New("Не удалось создать прямое соединение. Проверь доступ к сети.")
 	}
 	deviceFailure := make(chan error, 1)
 	go func() {
@@ -162,8 +246,11 @@ func run(ctx context.Context, url string, cfg Config) error {
 			if n < 20 || n > protocol.MTU {
 				continue
 			}
+			if cfg.DirectOnly && !translateServerTCP(buffer[:n], true) {
+				continue
+			}
 			slot := buffer[19]
-			if protocol.ValidateIP(buffer[:n], welcome.Slot, slot, welcome.Port) != nil {
+			if engine.validate(buffer[:n], welcome.Slot, slot) != nil {
 				continue
 			}
 			_ = engine.send(ctx, slot, protocol.Data, buffer[:n])
@@ -178,9 +265,11 @@ func run(ctx context.Context, url string, cfg Config) error {
 	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	if cfg.Mode == "guest" {
+		go engine.watchPath(ctx, cancel)
+	}
 	engine.status()
 	connectionFailure := engine.connection(ctx, conn)
-	origin := true
 	for {
 		select {
 		case <-ctx.Done():
@@ -189,6 +278,9 @@ func run(ctx context.Context, url string, cfg Config) error {
 				_ = conn.Write(leaveCtx, websocket.MessageText, []byte(`{"type":"leave"}`))
 			}
 			finish()
+			if err := engine.pathError(); err != nil {
+				return err
+			}
 			return ctx.Err()
 		case e := <-deviceFailure:
 			return e
@@ -201,22 +293,33 @@ func run(ctx context.Context, url string, cfg Config) error {
 			engine.reconnecting = true
 			engine.mu.Unlock()
 			engine.status()
-			resume := broker.Join{Type: "resume", Code: welcome.Code, Token: welcome.Token, Public: public}
-			deadline := time.Now().Add(70 * time.Second)
+			resume := broker.Join{DirectOnly: message.DirectOnly, Type: "resume", Code: welcome.Code, Token: welcome.Token, Public: public}
+			deadline := engine.resumeDeadline(time.Now())
 			for attempt := 0; ; attempt++ {
 				if ctx.Err() != nil {
+					if err := engine.pathError(); err != nil {
+						return err
+					}
 					return ctx.Err()
 				}
-				if time.Now().After(deadline) {
+				if cfg.Mode == "guest" && engine.pathError() != nil {
+					return engine.pathError()
+				}
+				if !deadline.IsZero() && time.Now().After(deadline) {
+					if cfg.DirectOnly {
+						return errors.New("Истёк заданный срок ожидания координатора")
+					}
 					return errors.New("Не удалось восстановить связь с сервером комнат. Проверь интернет и войди в комнату снова. Виртуальный адрес не изменялся.")
 				}
-				// Alternate a direct TLS connection to our VPS and the normal DNS path.
-				// Both verify the certificate for rooms.chillpaiper.ru.
-				origin = !origin
 				var next broker.Welcome
-				conn, next, e = handshake(ctx, url, resume, origin)
+				retryCtx, finishAttempt := retryContext(ctx, deadline)
+				conn, next, e = handshake(retryCtx, url, resume, &route)
+				finishAttempt()
 				if e == nil {
-					if next.Room != welcome.Room || next.Slot != welcome.Slot || next.Port != welcome.Port || next.Token != welcome.Token || next.UDPKey != welcome.UDPKey {
+					if err := cfg.bindTicket(&next, ticket, false); err != nil {
+						return err
+					}
+					if next.Permanent != welcome.Permanent || next.Room != welcome.Room || next.Slot != welcome.Slot || next.Port != welcome.Port || next.Token != welcome.Token || next.UDPKey != welcome.UDPKey || (cfg.DirectOnly && next.SignedProfile != welcome.SignedProfile) {
 						return errors.New("Сервер изменил адрес комнаты. Войди в комнату снова.")
 					}
 					if e = engine.members(next.Members); e != nil {
@@ -232,11 +335,28 @@ func run(ctx context.Context, url string, cfg Config) error {
 				}
 				var rejected *roomError
 				if errors.As(e, &rejected) {
-					return publicError(e)
+					if !cfg.DirectOnly {
+						return publicError(e)
+					}
+					// If the coordinator restarted with no room state, keep
+					// established links alive until players leave. Then get
+					// a fresh lease and keys under the same permanent code.
+					if cfg.Registration != "" && rejected.message == "room session expired" && !engine.playing() {
+						return errRegisterAgain
+					}
 				}
 				pause := time.Second * time.Duration(1+min(attempt, 4))
+				if !deadline.IsZero() {
+					pause = min(pause, time.Until(deadline))
+				}
+				if cfg.DirectOnly {
+					engine.status()
+				}
 				select {
 				case <-ctx.Done():
+					if err := engine.pathError(); err != nil {
+						return err
+					}
 					return ctx.Err()
 				case <-time.After(pause):
 				}
@@ -247,75 +367,55 @@ func run(ctx context.Context, url string, cfg Config) error {
 	}
 }
 
-type roomError struct{ message string }
+func (e *engine) playing() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, p := range e.links {
+		if directNow(p) {
+			return true
+		}
+	}
+	return false
+}
 
-func originClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	transport.ForceAttemptHTTP2 = false
-	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(address)
-		if err != nil || host != "rooms.chillpaiper.ru" || port != "443" {
-			return nil, errors.New("unexpected room origin")
-		}
-		return (&net.Dialer{Timeout: 8 * time.Second, KeepAlive: 15 * time.Second}).DialContext(ctx, network, net.JoinHostPort(OriginIP, port))
+func capacity(w broker.Welcome) byte {
+	if w.Permanent {
+		return protocol.Participants
 	}
-	return &http.Client{Transport: transport}
+	return protocol.LegacyParticipants
 }
-func leaveRoom(endpoint string, message broker.Join) {
-	parsed, err := url.Parse(endpoint)
-	if err != nil || parsed.Hostname() != "rooms.chillpaiper.ru" {
-		return
-	}
-	parsed.Scheme, parsed.Path = "https", "/vpn/v1/leave"
-	data, _ := json.Marshal(message)
-	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
-	defer done()
-	client := originClient()
-	defer client.CloseIdleConnections()
-	for _, transport := range []*http.Client{client, http.DefaultClient} {
-		request, _ := http.NewRequestWithContext(ctx, http.MethodPost, parsed.String(), bytes.NewReader(data))
-		request.Header.Set("Content-Type", "application/json")
-		response, err := transport.Do(request)
-		if response != nil {
-			response.Body.Close()
-			if response.StatusCode == http.StatusNoContent {
-				return
-			}
-		}
-		if err == nil {
-			return
-		}
-	}
-}
+
+type roomError struct{ message string }
 
 func (e *roomError) Error() string { return e.message }
 func publicError(e error) error {
 	var failure *roomError
 	if errors.As(e, &failure) {
 		switch failure.message {
+		case "invite invalid or host unavailable":
+			return errors.New("Сервер выключен или код комнаты недействителен.")
+		case "server room already active":
+			return errors.New("Комната этого сервера уже запущена.")
+		case "direct-only mode mismatch":
+			return errors.New("Для ChillServer требуется обновлённый лаунчер и код CS-…")
 		case "room not found", "room session expired":
 			return errors.New("Комната закрыта или время восстановления истекло. Попроси хозяина создать комнату снова.")
 		case "room is full":
-			return errors.New("В комнате уже 14 участников.")
+			return errors.New("В комнате нет свободных мест.")
+		case "room capacity reached", "unable to allocate room code":
+			return errors.New("Сервер комнат заполнен. Попробуй создать комнату позже.")
+		case "invalid room nickname", "invalid account provider", "invalid room avatar", "invalid room avatar size":
+			return errors.New("Сервис комнат отклонил профиль. Проверь ник и скин аккаунта.")
+		default:
+			return errors.New("Сервис комнат отклонил запрос. Проверь версию лаунчера и код комнаты.")
 		}
 	}
-	return errors.New("Нет связи с сервером комнат. Проверь интернет и попробуй ещё раз. Это соединение сервиса по HTTPS, порт Minecraft не изменялся.")
+	return networkError(e)
 }
-func handshake(ctx context.Context, endpoint string, message broker.Join, origin bool) (*websocket.Conn, broker.Welcome, error) {
+func handshake(ctx context.Context, endpoint string, message broker.Join, route *roomRoute) (*websocket.Conn, broker.Welcome, error) {
 	dialCtx, done := context.WithTimeout(ctx, 12*time.Second)
 	defer done()
-	var options *websocket.DialOptions
-	parsed, _ := url.Parse(endpoint)
-	if parsed != nil && parsed.Hostname() == "rooms.chillpaiper.ru" && origin {
-		client := originClient()
-		defer client.CloseIdleConnections()
-		options = &websocket.DialOptions{HTTPClient: client}
-	}
-	conn, response, err := websocket.Dial(dialCtx, endpoint, options)
-	if response != nil && response.Body != nil {
-		response.Body.Close()
-	}
+	conn, err := route.connect(dialCtx, routesFor(endpoint))
 	if err != nil {
 		return nil, broker.Welcome{}, err
 	}
@@ -340,6 +440,10 @@ func handshake(ctx context.Context, endpoint string, message broker.Join, origin
 		conn.CloseNow()
 		return nil, welcome, err
 	}
+	if message.DirectOnly != welcome.DirectOnly || (welcome.DirectOnly && (welcome.Port < 1024 || (message.Type == "create" && welcome.Port != message.Port))) {
+		conn.CloseNow()
+		return nil, broker.Welcome{}, &roomError{"direct-only mode mismatch"}
+	}
 	return conn, welcome, nil
 }
 func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan error {
@@ -361,8 +465,14 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 				return
 			}
 			if kind == websocket.MessageBinary {
-				_ = e.receive(data, false)
 				continue
+			}
+			if e.cfg.DirectOnly && !e.cfg.Tickets && e.cfg.Mode == "host" && e.cfg.OnInvite != nil {
+				var reply broker.Invitation
+				if json.Unmarshal(data, &reply) == nil && reply.Type == "invite" {
+					e.cfg.OnInvite(reply)
+					continue
+				}
 			}
 			var update broker.Update
 			if json.Unmarshal(data, &update) != nil || update.Type != "members" {
@@ -372,7 +482,7 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 			e.mu.Lock()
 			e.worldPort = update.WorldPort
 			e.mu.Unlock()
-			if err = e.members(update.Members); err != nil {
+			if err = e.updateMembers(update.Members, update.LeftSlot); err != nil {
 				report(err)
 				return
 			}
@@ -383,18 +493,40 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 			select {
 			case <-linkCtx.Done():
 				return
-			case port := <-e.controls:
+			case request, ok := <-e.cfg.Invites:
+				if !ok {
+					report(errors.New("invite channel closed"))
+					return
+				}
+				if !e.cfg.DirectOnly || e.cfg.Mode != "host" {
+					continue
+				}
+				if e.cfg.Tickets {
+					// Confirm that the broker is still reachable before offering a ticket.
+					pingCtx, finish := context.WithTimeout(linkCtx, 4*time.Second)
+					err := conn.Ping(pingCtx)
+					finish()
+					if err != nil {
+						report(err)
+						return
+					}
+					if e.cfg.OnInvite != nil && linkCtx.Err() == nil {
+						e.cfg.OnInvite(e.issueTicket(request.ID))
+					}
+					continue
+				}
 				writeCtx, done := context.WithTimeout(linkCtx, 10*time.Second)
-				data, _ := json.Marshal(map[string]any{"type": "world", "port": port})
+				data, _ := json.Marshal(broker.Invitation{Type: "invite", ID: request.ID})
 				err := conn.Write(writeCtx, websocket.MessageText, data)
 				done()
 				if err != nil {
 					report(err)
 					return
 				}
-			case data := <-e.relay:
+			case port := <-e.controls:
 				writeCtx, done := context.WithTimeout(linkCtx, 10*time.Second)
-				err := conn.Write(writeCtx, websocket.MessageBinary, data)
+				data, _ := json.Marshal(map[string]any{"type": "world", "port": port})
+				err := conn.Write(writeCtx, websocket.MessageText, data)
 				done()
 				if err != nil {
 					report(err)
@@ -407,17 +539,22 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 	return failure
 }
 func (e *engine) members(members []broker.Member) error {
-	if len(members) < 1 || len(members) > 14 {
+	return e.updateMembers(members, 0)
+}
+func (e *engine) updateMembers(members []broker.Member, left byte) error {
+	if len(members) < 1 || len(members) > int(capacity(e.welcome)) {
 		return errors.New("invalid member count")
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	next := map[byte]*link{}
+	visible := make([]broker.Member, 0, len(members))
 	seen := map[byte]bool{}
 	own := false
+	var observed netip.AddrPort
 	host := false
 	for _, member := range members {
-		if member.Slot < 1 || member.Slot > 14 || seen[member.Slot] {
+		if member.Slot < 1 || member.Slot > capacity(e.welcome) || seen[member.Slot] {
 			return errors.New("invalid member identity")
 		}
 		seen[member.Slot] = true
@@ -429,6 +566,9 @@ func (e *engine) members(members []broker.Member) error {
 			return errors.New("invalid peer public key")
 		}
 		if member.Slot == 1 {
+			if e.cfg.Tickets && e.cfg.Mode == "guest" && member.Public != e.ticketHost {
+				return errTicket
+			}
 			host = true
 		}
 		if member.Slot == e.welcome.Slot {
@@ -436,6 +576,14 @@ func (e *engine) members(members []broker.Member) error {
 				return errors.New("coordinator changed our identity")
 			}
 			own = true
+			observed, _ = netip.ParseAddrPort(member.Endpoint)
+			visible = append(visible, member)
+			continue
+		}
+		if e.cfg.DirectOnly && e.cfg.Mode == "guest" && member.Slot != 1 {
+			continue
+		}
+		if e.cfg.Tickets && e.cfg.Mode == "host" && !e.admitGuest(member) {
 			continue
 		}
 		peer := e.links[member.Slot]
@@ -444,26 +592,57 @@ func (e *engine) members(members []broker.Member) error {
 			if err != nil {
 				return err
 			}
-			peer = &link{public: member.Public, cipher: cipher}
+			peer = &link{public: member.Public, cipher: cipher, joined: time.Now()}
+			if e.cfg.Tickets && e.cfg.Mode == "host" {
+				peer.proof = member.Profile.Nickname
+			}
 		}
+		peer.offline = !member.Connected
 		if member.Endpoint != "" {
 			address, err := netip.ParseAddrPort(member.Endpoint)
-			if err != nil || address.Port() < 1 || !address.Addr().Is4() || !address.Addr().IsGlobalUnicast() || address.Addr().IsLoopback() {
+			if err != nil || address.Port() < 1 || !e.validEndpoint(address.Addr()) {
 				return errors.New("invalid peer endpoint")
 			}
 			addr := net.UDPAddrFromAddrPort(address)
-			if peer.endpoint == nil || peer.endpoint.String() != addr.String() {
-				peer.direct = time.Time{}
+			peer.wan = addr
+			// The coordinator may see a different port than the one the peer
+			// uses to reach us. Never discard a live authenticated path on a roster update.
+			if !directNow(peer) {
+				peer.endpoint = addr
+				peer.local = false
 			}
-			peer.endpoint = addr
 		}
 		next[member.Slot] = peer
+		visible = append(visible, member)
 	}
 	if !own || !host {
 		return errors.New("room membership incomplete")
 	}
+	// Брокер может забыть слот после истечения аренды, пока прямой трафик продолжает ходить.
+	// Держим только уже проверенные пары. Смена открытого ключа всегда меняет cipher.
+	if e.cfg.DirectOnly {
+		for slot, p := range e.links {
+			if next[slot] == nil && slot != left && directNow(p) {
+				p.offline = true
+				// The v1 lease is gone. Keep this authenticated UDP link alive
+				// without letting a copied proof re-bind its vacated slot.
+				if e.cfg.Tickets {
+					p.proof = ""
+				}
+				next[slot] = p
+			}
+		}
+	}
+	e.ownEndpoint = observed
 	e.links = next
-	e.membership = append([]broker.Member(nil), members...)
+	if e.cfg.Tickets {
+		for i := range visible {
+			visible[i].Profile = nil
+		}
+		e.membership = visible
+	} else {
+		e.membership = append([]broker.Member(nil), members...)
+	}
 	return nil
 }
 func (e *engine) status() {
@@ -474,7 +653,7 @@ func (e *engine) status() {
 			direct++
 		}
 	}
-	transport := "relay"
+	transport := "probing"
 	if e.cfg.Mode == "guest" {
 		if p := e.links[1]; p != nil && time.Since(p.direct) < 7*time.Second {
 			transport = "direct"
@@ -490,14 +669,41 @@ func (e *engine) status() {
 		port = e.welcome.Port
 	}
 	if port != 0 {
-		address = fmt.Sprintf("10.10.0.1:%d", port)
+		address = fmt.Sprintf("%s:%d", e.virtualIP(1), port)
 	}
 	people := make([]Participant, 0, len(e.membership))
 	for _, member := range e.membership {
-		person := Participant{Slot: member.Slot, Host: member.Slot == 1, Self: member.Slot == e.welcome.Slot, VirtualIP: fmt.Sprintf("10.10.0.%d", member.Slot), Profile: member.Profile, Connected: member.Connected}
+		person := Participant{Slot: member.Slot, Host: member.Slot == 1, Self: member.Slot == e.welcome.Slot, VirtualIP: e.virtualIP(member.Slot), Profile: member.Profile, Connected: member.Connected}
 		people = append(people, person)
 	}
-	value := Status{State: "connected", Code: e.welcome.Code, Mode: e.cfg.Mode, Participants: len(people), Members: people, LocalAddress: address, VirtualIP: fmt.Sprintf("10.10.0.%d", e.welcome.Slot), DirectPeers: direct, Transport: transport}
+	value := Status{State: "connected", Code: e.welcome.Code, Mode: e.cfg.Mode, Participants: len(people), Members: people, LocalAddress: address, VirtualIP: e.virtualIP(e.welcome.Slot), DirectPeers: direct, Transport: transport}
+	if e.cfg.DirectOnly {
+		value.DirectOnly = true
+		if e.cfg.Mode == "guest" {
+			if !e.welcome.Permanent {
+				value.Code = e.cfg.Code
+			}
+			if transport == "direct" {
+				value.SignedProfile = e.welcome.SignedProfile
+			}
+		}
+		if transport != "direct" {
+			value.Transport = "probing"
+		}
+	}
+	if e.cfg.Mode == "host" {
+		value.Route = e.routeStatus()
+	}
+	if p := e.links[1]; p != nil && p.local && directNow(p) {
+		value.Path = "lan"
+	}
+	if e.cfg.Mode == "guest" && transport != "direct" {
+		value.State = "connecting"
+		value.LocalAddress = ""
+	}
+	if e.cfg.Tickets {
+		value.Code = ticketStatusCode
+	}
 	if e.reconnecting {
 		value.State = "reconnecting"
 	}
@@ -512,118 +718,132 @@ func (e *engine) send(ctx context.Context, slot, kind byte, payload []byte) erro
 		return errors.New("room peer absent")
 	}
 	addr := p.endpoint
-	direct := time.Since(p.direct) < 7*time.Second
+	direct := directNow(p)
+	if (e.reconnecting || p.offline) && !direct {
+		e.mu.Unlock()
+		return errors.New("new UDP path requires coordinator")
+	}
 	e.mu.Unlock()
 	bytes, err := p.cipher.Seal(kind, payload)
 	if err != nil {
 		return err
 	}
-	if e.udp != nil && addr != nil && (direct || kind != protocol.Data) {
-		if _, err = e.udp.WriteToUDP(bytes, addr); err == nil && (direct || kind != protocol.Data) {
-			return nil
-		}
+	if e.udp == nil || addr == nil || (!direct && kind == protocol.Data) {
+		return errors.New("direct UDP unavailable")
 	}
-	select {
-	case e.relay <- bytes:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-		return errors.New("relay queue is full")
+	if err := ctx.Err(); err != nil {
+		return err
 	}
+	_, err = e.udp.WriteToUDP(bytes, addr)
+	return err
 }
-func (e *engine) receive(bytes []byte, direct bool) error {
-	src, dst, _, _, err := protocol.Header(bytes)
+func (e *engine) receive(bytes []byte, from *net.UDPAddr) error {
+	src, dst, kind, _, err := protocol.Header(bytes)
 	if err != nil || dst != e.welcome.Slot {
 		return errors.New("packet for another peer")
 	}
 	e.mu.Lock()
 	p := e.links[src]
+	allowed := e.allowedSource(p, src, kind, from)
 	e.mu.Unlock()
-	if p == nil {
-		return errors.New("unknown packet peer")
+	if !allowed {
+		return errors.New("unexpected UDP source")
 	}
 	kind, payload, err := p.cipher.Open(bytes)
 	if err != nil {
 		return err
 	}
 	e.mu.Lock()
-	if e.links[src] != p {
+	if e.links[src] != p || !e.allowedSource(p, src, kind, from) {
 		e.mu.Unlock()
-		return errors.New("peer has left the room")
+		return errors.New("UDP path changed")
 	}
-	addr := p.endpoint
-	if direct && kind != protocol.Probe {
-		p.direct = time.Now()
-	}
-	e.mu.Unlock()
-	if kind == protocol.Probe {
-		if direct && addr != nil {
-			_, _ = e.udp.WriteToUDP(mustSeal(p.cipher, protocol.Ack), addr)
+	switch kind {
+	case protocol.Probe:
+		// Learn the source only after checking the peer's authenticated probe.
+		// Challenge it by unicast before accepting data, including after a rebind.
+		challenge := !sameAddress(p.endpoint, from) && !sameAddress(p.wan, from) &&
+			(!sameAddress(p.candidate, from) || time.Since(p.lastProbe) > time.Second)
+		if challenge {
+			p.candidate = from
+			p.lastProbe = time.Now()
 		}
+		e.mu.Unlock()
+		if challenge {
+			e.control(p, protocol.Probe, from)
+		}
+		e.control(p, protocol.Ack, from)
 		return nil
-	}
-	if kind == protocol.Ack {
+	case protocol.Ack:
+		// A public reply must not displace a healthy LAN connection.
+		local := e.localPeer(src, from)
+		if sameAddress(p.endpoint, from) || !directNow(p) || local || (!p.local && sameAddress(p.candidate, from)) {
+			p.endpoint = from
+			p.local = local
+			p.direct = time.Now()
+		}
+		e.mu.Unlock()
 		return nil
+	default:
+		p.direct = time.Now()
+		e.mu.Unlock()
+		if err = e.validate(payload, src, dst); err != nil {
+			return err
+		}
+		if e.cfg.DirectOnly && !translateServerTCP(payload, false) {
+			return errors.New("invalid server packet")
+		}
+		return e.device.Write(payload)
 	}
-	if err = protocol.ValidateIP(payload, src, dst, e.welcome.Port); err != nil {
-		return err
-	}
-	return e.device.Write(payload)
 }
-func mustSeal(c *protocol.Cipher, kind byte) []byte { bytes, _ := c.Seal(kind, nil); return bytes }
 func (e *engine) readUDP(ctx context.Context) {
 	buffer := make([]byte, protocol.MaxFrame+1)
 	for {
 		_ = e.udp.SetReadDeadline(time.Now().Add(time.Second))
 		n, from, err := e.udp.ReadFromUDP(buffer)
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 			return
 		}
-		if err != nil {
-			continue
-		}
-		src, _, _, _, err := protocol.Header(buffer[:n])
-		if err != nil {
-			continue
-		}
-		e.mu.Lock()
-		peer := e.links[src]
-		known := peer != nil && peer.endpoint != nil && peer.endpoint.String() == from.String()
-		e.mu.Unlock()
-		if known {
-			_ = e.receive(buffer[:n], true)
+		if err == nil {
+			_ = e.receive(buffer[:n], from)
 		}
 	}
 }
 func (e *engine) traverse(ctx context.Context) {
-	key, err := base64.StdEncoding.DecodeString(e.welcome.UDPKey)
-	if err != nil {
-		return
-	}
+	// An unavailable UDP binding must not stop authenticated LAN discovery.
+	key, keyErr := base64.StdEncoding.DecodeString(e.welcome.UDPKey)
 	host := e.welcome.UDPHost
 	if host == "" {
 		host = OriginIP
 	}
-	// The coordinator is a public IP, never the Cloudflare HTTP proxy.
-	address, err := netip.ParseAddr(host)
-	if err != nil || !address.Is4() || !address.IsGlobalUnicast() || address.IsPrivate() {
-		return
-	}
-	coordinator, err := net.ResolveUDPAddr("udp4", net.JoinHostPort(host, fmt.Sprint(e.welcome.UDPPort)))
-	if err != nil {
-		return
+	address, addrErr := netip.ParseAddr(host)
+	port := e.welcome.UDPPort
+	var coordinator *net.UDPAddr
+	if keyErr == nil && addrErr == nil && e.validEndpoint(address) && !address.IsPrivate() && port > 0 && port <= 65535 {
+		coordinator = net.UDPAddrFromAddrPort(netip.AddrPortFrom(address, uint16(port)))
 	}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	counter := uint64(0)
 	for {
-		counter++
-		bind, err := broker.Binding(e.welcome.Token, key, counter)
-		if err != nil {
-			return
+		if coordinator != nil {
+			if (counter >= 1 && counter <= 3) || (counter > 0 && counter%15 == 0) {
+				e.mu.Lock()
+				observed := e.ownEndpoint.Addr()
+				adjust := e.cfg.Mode == "host" && !e.directRoute && !e.loopback && !e.reconnecting &&
+					host == OriginIP
+				e.mu.Unlock()
+				if adjust && observed.Is4() && (observed.IsPrivate() || sharedSpace.Contains(observed)) && useRoomGateway(e.udp, observed) {
+					e.mu.Lock()
+					e.directRoute = true
+					e.mu.Unlock()
+				}
+			}
+			counter++
+			if bind, err := broker.Binding(e.welcome.Token, key, counter); err == nil {
+				_, _ = e.udp.WriteToUDP(bind, coordinator)
+			}
 		}
-		_, _ = e.udp.WriteToUDP(bind, coordinator)
 		e.mu.Lock()
 		slots := make([]byte, 0, len(e.links))
 		for slot := range e.links {
@@ -631,7 +851,7 @@ func (e *engine) traverse(ctx context.Context) {
 		}
 		e.mu.Unlock()
 		for _, slot := range slots {
-			_ = e.send(ctx, slot, protocol.Probe, nil)
+			e.probePeer(ctx, slot)
 		}
 		select {
 		case <-ctx.Done():

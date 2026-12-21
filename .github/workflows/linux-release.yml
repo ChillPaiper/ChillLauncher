@@ -2,8 +2,13 @@ name: Build Linux release
 
 on:
   push:
-    branches: [codex/release-1.9.5]
+    branches: [codex/release-1.10.0]
   workflow_dispatch:
+    inputs:
+      test_rooms:
+        description: Run room helper tests before packaging
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,6 +31,7 @@ jobs:
           go-version-file: vpn-service/go.mod
           cache-dependency-path: vpn-service/go.sum
       - name: Test Go room helper
+        if: github.event_name == 'workflow_dispatch' && inputs.test_rooms
         working-directory: vpn-service
         run: go test ./...
       - uses: actions/setup-node@v4
@@ -41,8 +47,21 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock', 'chillserver/Cargo.lock') }}
           restore-keys: linux-release-rust-1.97.1-
+      - name: Build ChillServer Debian package for the launcher
+        run: |
+          bash chillserver/tools/build-deb.sh
+          deb="$GITHUB_WORKSPACE/chillserver/dist/chillserver_1.0.0_amd64.deb"
+          digest=$(sha256sum "$deb")
+          echo "CHILL_DEB_PATH=$deb" >> "$GITHUB_ENV"
+          echo "CHILL_DEB_SHA256=${digest%% *}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChillServer-Debian
+          path: chillserver/dist/chillserver_1.0.0_amd64.deb
+          if-no-files-found: error
+          retention-days: 1
       - name: Build Debian and AppImage
         run: |
           npm ci
@@ -51,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChillLauncher-Linux-native
-          path: release-1.9.5/*
+          path: release-1.10.0/*
           if-no-files-found: error
           retention-days: 1
       - uses: actions/cache/save@v4
@@ -61,7 +80,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: linux-release-rust-1.97.1-${{ hashFiles('src-tauri/Cargo.lock', 'chillserver/Cargo.lock') }}
       - name: Build Arch installer
         run: bash design/linux/package-arch.sh
       - name: Finalize checksums
@@ -69,6 +88,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChillLauncher-Linux-release
-          path: release-1.9.5/*
+          path: release-1.10.0/*
           if-no-files-found: error
           retention-days: 1

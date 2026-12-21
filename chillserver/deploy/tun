@@ -1,0 +1,80 @@
+#!/usr/bin/python3 -I
+"""Create only our own point-to-point TUN. Never replace a user's competing route."""
+import ipaddress
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+IFACE = "chillserver0"
+HOST = "10.100.10.1/24"
+NET = ipaddress.ip_interface(HOST).network
+LEGACY = {"10.10.0.1/24", "10.10.0.1/28"}
+MARK = Path("/run/chillserver-tun/ifindex")
+INDEX = Path("/sys/class/net") / IFACE / "ifindex"
+
+
+def ip(*args):
+    return subprocess.check_output(["/usr/sbin/ip", *args], text=True)
+
+
+def down():
+    if not MARK.is_file() or not INDEX.is_file():
+        return
+    if MARK.read_text() != INDEX.read_text():
+        raise SystemExit("Interface replaced, refusing to delete it")
+    ip("tuntap", "del", "dev", IFACE, "mode", "tun")
+    MARK.unlink()
+
+
+def check_routes():
+    for route in json.loads(ip("-j", "-4", "route", "show", "table", "all")):
+        dest = route.get("dst", "default")
+        if dest != "default" and ipaddress.ip_network(dest, strict=False).overlaps(NET):
+            raise SystemExit(f"{NET} conflicts with route {dest}, refusing to start Rooms")
+
+
+def up():
+    if INDEX.exists():
+        raise SystemExit("chillserver0 already exists, leaving it untouched")
+    check_routes()
+    ip("tuntap", "add", "dev", IFACE, "mode", "tun", "user", "chillserver")
+    try:
+        MARK.write_text(INDEX.read_text())
+        ip("addr", "add", HOST, "dev", IFACE)
+        ip("link", "set", "dev", IFACE, "mtu", "1280", "up")
+    except BaseException:
+        down()
+        raise
+
+
+def ensure():
+    """Recreate a missing device without detaching an active game."""
+    if not INDEX.exists():
+        up()
+        return
+    if not MARK.is_file() or MARK.read_text() != INDEX.read_text():
+        raise SystemExit("Unmanaged interface, leaving it untouched")
+    # After a deferred upgrade, the old oneshot may still own the device.
+    # Never detach a live TUN, and only migrate our own exact legacy address.
+    dev, = json.loads(ip("-j", "-4", "addr", "show", "dev", IFACE))
+    addresses = {f"{a['local']}/{a['prefixlen']}" for a in dev.get("addr_info", [])}
+    if HOST not in addresses:
+        if addresses - LEGACY or "LOWER_UP" in dev.get("flags", []):
+            raise SystemExit("Unexpected or active ChillServer interface, leaving it untouched")
+        check_routes()
+        ip("addr", "add", HOST, "dev", IFACE)
+        for previous in addresses:
+            ip("addr", "del", previous, "dev", IFACE)
+    ip("link", "set", "dev", IFACE, "mtu", "1280", "up")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["up"]:
+        up()
+    elif sys.argv[1:] == ["down"]:
+        down()
+    elif sys.argv[1:] == ["ensure"]:
+        ensure()
+    else:
+        raise SystemExit("usage: tun up|down|ensure")

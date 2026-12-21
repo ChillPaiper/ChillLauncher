@@ -236,7 +236,7 @@ html[lang="en"] .account-item.active .account-item-name::after { content: 'activ
 .installed-empty-msg { padding: 14px 0; color: var(--muted); font-size: var(--text-sm); }
 
 /* ── Mods and resources ──────────────────────────────────── */
-.content-tabs { margin: 0 32px; overflow-x: auto; scrollbar-width: none; }
+.content-tabs { flex: none; margin: 0 32px; overflow-x: auto; scrollbar-width: none; }
 .content-tabs .tab { flex: none; }
 .mods-toolbar { display: flex; align-items: center; gap: 16px; padding: 14px 32px 0; }
 .mods-context { color: var(--faint); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -304,8 +304,24 @@ html[lang="en"] .mod-stat-downloads::after { content: ' downloads'; }
 .server-panel-head > div { display: flex; flex-direction: column; gap: 2px; }
 .server-state { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; }
 .server-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-.server-field { width: 170px; }
-.server-actions { display: flex; gap: 6px; }
+.server-field { flex: 1 1 138px; min-width: 0; }
+.server-field:has(#server-ram, #server-cpu) { flex: .7 1 86px; }
+#server-cpu-menu { min-width: 0; }
+.server-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.content-actions, #content-batch { display: flex; align-items: center; gap: 6px; }
+.content-actions { grid-area: action; }
+.content-actions .check { padding: 8px; border-radius: var(--radius); }
+.content-actions .check:hover { background: var(--hover); }
+.mod-card:has(.content-pick:checked) { background: var(--accent-soft); }
+#content-batch { flex: none; }
+#mods-search-input { min-width: 0; }
+#modal-mods.plugins-vanilla :is(.mods-toolbar, .mods-panel, #btn-mods-open-folder) { display: none; }
+@media (max-height: 760px) {
+  #modal-mods:has(.server-panel:not(.hidden)):not(.is-builds) .modal-box { overflow-y: auto; }
+  #modal-mods:has(.server-panel:not(.hidden)) .mods-panel { flex: none; }
+  #modal-mods:has(.server-panel:not(.hidden)) .mods-scroll { flex: none; overflow-y: visible; }
+  #modal-mods:has(.server-panel:not(.hidden)) .search-row { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+}
 
 /* ── Console ─────────────────────────────────────────────── */
 .logs-status { font-size: var(--text-sm); color: var(--muted); }
@@ -356,6 +372,13 @@ html[lang="en"] .mod-stat-downloads::after { content: ' downloads'; }
 
 /* ── Rooms ───────────────────────────────────────────────── */
 .rooms-content { padding: 0 32px 28px; }
+.rooms-sessions { align-self: flex-start; margin: 0 0 14px; }
+.rooms-sessions > button.has-session::after { content: ""; width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-left: 8px; background: var(--ok); }
+.rooms-sessions > button.is-pending::after { background: var(--accent); }
+.rooms-idle.is-server { grid-template-columns: minmax(0, 520px); }
+.rooms-idle.is-server .rooms-option:first-child { display: none; }
+.rooms-idle.is-server .form-row { width: 100%; }
+.rooms-idle.is-server input { flex: 1; min-width: 0; }
 .rooms-lede { color: var(--muted); font-size: var(--text-md); line-height: 1.6; max-width: 680px; }
 .rooms-idle { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 26px; }
 .rooms-option { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); }
@@ -457,4 +480,7 @@ html[lang="en"] .mod-stat-downloads::after { content: ' downloads'; }
   .skin-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; padding: 0 24px 24px; }
   .setting { grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 8px 24px; }
   .mods-context { display: none; }
+  .content-tabs { flex-wrap: wrap; }
+  .content-tabs .tab { padding-inline: 9px; font-size: var(--text-sm); }
 }
+.rooms-active.is-checking .rooms-live-dot { background:var(--muted); box-shadow:none; animation:none; }

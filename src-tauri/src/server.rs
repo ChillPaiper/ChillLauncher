@@ -1,6 +1,6 @@
+use chill_core::{Artifact, Engine, JAR_LIMIT};
 use futures::StreamExt;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,8 +8,8 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Emitter;
 use tokio::process::Command;
 
-const USER_AGENT: &str = "ChillLauncher/1.5.0 (https://chillpaiper.ru)";
-const MAX_SERVER_JAR: usize = 160 * 1024 * 1024;
+const USER_AGENT: &str = chill_core::AGENT;
+const MAX_SERVER_JAR: usize = JAR_LIMIT as usize;
 type RunningServers = HashSet<String>;
 static RUNNING: OnceLock<Mutex<RunningServers>> = OnceLock::new();
 static STARTING: AtomicBool = AtomicBool::new(false);
@@ -27,7 +27,10 @@ fn running() -> &'static Mutex<RunningServers> {
 
 pub fn validate_server_id(id: &str) -> Result<(&str, &str), String> {
     let (platform, version) = id.split_once('-').ok_or("Invalid server identifier")?;
-    if !matches!(platform, "paper" | "purpur" | "spigot" | "craftbukkit")
+    if !matches!(
+        platform,
+        "paper" | "purpur" | "vanilla" | "spigot" | "craftbukkit"
+    ) || (platform == "vanilla" && chill_core::validate_version(version).is_err())
         || version.is_empty()
         || version.len() > 40
         || !version
@@ -61,124 +64,18 @@ fn http_client() -> Result<reqwest::Client, String> {
         .user_agent(USER_AGENT)
         .connect_timeout(std::time::Duration::from_secs(12))
         .timeout(std::time::Duration::from_secs(120))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            let host = attempt.url().host_str().unwrap_or("");
-            if attempt.url().scheme() == "https"
-                && matches!(
-                    host,
-                    "fill.papermc.io"
-                        | "fill-data.papermc.io"
-                        | "api.papermc.io"
-                        | "api.purpurmc.org"
-                )
-                && attempt.previous().len() < 4
-            {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        }))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())
 }
 
-async fn get_json(client: &reqwest::Client, url: &str) -> Result<Value, String> {
-    let response = client.get(url).send().await.map_err(|e| e.to_string())?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "Server catalog returned HTTP {}",
-            response.status()
-        ));
-    }
-    if response
-        .content_length()
-        .is_some_and(|size| size > 4 * 1024 * 1024)
-    {
-        return Err("Server catalog is too large".into());
-    }
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > 4 * 1024 * 1024 {
-        return Err("Server catalog is too large".into());
-    }
-    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn server_versions(platform: String) -> Result<Vec<String>, String> {
-    if !matches!(platform.as_str(), "paper" | "purpur") {
-        return Ok(Vec::new());
-    }
-    let client = http_client()?;
-    let mut versions = Vec::new();
-    if platform == "paper" {
-        let data = get_json(&client, "https://fill.papermc.io/v3/projects/paper").await?;
-        if let Some(groups) = data["versions"].as_object() {
-            for group in groups.values() {
-                if let Some(items) = group.as_array() {
-                    for item in items {
-                        if let Some(version) = item.as_str() {
-                            versions.push(version.to_owned());
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        let data = get_json(&client, "https://api.purpurmc.org/v2/purpur/").await?;
-        if let Some(items) = data["versions"].as_array() {
-            for item in items {
-                if let Some(version) = item.as_str() {
-                    versions.push(version.to_owned());
-                }
-            }
-        }
-    }
-    versions.retain(|v| validate_server_id(&format!("{platform}-{v}")).is_ok());
-    versions.sort_by(|a, b| {
-        let numbers = |value: &str| {
-            value
-                .split('.')
-                .map(|part| part.parse::<u32>().unwrap_or(0))
-                .collect::<Vec<_>>()
-        };
-        numbers(b).cmp(&numbers(a))
-    });
-    versions.dedup();
-    Ok(versions)
-}
-
-fn valid_download_url(raw: &str, platform: &str) -> Result<(), String> {
-    let url = reqwest::Url::parse(raw).map_err(|e| e.to_string())?;
-    let trusted = match platform {
-        "paper" => matches!(
-            url.host_str(),
-            Some("fill.papermc.io" | "fill-data.papermc.io" | "api.papermc.io")
-        ),
-        "purpur" => url.host_str() == Some("api.purpurmc.org"),
-        _ => false,
-    };
-    if url.scheme() != "https" || !trusted || !url.username().is_empty() || url.password().is_some()
-    {
-        return Err("Untrusted server download URL".into());
-    }
-    Ok(())
-}
-
-async fn download_jar(
-    client: &reqwest::Client,
-    url: &str,
-    platform: &str,
-    expected_sha256: Option<&str>,
-) -> Result<Vec<u8>, String> {
-    valid_download_url(url, platform)?;
+async fn fetch(client: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>, String> {
     let response = client.get(url).send().await.map_err(|e| e.to_string())?;
     if !response.status().is_success()
-        || response
-            .content_length()
-            .is_some_and(|n| n > MAX_SERVER_JAR as u64)
+        || response.content_length().is_some_and(|n| n > limit as u64)
     {
         return Err(format!(
-            "Server download failed: HTTP {}",
+            "Server catalog: HTTP {} or size limit exceeded",
             response.status()
         ));
     }
@@ -186,21 +83,33 @@ async fn download_jar(
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| e.to_string())?;
-        if bytes.len() + chunk.len() > MAX_SERVER_JAR {
-            return Err("Server JAR is too large".into());
+        if bytes.len() + chunk.len() > limit {
+            return Err("Server file too large".into());
         }
         bytes.extend_from_slice(&chunk);
     }
-    if bytes.len() < 100_000 || !bytes.starts_with(b"PK") {
-        return Err("Downloaded file is not a server JAR".into());
-    }
-    if let Some(expected) = expected_sha256 {
-        let actual = hex::encode(Sha256::digest(&bytes));
-        if !actual.eq_ignore_ascii_case(expected) {
-            return Err("Server JAR checksum mismatch".into());
-        }
-    }
     Ok(bytes)
+}
+async fn catalog(
+    client: &reqwest::Client,
+    url: &str,
+    artifact: Option<&Artifact>,
+) -> Result<Value, String> {
+    let bytes = fetch(client, url, 8 * 1024 * 1024).await?;
+    if let Some(a) = artifact {
+        a.verify(&bytes).map_err(|e| e.to_string())?;
+    }
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub async fn server_versions(platform: String) -> Result<Vec<String>, String> {
+    let Ok(engine) = platform.parse::<Engine>() else {
+        return Ok(Vec::new());
+    };
+    let client = http_client()?;
+    engine
+        .versions(&catalog(&client, engine.index(), None).await?)
+        .map_err(|e| e.to_string())
 }
 
 fn install_bytes(directory: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -224,40 +133,25 @@ fn install_bytes(directory: &Path, bytes: &[u8]) -> Result<(), String> {
 #[tauri::command]
 pub async fn server_install(game_dir: String, server_id: String) -> Result<(), String> {
     let (platform, version) = validate_server_id(&server_id)?;
-    if !matches!(platform, "paper" | "purpur") {
-        return Err("Build Spigot or CraftBukkit with BuildTools, then import its JAR".into());
-    }
+    let engine = platform.parse::<Engine>().map_err(|_| {
+        "Build Spigot or CraftBukkit with BuildTools, then import its JAR".to_string()
+    })?;
     let directory = server_dir(&game_dir, &server_id, true)?;
     if regular_file(&directory.join("server.jar"))? {
         return Err("Server already installed".into());
     }
     let client = http_client()?;
-    let (url, sha256) = if platform == "paper" {
-        let endpoint =
-            format!("https://fill.papermc.io/v3/projects/paper/versions/{version}/builds");
-        let builds = get_json(&client, &endpoint).await?;
-        let stable = builds
-            .as_array()
-            .and_then(|items| items.iter().find(|item| item["channel"] == "STABLE"))
-            .ok_or("No stable Paper build for this Minecraft version")?;
-        let download = &stable["downloads"]["server:default"];
-        let url = download["url"]
-            .as_str()
-            .ok_or("Paper download URL missing")?;
-        let hash = download["checksums"]["sha256"]
-            .as_str()
-            .ok_or("Paper checksum missing")?;
-        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("Paper checksum invalid".into());
-        }
-        (url.to_owned(), Some(hash.to_owned()))
+    let url = engine.catalog_url(version).map_err(|e| e.to_string())?;
+    let index = catalog(&client, &url, None).await?;
+    let data = if engine == Engine::Vanilla {
+        let release = chill_core::release(&index, version).map_err(|e| e.to_string())?;
+        catalog(&client, &release.url, Some(&release)).await?
     } else {
-        (
-            format!("https://api.purpurmc.org/v2/purpur/{version}/latest/download"),
-            None,
-        )
+        index
     };
-    let bytes = download_jar(&client, &url, platform, sha256.as_deref()).await?;
+    let jar = engine.jar(version, &data).map_err(|e| e.to_string())?;
+    let bytes = fetch(&client, &jar.url, MAX_SERVER_JAR).await?;
+    jar.verify_jar(&bytes).map_err(|e| e.to_string())?;
     install_bytes(&directory, &bytes)
 }
 
@@ -265,7 +159,7 @@ pub async fn server_install(game_dir: String, server_id: String) -> Result<(), S
 pub async fn server_import(game_dir: String, server_id: String) -> Result<bool, String> {
     let (platform, _) = validate_server_id(&server_id)?;
     if !matches!(platform, "spigot" | "craftbukkit") {
-        return Err("Use the official download for Paper or Purpur".into());
+        return Err("Use the official download for Paper, Purpur or Vanilla".into());
     }
     let Some(selected) = rfd::AsyncFileDialog::new()
         .add_filter("Server JAR", &["jar"])
@@ -306,7 +200,24 @@ pub fn server_status(game_dir: String, server_id: String) -> Result<Value, Strin
         .lock()
         .map_err(|e| e.to_string())?
         .contains(&server_id);
-    Ok(json!({"installed": installed, "eulaAccepted": accepted, "running": active}))
+    Ok(json!({
+        "installed": installed, "eulaAccepted": accepted,
+        "running": active, "cpuAvailable": available_processors()
+    }))
+}
+
+fn available_processors() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
+}
+
+fn processor_option(cpu: usize, available: usize) -> Result<Option<String>, String> {
+    if cpu > available {
+        return Err(format!(
+            "Для Java доступно до {available} логических процессоров. Выбери меньше или «Авто»."
+        ));
+    }
+    // Let the JVM detect its own processor count in automatic mode.
+    Ok((cpu > 0).then(|| format!("-XX:ActiveProcessorCount={cpu}")))
 }
 
 #[tauri::command]
@@ -337,6 +248,7 @@ pub async fn server_start(
     game_dir: String,
     server_id: String,
     ram_mb: u32,
+    cpu: Option<usize>,
 ) -> Result<(), String> {
     if STARTING.swap(true, Ordering::SeqCst) {
         return Err("A server is already starting".into());
@@ -359,6 +271,7 @@ pub async fn server_start(
     if ram_mb < 1024 || ram_mb > available {
         return Err(format!("Server RAM must be 1024–{available} MB"));
     }
+    let cpu_option = processor_option(cpu.unwrap_or_default(), available_processors())?;
     if !running().lock().map_err(|e| e.to_string())?.is_empty() {
         return Err("A server is already running".into());
     }
@@ -374,6 +287,7 @@ pub async fn server_start(
     command
         .arg("-Xms1024M")
         .arg(format!("-Xmx{ram_mb}M"))
+        .args(cpu_option)
         .args(["-jar", "server.jar", "nogui"])
         .current_dir(&directory);
     #[cfg(windows)]
@@ -411,8 +325,24 @@ pub fn server_open_folder(game_dir: String, server_id: String) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     #[test]
+    fn local_server_cpu_follows_jvm_or_selects_an_available_count() {
+        assert!(super::available_processors() > 0);
+        assert_eq!(super::processor_option(0, 8).unwrap(), None);
+        for count in [1, 4, 8] {
+            assert_eq!(
+                super::processor_option(count, 8).unwrap(),
+                Some(format!("-XX:ActiveProcessorCount={count}"))
+            );
+        }
+        assert!(super::processor_option(9, 8).is_err());
+        assert!(super::processor_option(usize::MAX, 8).is_err());
+    }
+
+    #[test]
     fn ids_cannot_escape_server_directory() {
         assert!(super::validate_server_id("paper-1.21.1").is_ok());
+        assert!(super::validate_server_id("vanilla-1.21.11").is_ok());
+        assert!(super::validate_server_id("vanilla-1..21").is_err());
         for id in [
             "paper-../bad",
             "paper-",

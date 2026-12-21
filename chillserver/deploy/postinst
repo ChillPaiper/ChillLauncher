@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+
+idle() {
+    # Query the running daemon, not the version of chillctl just unpacked.
+    # Timeouts, an invalid reply or a starting/stopping game all defer restart.
+    timeout 10 /usr/bin/chillctl --socket /run/chillserver/control.sock --json list |
+        /usr/bin/python3 -I -c '
+import json, sys
+r = json.load(sys.stdin)
+rows = r.get("result")
+sys.exit(0 if r.get("ok") is True and isinstance(rows, list) and
+         all(s.get("state") == "stopped" for s in rows) else 1)'
+}
+
+activate() {
+    if systemctl is-active --quiet chillserver.service; then
+        # New CLI/RPC requests cannot start a world between the idle check
+        # and restart. The advisory lock is released even on an interrupted apt.
+        exec 9>/run/chillserver-upgrade.lock
+        chown root:chill-admin /run/chillserver-upgrade.lock
+        chmod 0640 /run/chillserver-upgrade.lock
+        if ! flock -n 9 || ! idle; then
+            echo 'ChillServer is busy. Keeping the current service and all games running.' >&2
+            return 0
+        fi
+        # Recreate the managed dev6 interface only after the idle check.
+        if systemctl is-active --quiet chillserver-tun.service; then
+            deb-systemd-invoke restart chillserver-tun.service ||
+                echo 'Rooms adapter unavailable. Other connections are still supported.' >&2
+        fi
+        deb-systemd-invoke restart chillserver.service
+    elif systemctl is-enabled --quiet chillserver.service; then
+        deb-systemd-invoke start chillserver.service
+    fi
+}
+
+if [ "$1" = configure ]; then
+    if ! getent group chill-admin >/dev/null; then
+        addgroup --system --quiet chill-admin
+    fi
+    if ! getent passwd chillserver >/dev/null; then
+        adduser --system --quiet --ingroup chill-admin --home /var/lib/chillserver \
+            --no-create-home --shell /usr/sbin/nologin chillserver
+    elif [ "$(id -gn chillserver)" != chill-admin ] || [ "$(id -u chillserver)" = 0 ] || \
+         [ "$(getent passwd chillserver | cut -d: -f6)" != /var/lib/chillserver ]; then
+        echo 'A different account named chillserver already exists. Refusing to reuse it.' >&2
+        exit 1
+    fi
+    if [ -d /run/systemd/system ]; then
+        if [ ! -c /dev/net/tun ] && command -v modprobe >/dev/null 2>&1; then
+            modprobe tun || echo 'TUN is not available on this host.' >&2
+        fi
+        systemctl daemon-reload
+        if [ -z "${2:-}" ] || [ ! -d /var/lib/chillserver/servers ]; then
+            systemctl enable chillserver.service
+        fi
+        if command -v deb-systemd-invoke >/dev/null 2>&1; then
+            activate || echo 'Unable to start ChillServer. Check the systemd service.' >&2
+        fi
+    fi
+    echo 'ChillServer | chillctl status'
+    echo 'Серверы хранятся в /var/lib/chillserver/servers/'
+    echo 'Файлы мира и логи лежат в /var/lib/chillserver/servers/<UUID>/data/'
+    echo 'Точный путь покажет chillctl status <имя>'
+fi

@@ -26,9 +26,51 @@ let contentCountGeneration = 0;
 let contentProgressListenerReady = false;
 const activeContentInstalls = new Map();
 const activeContentInstallByProject = new Map();
+const pluginLoaders = {
+  paper: ['paper', 'spigot', 'bukkit'],
+  purpur: ['purpur', 'paper', 'spigot', 'bukkit'],
+  spigot: ['spigot', 'bukkit'],
+  craftbukkit: ['bukkit'],
+};
+// Search and provider are deliberately excluded so one batch can span both catalogs.
+function contentTarget() {
+  const plugins = currentCategory === 'plugins';
+  return {
+    category: currentCategory,
+    gameDir: getGameDir(),
+    subfolder: getActiveSubfolder(),
+    loader: plugins ? getServerPlatform() : getActiveLoader(),
+    version: plugins ? getServerMinecraftVersion() : getSelectedVersion()?.id,
+  };
+}
 
-function contentOperationKey(category, projectId) {
-  return `${category}:${category === 'plugins' ? getSelectedServerId() : ''}:${projectId}`;
+const selectedContent = new Map();
+let selectionTarget = '';
+let installingBatch = false;
+
+function updateContentBatch() {
+  const target = JSON.stringify(contentTarget());
+  if (selectionTarget !== target) {
+    selectedContent.clear();
+    selectionTarget = target;
+  }
+  const bar = document.getElementById('content-batch');
+  const install = document.getElementById('content-install-selected');
+  bar.classList.toggle('hidden', !selectedContent.size);
+  setText(install, installingBatch ? 'Установка...' : `Установить (${selectedContent.size})`);
+  install.title = Array.from(selectedContent.values(), p => p.title).join(', ');
+  install.disabled = installingBatch || activeContentInstalls.size > 0;
+  document.getElementById('content-clear-selected').disabled = installingBatch;
+  document.querySelectorAll('#mods-catalog-grid .content-pick').forEach(box => {
+    const button = box.closest('.content-actions').querySelector('.btn-install-mod');
+    box.checked = selectedContent.has(box.dataset.projectId);
+    box.disabled = installingBatch || activeContentInstallByProject.has(button.dataset.operationKey);
+    button.disabled = box.disabled;
+  });
+}
+
+function contentOperationKey(target, projectId) {
+  return JSON.stringify([target, projectId]);
 }
 
 function progressRatio(payload) {
@@ -88,7 +130,7 @@ function applyInstallState(button, operation) {
 
 function updateOperationButtons(operation) {
   document.querySelectorAll('.btn-install-mod[data-project-id]').forEach(button => {
-    if (button.dataset.projectId === operation.projectId && button.dataset.category === operation.category && (operation.category !== 'plugins' || button.dataset.serverId === operation.serverId)) {
+    if (button.dataset.operationKey === operation.key) {
       applyInstallState(button, operation);
     }
   });
@@ -96,7 +138,7 @@ function updateOperationButtons(operation) {
 
 function resetOperationButtons(operation) {
   document.querySelectorAll('.btn-install-mod[data-project-id]').forEach(button => {
-    if (button.dataset.projectId === operation.projectId && button.dataset.category === operation.category && (operation.category !== 'plugins' || button.dataset.serverId === operation.serverId)) {
+    if (button.dataset.operationKey === operation.key) {
       button.disabled = false;
       button.removeAttribute('aria-busy');
       button.classList.remove('installing');
@@ -306,6 +348,11 @@ async function searchModrinth(query = '') {
   if (isModdedCategory(category) && isSupportedModLoader(loader)) {
     facets.push([`categories:${loader}`]);
   }
+  if (category === 'plugins') {
+    const loaders = pluginLoaders[getServerPlatform()];
+    if (!loaders) return [];
+    facets.push(loaders.map(name => `categories:${name}`));
+  }
 
   let searchQuery = query.trim();
   if (category === 'maps' && !searchQuery) {
@@ -326,9 +373,10 @@ async function searchModrinth(query = '') {
 }
 
 async function searchCurseForge(query = '') {
+  const plugins = currentCategory === 'plugins';
   const response = await invoke('search_curseforge', {
-    query, category: currentCategory, minecraftVersion: getSelectedVersion()?.id || null,
-    loader: getActiveLoader(),
+    query, category: currentCategory, minecraftVersion: plugins ? getServerMinecraftVersion() : getSelectedVersion()?.id || null,
+    loader: plugins ? getServerPlatform() : getActiveLoader(),
   });
   return (response.data || []).map(project => ({
     project_id: `cf:${project.id}`, curseforge_id: project.id, source: 'curseforge',
@@ -356,23 +404,14 @@ function makeCurseForgeLink(label, rawUrl, localized = false) {
   return link;
 }
 
-async function getProjectLatestFile(projectId, targetServerVersion = null, targetServerPlatform = null) {
-  const category = currentCategory;
-  const ver = getSelectedVersion();
-  const mcVersion = category === 'plugins' ? (targetServerVersion || getServerMinecraftVersion()) : (ver ? ver.id : null);
-  const loader = getActiveLoader();
-
+async function getProjectLatestFile(projectId, {category, version: mcVersion, loader}) {
   const fetchVersions = async (useFilters = true) => {
     let url = `https://api.modrinth.com/v2/project/${projectId}/version`;
     const params = [];
     if (useFilters) {
       if (category === 'plugins') {
-        const compatible = {
-          paper: ['paper', 'spigot', 'bukkit'],
-          purpur: ['purpur', 'paper', 'spigot', 'bukkit'],
-          spigot: ['spigot', 'bukkit'],
-          craftbukkit: ['bukkit'],
-        }[targetServerPlatform || getServerPlatform()] || ['paper'];
+        const compatible = pluginLoaders[loader];
+        if (!compatible) throw new Error('Vanilla не поддерживает серверные плагины. Выбери Paper или Purpur.');
         params.push(`loaders=${encodeURIComponent(JSON.stringify(compatible))}`);
       } else if (isModdedCategory(category) && isSupportedModLoader(loader)) {
         params.push(`loaders=${encodeURIComponent(JSON.stringify([loader]))}`);
@@ -402,7 +441,10 @@ async function getProjectLatestFile(projectId, targetServerVersion = null, targe
     throw new Error(`Подходящий файл для версии ${mcVersion || 'игры'} не найден на Modrinth`);
   }
 
-  const latest = versions[0];
+  // Match the CurseForge preference for stable plugin releases even if a beta is newer.
+  const latest = category === 'plugins'
+    ? versions.find(v => v.version_type === 'release' && v.files?.some(f => f.filename?.endsWith('.jar'))) || versions[0]
+    : versions[0];
   if (!latest.files || latest.files.length === 0) {
     throw new Error('Файлы сборщика отсутствуют на Modrinth');
   }
@@ -415,6 +457,7 @@ async function getProjectLatestFile(projectId, targetServerVersion = null, targe
     filename: primaryFile.filename,
     url: primaryFile.url,
     size: primaryFile.size,
+    sha512: primaryFile.hashes?.sha512,
   };
 }
 
@@ -477,7 +520,7 @@ function rememberCatalog(key, items) {
   if (catalogCache.size > CATALOG_CACHE_SIZE) catalogCache.delete(catalogCache.keys().next().value);
 }
 
-const sameProjects = (a, b) => a.length === b.length && a.every((item, i) => item.project_id === b[i].project_id);
+const sameProjects = (a, b) => a.length === b.length && a.every((item, i) => item.project_id === b[i].project_id && item.blocked === b[i].blocked);
 
 export async function loadCatalog(query = '') {
   const grid = document.getElementById('mods-catalog-grid');
@@ -487,8 +530,10 @@ export async function loadCatalog(query = '') {
   const requestId = ++catalogRequestGeneration;
   const requestedCategory = currentCategory;
   const requestedProvider = currentProvider;
+  updateContentBatch();
+  const target = selectionTarget;
 
-  if (requestedCategory === 'plugins' && !getSelectedServerId()) {
+  if (requestedCategory === 'plugins' && (!pluginLoaders[getServerPlatform()] || !getSelectedServerId())) {
     grid.replaceChildren();
     if (emptyState) { emptyState.classList.remove('hidden'); setText(emptyState, 'Выбери версию сервера, чтобы увидеть плагины.'); }
     if (loadingState) loadingState.classList.add('hidden');
@@ -605,23 +650,46 @@ export async function loadCatalog(query = '') {
       const installBtn = document.createElement('button');
       installBtn.className = `btn-install-mod ${installed ? 'is-installed' : ''}`;
       const projectId = item.project_id || item.slug || '';
-      const operation = activeContentInstallByProject.get(contentOperationKey(currentCategory, projectId));
+      const operationKey = contentOperationKey(target, projectId);
+      const operation = activeContentInstallByProject.get(operationKey);
       installBtn.dataset.projectId = projectId;
+      installBtn.dataset.operationKey = operationKey;
       installBtn.dataset.category = currentCategory;
-      if (currentCategory === 'plugins') installBtn.dataset.serverId = getSelectedServerId() || '';
+      if (installed || item.blocked) selectedContent.delete(projectId);
       setText(installBtn, installed ? '✓ Установлен' : 'Установить');
-      footer.appendChild(installBtn);
+      if (projectId && !installed && !item.blocked) {
+        const actions = document.createElement('div');
+        actions.className = 'content-actions';
+        const check = document.createElement('label');
+        check.className = 'check';
+        const pick = document.createElement('input');
+        pick.className = 'content-pick';
+        pick.type = 'checkbox';
+        pick.dataset.projectId = projectId;
+        pick.setAttribute('aria-label', item.title || projectId);
+        setAttr(check, 'title', 'Выбрать для установки');
+        pick.addEventListener('change', () => {
+          if (selectionTarget !== target) return;
+          if (pick.checked) selectedContent.set(projectId, item);
+          else selectedContent.delete(projectId);
+          updateContentBatch();
+        });
+        check.appendChild(pick);
+        actions.append(check, installBtn);
+        footer.appendChild(actions);
+      } else {
+        footer.appendChild(installBtn);
+      }
 
       card.appendChild(footer);
-      if (operation) {
-        applyInstallState(installBtn, operation);
-      } else if (item.blocked) {
+      if (item.blocked) {
         setText(installBtn, 'На CurseForge ↗');
         setAttr(installBtn, 'title', 'Автор разрешает загрузку только через CurseForge');
         installBtn.addEventListener('click', () => invoke('open_url_cmd', { url: item.website }).catch(error => toast(String(error), 'error')));
-      } else if (!installed) {
+      } else if (projectId && !installed) {
+        if (operation) applyInstallState(installBtn, operation);
         installBtn.addEventListener('click', async () => {
-          await installContent(item, installBtn);
+          if (selectionTarget === target) await installContent(item, installBtn);
         });
       } else {
         installBtn.disabled = true;
@@ -629,6 +697,7 @@ export async function loadCatalog(query = '') {
 
       grid.appendChild(card);
     });
+    updateContentBatch();
   };
 
   // A list seen before in this session shows at once (switching tabs then animates a full list,
@@ -645,12 +714,12 @@ export async function loadCatalog(query = '') {
 
   try {
     const items = await (requestedProvider === 'curseforge' ? searchCurseForge(query) : searchModrinth(query));
-    if (requestId !== catalogRequestGeneration || currentCategory !== requestedCategory) return;
+    if (requestId !== catalogRequestGeneration || target !== selectionTarget) return;
     rememberCatalog(key, items);
     if (saved && sameProjects(saved, items)) return;
     show(items);
   } catch (err) {
-    if (requestId !== catalogRequestGeneration || currentCategory !== requestedCategory) return;
+    if (requestId !== catalogRequestGeneration || target !== selectionTarget) return;
     if (saved) return;   // the list from before stays on screen
     if (loadingState) loadingState.classList.add('hidden');
     if (emptyState) {
@@ -662,42 +731,43 @@ export async function loadCatalog(query = '') {
 
 // ── Install Content ──────────────────────────────────────────
 
-async function installContent(project, buttonEl) {
-  const requestedCategory = currentCategory;
-  const targetServerId = requestedCategory === 'plugins' ? getSelectedServerId() : null;
-  const targetServerVersion = requestedCategory === 'plugins' ? getServerMinecraftVersion() : null;
-  const targetServerPlatform = requestedCategory === 'plugins' ? getServerPlatform() : null;
+async function installContent(project, buttonEl, batch = null) {
+  const target = batch || contentTarget();
+  const {category: requestedCategory, gameDir, subfolder, loader: targetLoader, version: targetGameVersion} = target;
+  const plugins = requestedCategory === 'plugins';
   const projectId = project.project_id || project.slug || '';
-  const operationKey = contentOperationKey(requestedCategory, projectId);
+  if (!projectId || project.blocked || (installingBatch && !batch)) return;
+  const targetKey = JSON.stringify(target);
+  const operationKey = contentOperationKey(targetKey, projectId);
   if (activeContentInstallByProject.has(operationKey)) {
     toast('Эта установка уже выполняется', 'info');
     return;
   }
-  const gameDir = getGameDir();
   if (!gameDir) {
     toast('Папка игры не настроена', 'error');
     return;
   }
-  if (requestedCategory === 'plugins' && (!getSelectedServerId() || !isServerInstalled())) {
+  if (plugins && !pluginLoaders[targetLoader]) {
+    toast('Vanilla не поддерживает серверные плагины. Выбери Paper или Purpur.', 'warning');
+    return;
+  }
+  if (plugins && (!subfolder || (!batch && !isServerInstalled()))) {
     toast('Сначала установи сервер выбранной версии', 'warning');
     return;
   }
 
-  const meta = getCategoryMeta();
-  if (isModdedCategory(requestedCategory) && !isSupportedModLoader()) {
+  const meta = getCategoryMeta(requestedCategory);
+  if (isModdedCategory(requestedCategory) && !isSupportedModLoader(targetLoader)) {
     toast(unsupportedModLoaderMessage(requestedCategory), 'warning');
     return;
   }
 
-  const targetLoader = getActiveLoader();
-  const targetGameVersion = getSelectedVersion()?.id;
-  const subfolder = getActiveSubfolder();
   const operationId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const operation = {
     id: operationId,
     projectId,
     category: requestedCategory,
-    serverId: targetServerId,
+    key: operationKey,
     title: project.title || project.name || projectId,
     percent: 2,
     label: 'Поиск файла...',
@@ -707,6 +777,8 @@ async function installContent(project, buttonEl) {
   activeContentInstalls.set(operationId, operation);
   activeContentInstallByProject.set(operationKey, operation);
   applyInstallState(buttonEl, operation);
+  updateOperationButtons(operation);
+  updateContentBatch();
 
   try {
     if (project.source === 'curseforge') {
@@ -716,35 +788,34 @@ async function installContent(project, buttonEl) {
         title: project.title || null,
       });
     } else {
-    const fileInfo = await getProjectLatestFile(project.project_id || project.slug, targetServerVersion, targetServerPlatform);
-    if (isModdedCategory(requestedCategory)
-      && (getActiveLoader() !== targetLoader || getSelectedVersion()?.id !== targetGameVersion)) {
-      throw new Error('Версия или тип игры изменились. Выберите мод или модпак ещё раз.');
-    }
-    operation.currentFile = fileInfo.filename;
-    operation.label = 'Подготовка...';
-    operation.message = 'Подготовка загрузки';
-    updateOperationButtons(operation);
+      const fileInfo = await getProjectLatestFile(projectId, target);
+      operation.currentFile = fileInfo.filename;
+      operation.label = 'Подготовка...';
+      operation.message = 'Подготовка загрузки';
+      updateOperationButtons(operation);
 
-    await invoke('download_mod_file', {
-      operationId,
-      gameDir,
-      url: fileInfo.url,
-      filename: fileInfo.filename,
-      subfolder: requestedCategory === 'modpacks' ? (project.title || project.name || '') : (requestedCategory === 'plugins' ? targetServerId : subfolder),
-      contentType: requestedCategory,
-      minecraftVersion: targetGameVersion || null, loader: targetLoader,
-    });
+      await invoke('download_mod_file', {
+        operationId,
+        gameDir,
+        url: fileInfo.url,
+        filename: fileInfo.filename,
+        subfolder: requestedCategory === 'modpacks' ? (project.title || project.name || '') : subfolder,
+        contentType: requestedCategory,
+        minecraftVersion: targetGameVersion || null, loader: targetLoader,
+        pluginHash: plugins ? fileInfo.sha512 : null,
+      });
     }
 
-    toast(`${meta.label} «${project.title}» успешно установлен!`, 'success');
+    if (!batch) toast(`${meta.label} «${project.title}» успешно установлен!`, 'success');
+    if (selectionTarget === targetKey) selectedContent.delete(projectId);
     operation.percent = 100;
     operation.label = '✓ Установлен';
     operation.message = 'Установка завершена';
     updateOperationButtons(operation);
     document.querySelectorAll('.btn-install-mod[data-project-id]').forEach(button => {
-      if (button.dataset.projectId === projectId && button.dataset.category === requestedCategory && (requestedCategory !== 'plugins' || button.dataset.serverId === targetServerId)) {
+      if (button.dataset.operationKey === operationKey) {
         button.classList.remove('installing');
+        button.parentElement.querySelector('.check')?.remove();
         button.classList.add('is-installed');
         button.removeAttribute('aria-busy');
         button.style.removeProperty('--install-progress');
@@ -753,6 +824,7 @@ async function installContent(project, buttonEl) {
       }
     });
 
+    if (batch) return true;
     if (currentCategory === requestedCategory) {
       await refreshInstalledMods();
     } else {
@@ -760,11 +832,46 @@ async function installContent(project, buttonEl) {
     }
   } catch (err) {
     console.error('Failed to install content:', err);
-    toast(`Ошибка установки: ${err}`, 'error');
+    toast(batch ? `${project.title} · ${err}` : `Ошибка установки: ${err}`, 'error');
     resetOperationButtons(operation);
   } finally {
     activeContentInstalls.delete(operationId);
     activeContentInstallByProject.delete(operationKey);
+    updateContentBatch();
+  }
+}
+
+async function installSelectedContent() {
+  if (installingBatch || activeContentInstalls.size || !selectedContent.size) return;
+  // Resolve the destination once. Switching worlds must never redirect queued files.
+  const batch = contentTarget();
+  if (JSON.stringify(batch) !== selectionTarget) return updateContentBatch();
+  if (!batch.gameDir) return toast('Папка игры не настроена', 'error');
+  if (batch.category === 'plugins' && (!batch.subfolder || !isServerInstalled())) {
+    return toast('Сначала установи сервер выбранной версии', 'warning');
+  }
+  const projects = [...selectedContent.values()];
+  installingBatch = true;
+  updateContentBatch();
+  let installed = 0;
+  try {
+    if (batch.category === 'modpacks' && projects.length > 1) {
+      const confirmed = await showConfirm({
+        title: 'Установить несколько модпаков?',
+        message: 'Модпаки используют общую папку игры. Их моды и настройки могут конфликтовать.',
+        confirmText: 'Установить',
+      });
+      if (!confirmed) return;
+    }
+    // Modpacks update a shared manifest. Keep installs sequential, including mixed sources.
+    for (const project of projects) {
+      if (await installContent(project, null, batch)) installed++;
+    }
+    toast(`Установлено · ${installed} из ${projects.length}`, installed === projects.length ? 'success' : 'warning');
+    await refreshInstalledMods();
+  } finally {
+    installingBatch = false;
+    updateContentBatch();
   }
 }
 
@@ -783,7 +890,7 @@ export async function updateAllContentCounts() {
       invoke('list_mods', { gameDir, contentType: 'resourcepacks' }).catch(() => []),
       invoke('list_mods', { gameDir, contentType: 'maps' }).catch(() => []),
       invoke('list_mods', { gameDir, contentType: 'modpacks' }).catch(() => []),
-      getSelectedServerId() ? invoke('list_mods', { gameDir, contentType: 'plugins', subfolder: getSelectedServerId() }).catch(() => []) : Promise.resolve([]),
+      getSelectedServerId() && pluginLoaders[getServerPlatform()] ? invoke('list_mods', { gameDir, contentType: 'plugins', subfolder: getSelectedServerId() }).catch(() => []) : Promise.resolve([]),
     ]);
 
     const mCount = (mods || []).length;
@@ -807,7 +914,7 @@ export async function updateAllContentCounts() {
       setText(sidebarBadge, total);
     }
     if (sidebarBtn) {
-      setAttr(sidebarBtn, 'title', `Контент: всего ${total} (Моды: ${mCount}, Шейдеры: ${sCount}, Текстуры: ${rCount}, Карты: ${mapCount}, Модпаки: ${packCount})`);
+      setAttr(sidebarBtn, 'title', `Всего файлов — ${total} · Моды ${mCount} · Шейдеры ${sCount} · Текстуры ${rCount} · Карты ${mapCount} · Модпаки ${packCount} · Плагины ${pluginCount}`);
     }
 
     // Update modal category chips count badges
@@ -851,7 +958,8 @@ export async function refreshInstalledMods() {
   const meta = getCategoryMeta(requestedCategory);
 
   if (!gameDir) return;
-  if (requestedCategory === 'plugins' && !subfolder) {
+  if (requestedCategory === 'plugins' && (!subfolder || !pluginLoaders[getServerPlatform()])) {
+    installedContentCache = [];
     listEl.replaceChildren();
     setText(countBadge, '0');
     setText(emptyEl, 'Выбери версию сервера.');
@@ -869,6 +977,7 @@ export async function refreshInstalledMods() {
     if (
       requestId !== installedRefreshGeneration
       || requestedCategory !== currentCategory
+      || subfolder !== getActiveSubfolder()
       || gameDir !== getGameDir()
     ) {
       return;
@@ -886,6 +995,10 @@ export async function refreshInstalledMods() {
     }
 
     installedContentCache = list;
+    for (const [id, project] of selectedContent) {
+      if (isItemInstalled(project)) selectedContent.delete(id);
+    }
+    updateContentBatch();
 
     if (countBadge) {
       setText(countBadge, list.length);
@@ -914,6 +1027,7 @@ export async function refreshInstalledMods() {
 
     // Update badges for all categories
     await updateAllContentCounts();
+    if (requestId !== installedRefreshGeneration || currentCategory !== requestedCategory) return;
     updateCatalogInfoBadge();
 
     if (!listEl) return;
@@ -1061,6 +1175,7 @@ export async function refreshInstalledMods() {
     });
 
   } catch (err) {
+    if (requestId !== installedRefreshGeneration || currentCategory !== requestedCategory) return;
     console.error('Failed to list installed content:', err);
     if (emptyEl) {
       emptyEl.classList.remove('hidden');
@@ -1076,11 +1191,11 @@ function updateCategoryUI() {
   const btnOpenFolder = document.getElementById('btn-mods-open-folder');
   const searchInput = document.getElementById('mods-search-input');
   document.getElementById('server-panel')?.classList.toggle('hidden', currentCategory !== 'plugins');
-  currentProvider = currentCategory === 'plugins' ? 'modrinth'
-    : localStorage.getItem('content_provider') === 'curseforge' ? 'curseforge' : 'modrinth';
+  document.getElementById('modal-mods').classList.toggle('plugins-vanilla', currentCategory === 'plugins' && getServerPlatform() === 'vanilla');
+  currentProvider = localStorage.getItem(currentCategory === 'plugins' ? 'plugin_provider' : 'content_provider') === 'curseforge' ? 'curseforge' : 'modrinth';
   const provider = document.getElementById('content-provider');
-  if (provider) { provider.value = currentProvider; provider.disabled = currentCategory === 'plugins'; }
-  document.querySelector('.content-provider-field')?.classList.toggle('hidden', currentCategory === 'plugins');
+  if (provider) provider.value = currentProvider;
+  updateContentBatch();
   const tabLabel = document.getElementById('catalog-provider-label');
   if (tabLabel) setText(tabLabel, `Каталог ${providerName()}`);
   const loadingLabel = document.getElementById('mods-catalog-loading-label');
@@ -1111,12 +1226,17 @@ function updateCategoryUI() {
 
 export function initModsManager() {
   initServerPanel();
+  document.getElementById('content-install-selected').addEventListener('click', installSelectedContent);
+  document.getElementById('content-clear-selected').addEventListener('click', () => {
+    selectedContent.clear();
+    updateContentBatch();
+  });
   // Modrinth ↔ CurseForge: the old list fades out, then the catalog's name, the search and the new
   // list rise in.
   let providerSwap = 0;
   document.getElementById('content-provider')?.addEventListener('change', async event => {
     currentProvider = event.target.value === 'curseforge' ? 'curseforge' : 'modrinth';
-    localStorage.setItem('content_provider', currentProvider);
+    localStorage.setItem(currentCategory === 'plugins' ? 'plugin_provider' : 'content_provider', currentProvider);
     clearTimeout(searchDebounceTimer);
     const swap = ++providerSwap;
     const grid = document.getElementById('mods-catalog-grid');
@@ -1137,11 +1257,18 @@ export function initModsManager() {
     ], { step: 40, distance: 10 });
   });
   window.addEventListener('server-selection-change', async () => {
+    updateContentBatch();
     if (currentCategory !== 'plugins') return;
+    catalogRequestGeneration++;
+    installedRefreshGeneration++;
+    installedContentCache = [];
+    document.getElementById('mods-catalog-grid').replaceChildren();
+    document.getElementById('installed-mods-list').replaceChildren();
     updateCategoryUI();
     await updateAllContentCounts();
+    if (currentCategory !== 'plugins') return;
     await refreshInstalledMods();
-    if (currentTab === 'catalog') loadCatalog(document.getElementById('mods-search-input')?.value || '');
+    if (currentCategory === 'plugins' && currentTab === 'catalog') loadCatalog(document.getElementById('mods-search-input')?.value || '');
   });
   if (!contentProgressListenerReady) {
     contentProgressListenerReady = true;
@@ -1193,12 +1320,17 @@ export function initModsManager() {
     chips.forEach(c => c.classList.remove('active'));
     chip.classList.add('active');
     currentCategory = chip.dataset.type || 'mods';
+    catalogRequestGeneration++;
+    installedContentCache = [];
     clearTimeout(searchDebounceTimer);
     if (searchInput) searchInput.value = '';
     updateCategoryUI();
     if (modalMods.classList.contains('hidden')) return;
     if (currentTab === 'catalog') {
       triggerTabAnimation(panelCatalog);
+      document.getElementById('mods-catalog-grid').replaceChildren();
+      await refreshInstalledMods();
+      if (currentCategory !== chip.dataset.type || currentTab !== 'catalog') return;
       loadCatalog('');
     } else {
       triggerTabAnimation(panelInstalled);
@@ -1348,6 +1480,10 @@ export function initModsManager() {
   const loaderSelect = document.getElementById('loader-select');
 
   const onEnvironmentChanged = async () => {
+    if (selectionTarget !== JSON.stringify(contentTarget())) {
+      installedContentCache = [];
+      document.getElementById('mods-catalog-grid').replaceChildren();
+    }
     updateCategoryUI();
     // Stop an in-flight response for the previous game profile from repainting the catalog.
     catalogRequestGeneration += 1;
@@ -1368,10 +1504,7 @@ export function initModsManager() {
   }
   window.addEventListener('settings-saved', onEnvironmentChanged);
   // A chosen build has its own mods folder.
-  window.addEventListener('build-changed', async () => {
-    await updateAllContentCounts();
-    if (!modalMods.classList.contains('hidden') && currentTab === 'installed') await refreshInstalledMods();
-  });
+  window.addEventListener('build-changed', onEnvironmentChanged);
 
   // Initial UI state & content check
   updateCategoryUI();

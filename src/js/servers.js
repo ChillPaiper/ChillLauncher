@@ -5,6 +5,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const platformSelect = document.getElementById('server-platform');
 const versionSelect = document.getElementById('server-version');
+const cpuSelect = document.getElementById('server-cpu');
 const stateLabel = document.getElementById('server-state');
 const installButton = document.getElementById('server-install');
 const startButton = document.getElementById('server-start');
@@ -20,7 +21,7 @@ export function getServerMinecraftVersion() { return versionSelect?.value || '';
 export function getSelectedServerId() {
   const platform = getServerPlatform();
   const version = getServerMinecraftVersion();
-  return /^(paper|purpur|spigot|craftbukkit)$/.test(platform) && /^[A-Za-z0-9.]{1,40}$/.test(version)
+  return /^(paper|purpur|vanilla|spigot|craftbukkit)$/.test(platform) && /^[A-Za-z0-9.]{1,40}$/.test(version)
     ? `${platform}-${version}` : null;
 }
 export function isServerInstalled() { return !!currentStatus?.installed; }
@@ -29,8 +30,21 @@ function emitSelection() {
   window.dispatchEvent(new CustomEvent('server-selection-change'));
 }
 
+function refreshCpuChoices(status) {
+  const count = status?.cpuAvailable || navigator.hardwareConcurrency || 1;
+  if (cpuSelect.options.length !== count + 1) {
+    const auto = cpuSelect.options[0];
+    cpuSelect.replaceChildren(auto, ...Array.from({ length: count }, (_, i) => new Option(String(i + 1), String(i + 1))));
+  }
+  const id = getSelectedServerId();
+  const saved = id && Number(localStorage.getItem('server_cpu_' + id));
+  cpuSelect.value = Number.isInteger(saved) && saved > 0 && saved <= count ? String(saved) : '0';
+  cpuSelect.disabled = !id;
+}
+
 function setStatus(status) {
   currentStatus = status;
+  refreshCpuChoices(status);
   if (!status) {
     setText(stateLabel, 'Выберите версию');
   } else {
@@ -42,15 +56,18 @@ function setStatus(status) {
   setText(installButton, ['spigot', 'craftbukkit'].includes(getServerPlatform()) ? 'Импортировать JAR' : 'Установить сервер');
   const eula = document.getElementById('server-eula-wrap');
   eula.classList.toggle('hidden', !status?.installed || !!status?.eulaAccepted);
-  if (status?.eulaAccepted) document.getElementById('server-eula').checked = true;
+  document.getElementById('server-eula').checked = Boolean(status?.eulaAccepted);
 }
 
 export async function refreshServerStatus() {
   const id = getSelectedServerId();
+  const generation = selectionGeneration;
   if (!id || !gameDir()) { setStatus(null); return; }
   try {
-    setStatus(await invoke('server_status', { gameDir: gameDir(), serverId: id }));
+    const status = await invoke('server_status', { gameDir: gameDir(), serverId: id });
+    if (generation === selectionGeneration && id === getSelectedServerId()) setStatus(status);
   } catch (error) {
+    if (generation !== selectionGeneration || id !== getSelectedServerId()) return;
     setStatus(null);
     setText(stateLabel, String(error));
   }
@@ -59,14 +76,26 @@ export async function refreshServerStatus() {
 async function loadVersions() {
   const generation = ++selectionGeneration;
   const platform = getServerPlatform();
+  setText(document.getElementById('server-help'), platform === 'vanilla'
+    ? 'Vanilla не поддерживает плагины. Для плагинов выбери Paper, Purpur, Spigot или CraftBukkit.'
+    : 'Выбери ядро и версию. Плагины ставятся только на этот сервер.');
+  const ram = document.getElementById('server-ram');
+  if (ram && ram.dataset.engine !== platform) {
+    ram.value = localStorage.getItem('server_ram_' + platform) || (platform === 'vanilla' ? '2048' : '1536');
+    if (!ram.value) ram.value = '2048';
+    ram.dataset.engine = platform;
+    ram.dispatchEvent(new Event('change', { bubbles: true }));
+  }
   const previous = versionSelect.value || localStorage.getItem(`server_version_${platform}`) || document.getElementById('version-select')?.value;
   versionSelect.replaceChildren();
   const pending = document.createElement('option');
   setText(pending, 'Загрузка версий...');
   pending.value = '';
   versionSelect.appendChild(pending);
+  setStatus(null);
+  emitSelection();
   let versions = [];
-  if (platform === 'paper' || platform === 'purpur') {
+  if (['paper', 'purpur', 'vanilla'].includes(platform)) {
     try {
       versions = await invoke('server_versions', { platform });
     } catch (error) {
@@ -76,7 +105,7 @@ async function loadVersions() {
   if (generation !== selectionGeneration) return;
   versionSelect.replaceChildren();
   // BuildTools distributions have no public binary catalog. Use the game version list for import.
-  if (versions.length === 0) {
+  if (versions.length === 0 && ['spigot', 'craftbukkit'].includes(platform)) {
     versions = [...document.querySelectorAll('#version-select option')].map(option => option.value).filter(Boolean);
   }
   for (const version of [...new Set(versions)]) {
@@ -96,21 +125,32 @@ async function loadVersions() {
   if (!versionSelect.value && versionSelect.options.length) versionSelect.selectedIndex = 0;
   setText(document.getElementById('server-platform-note'), ['spigot', 'craftbukkit'].includes(platform)
     ? 'Spigot и CraftBukkit нужно собрать через официальный BuildTools, затем выбрать полученный JAR. Bukkit — API, его отдельного серверного JAR нет.'
-    : 'Скачивание из официального каталога. Используется стабильная сборка выбранной версии.');
+    : platform === 'vanilla'
+      ? 'Официальный сервер Mojang без плагинов. Для Vanilla ориентируйся на 2–2,5 ГБ кучи плюс память JVM. Создаётся отдельная папка мира.'
+      : 'Стабильная сборка из официального каталога. Для слабого ПК начни с 1,5 ГБ на 1–2 игроков плюс память JVM.');
   await refreshServerStatus();
   emitSelection();
 }
 
 export function initServerPanel() {
   if (!platformSelect || !versionSelect) return;
+  cpuSelect.addEventListener('change', () => {
+    const id = getSelectedServerId();
+    if (id) localStorage.setItem('server_cpu_' + id, cpuSelect.value);
+  });
+  document.getElementById('server-ram')?.addEventListener('change', event => {
+    localStorage.setItem('server_ram_' + getServerPlatform(), event.target.value);
+  });
   const saved = localStorage.getItem('server_platform');
-  if (['paper', 'purpur', 'spigot', 'craftbukkit'].includes(saved)) platformSelect.value = saved;
+  if (['paper', 'purpur', 'vanilla', 'spigot', 'craftbukkit'].includes(saved)) platformSelect.value = saved;
   platformSelect.addEventListener('change', () => {
     localStorage.setItem('server_platform', getServerPlatform());
     loadVersions();
   });
   versionSelect.addEventListener('change', async () => {
     localStorage.setItem(`server_version_${getServerPlatform()}`, getServerMinecraftVersion());
+    setStatus(null);
+    emitSelection();
     await refreshServerStatus();
     emitSelection();
   });
@@ -140,13 +180,15 @@ export function initServerPanel() {
   startButton.addEventListener('click', async () => {
     const serverId = getSelectedServerId();
     if (!serverId) return;
+    const ramMb = Number(document.getElementById('server-ram').value);
+    const cpu = Number(cpuSelect.value);
     startButton.disabled = true;
     try {
       if (!currentStatus?.eulaAccepted) {
         if (!document.getElementById('server-eula').checked) throw new Error('Сначала прочитай и прими Minecraft EULA');
         await invoke('server_accept_eula', { gameDir: gameDir(), serverId });
       }
-      await invoke('server_start', { gameDir: gameDir(), serverId, ramMb: Number(document.getElementById('server-ram').value) });
+      await invoke('server_start', { gameDir: gameDir(), serverId, ramMb, cpu });
       toast('Сервер запущен в отдельном терминале', 'success');
     } catch (error) { toast(`Запуск сервера: ${error}`, 'error'); }
     finally { await refreshServerStatus(); }

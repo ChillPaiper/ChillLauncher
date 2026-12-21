@@ -739,7 +739,10 @@ pub fn resolve_content_dir(
         "modpacks" => ensure_child_directory(&p, &["modpacks"]),
         "plugins" => {
             let id = subfolder.ok_or("Choose a server before managing plugins")?;
-            crate::server::validate_server_id(id)?;
+            let (engine, _) = crate::server::validate_server_id(id)?;
+            if engine == "vanilla" {
+                return Err("Vanilla does not load Bukkit plugins".into());
+            }
             ensure_child_directory(&p, &["servers", id, "plugins"])
         }
         _ => {
@@ -1773,7 +1776,31 @@ pub async fn delete_mod(
     Ok(())
 }
 
-/// Downloads and installs a mod, shader, texture pack, map, or modpack from verified URLs.
+fn plugin_server(id: &str, version: Option<&str>, loader: Option<&str>) -> Result<(), String> {
+    let (platform, release) = crate::server::validate_server_id(id)?;
+    if platform == "vanilla" {
+        return Err("Vanilla не поддерживает серверные плагины".into());
+    }
+    if loader != Some(platform) || version != Some(release) {
+        return Err("Плагин предназначен для другого ядра или версии сервера".into());
+    }
+    Ok(())
+}
+
+fn check_plugin_jar(path: &Path, loader: Option<&str>) -> Result<(), String> {
+    let jar = fs::File::open(path).map_err(|e| e.to_string())?;
+    let archive = zip::ZipArchive::new(jar).map_err(|_| "Повреждённый JAR плагина")?;
+    let supports_paper = matches!(loader, Some("paper" | "purpur"));
+    if !archive
+        .file_names()
+        .any(|name| name == "plugin.yml" || (supports_paper && name == "paper-plugin.yml"))
+    {
+        return Err("В JAR нет описания плагина для этого ядра".into());
+    }
+    Ok(())
+}
+
+/// Downloads and installs content from verified URLs.
 #[tauri::command]
 pub async fn download_mod_file(
     app: AppHandle,
@@ -1785,8 +1812,16 @@ pub async fn download_mod_file(
     content_type: Option<String>,
     minecraft_version: Option<String>,
     loader: Option<String>,
+    plugin_hash: Option<String>,
 ) -> Result<(), String> {
     let category = normalize_content_type(content_type.as_deref());
+    if category == "plugins" {
+        let id = subfolder.as_deref().unwrap_or_default();
+        plugin_server(id, minecraft_version.as_deref(), loader.as_deref())?;
+        if crate::server::server_status(game_dir.clone(), id.to_string())?["installed"] != true {
+            return Err("Сначала установи сервер выбранной версии".into());
+        }
+    }
     let operation_id = operation_id
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
@@ -1815,6 +1850,16 @@ pub async fn download_mod_file(
     }
 
     let valid_name = validate_filename(&filename, content_type.as_deref())?;
+    if category == "plugins"
+        && (!valid_name.ends_with(".jar")
+            || valid_name.contains([':', '*', '?', '"', '<', '>', '|'])
+            || !plugin_hash.as_deref().is_some_and(|s| {
+                s.len() == if is_curseforge { 40 } else { 128 }
+                    && s.bytes().all(|c| c.is_ascii_hexdigit())
+            }))
+    {
+        return Err("Нет подходящего файла или контрольной суммы плагина".into());
+    }
     let game_path_buf = validated_game_path(&game_dir, true)?;
     let game_path = game_path_buf.as_path();
 
@@ -2452,6 +2497,44 @@ pub async fn download_mod_file(
         .map_err(|e| format!("Failed to create destination directory: {}", e))?;
 
     let dest_path = target_dir.join(&valid_name);
+    if category == "plugins" {
+        let temp = target_dir.join(format!(".plugin-{}.tmp", uuid::Uuid::new_v4()));
+        let _cleanup = TemporaryFile(temp.clone());
+        let downloaded = response_to_hashed_file(
+            response,
+            &temp,
+            MAX_CONTENT_SIZE,
+            Some(StreamProgress {
+                reporter: &reporter,
+                phase: "download",
+                message: "Скачивание плагина",
+                current_file: valid_name,
+                files_done: 0,
+                files_total: 1,
+            }),
+        )
+        .await?;
+        let actual = if is_curseforge {
+            &downloaded.sha1
+        } else {
+            &downloaded.sha512
+        };
+        if !actual.eq_ignore_ascii_case(plugin_hash.as_deref().unwrap_or_default()) {
+            return Err("Контрольная сумма плагина не совпадает".into());
+        }
+        check_plugin_jar(&temp, loader.as_deref())?;
+        // Never replace a different JAR, even if a second concurrent request
+        // uses the same file name.
+        if fs::hard_link(&temp, &dest_path).is_err() {
+            if !fs::symlink_metadata(&dest_path).is_ok_and(|m| m.file_type().is_file())
+                || file_sha512(&dest_path)? != downloaded.sha512
+            {
+                return Err(format!("Не удалось сохранить {valid_name}. Проверь права и файл с таким именем в папке плагинов."));
+            }
+        }
+        reporter.stage("done", "Плагин установлен");
+        return Ok(());
+    }
     let temp_dest_path = target_dir.join(format!("{}.tmp", valid_name));
     let mut file = fs::File::create(&temp_dest_path).map_err(|e| e.to_string())?;
 
@@ -2944,6 +3027,37 @@ mod tests {
     }
 
     #[test]
+    fn plugin_descriptor_must_match_server_api() {
+        let path = std::env::temp_dir().join(format!("plugin-{}.jar", uuid::Uuid::new_v4()));
+        for (entry, bukkit, paper) in [
+            ("plugin.yml", true, true),
+            ("paper-plugin.yml", false, true),
+            ("fabric.mod.json", false, false),
+            ("nested/plugin.yml", false, false),
+        ] {
+            let mut jar = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+            jar.start_file(entry, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            jar.finish().unwrap();
+            for engine in ["spigot", "craftbukkit"] {
+                assert_eq!(
+                    check_plugin_jar(&path, Some(engine)).is_ok(),
+                    bukkit,
+                    "{entry} on {engine}"
+                );
+            }
+            for engine in ["paper", "purpur"] {
+                assert_eq!(
+                    check_plugin_jar(&path, Some(engine)).is_ok(),
+                    paper,
+                    "{entry} on {engine}"
+                );
+            }
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn test_resolve_content_dir() {
         let root = std::env::temp_dir().join(format!(
             "chill_resolve_test_{}",
@@ -2986,6 +3100,11 @@ mod tests {
                 .join("plugins")
         );
         assert!(resolve_content_dir(game_dir, Some("plugins"), None).is_err());
+        assert!(resolve_content_dir(game_dir, Some("plugins"), Some("vanilla-1.21.1")).is_err());
+        assert!(plugin_server("vanilla-1.21.1", Some("1.21.1"), Some("vanilla")).is_err());
+        assert!(plugin_server("paper-1.21.1", Some("1.21.1"), Some("paper")).is_ok());
+        assert!(plugin_server("paper-1.21.1", Some("1.21.2"), Some("paper")).is_err());
+        assert!(plugin_server("paper-1.21.1", Some("1.21.1"), Some("purpur")).is_err());
         assert!(resolve_content_dir(game_dir, Some("plugins"), Some("paper-../escape")).is_err());
         assert!(validate_filename("LuckPerms.jar", Some("plugins")).is_ok());
         assert!(validate_filename("not-a-plugin.zip", Some("plugins")).is_err());

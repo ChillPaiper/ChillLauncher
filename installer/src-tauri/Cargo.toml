@@ -1,6 +1,6 @@
 [package]
 name = "installer"
-version = "1.9.5"
+version = "1.10.0"
 description = "ChillLauncher Setup"
 authors = ["chill"]
 edition = "2021"
