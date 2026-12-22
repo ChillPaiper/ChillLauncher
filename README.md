@@ -1,8 +1,8 @@
 # ChillLauncher
 
-Лаунчер Minecraft Java для Windows 10/11 x64 и Linux x86_64. Версия **1.10.0** включает [ChillServer 1.0.0](chillserver/README.md).
+Лаунчер Minecraft Java для Windows 10/11 x64 и Linux x86_64. Версия **1.10.2** включает [ChillServer 1.0.0](chillserver/README.md).
 
-**Скачать:** [последний релиз](https://github.com/ChillPaiper/ChillLauncher/releases/latest). Для Windows есть установщик `ChillLauncher-Setup-*.exe` и переносная версия `ChillLauncher.exe`. Для Linux есть `.deb` (Debian, Ubuntu, Astra), `.pkg.tar.zst` (Arch, Manjaro, EndeavourOS) и AppImage; подробности в [инструкции для Linux](design/linux/INSTALL-LINUX.md).
+**Сайт загрузки:** [download.chillpaiper.ru](https://download.chillpaiper.ru/) · **Скачать:** [последний релиз](https://github.com/ChillPaiper/ChillLauncher/releases/latest). Для Windows есть установщик `ChillLauncher-Setup-*.exe` и переносная версия `ChillLauncher.exe`. Для Linux есть `.deb` (Debian, Ubuntu, Astra), `.pkg.tar.zst` (Arch, Manjaro, EndeavourOS) и AppImage; подробности в [инструкции для Linux](design/linux/INSTALL-LINUX.md).
 
 ## Возможности
 
@@ -66,3 +66,7 @@ node --test server.test.mjs                        # в auth-service/ и rooms-s
 Код распространяется под [GPL-3.0](LICENSE). Шрифты Tektur и Onest выпущены под SIL Open Font License (файлы `OFL-*.txt` рядом со шрифтами), skinview3d под MIT, Wintun под своей лицензией (`vpn-service/adapter/WINTUN-LICENSE.txt`).
 
 ChillLauncher не связан с Mojang и Microsoft. Minecraft является товарным знаком Mojang AB.
+
+## English Overview
+
+ChillLauncher is an open-source Minecraft Java launcher built with Tauri 2 (Rust) and vanilla JS for Windows 10/11 x64 and Linux x86_64 (`.deb`, `.pkg.tar.zst`, AppImage). It supports Vanilla, Fabric, Forge, NeoForge, and OptiFine, Modrinth/CurseForge mods and modpacks, Microsoft/Ely.by/offline accounts, 3D skin preview, custom themes, direct peer-to-peer rooms, and ChillServer dedicated hosting on Debian. Download the latest release at [download.chillpaiper.ru](https://download.chillpaiper.ru/) or [GitHub Releases](https://github.com/ChillPaiper/ChillLauncher/releases/latest).

@@ -1,6 +1,6 @@
 const picker = document.querySelector('.download-picker');
 const version = picker.dataset.version;
-const base = `release-${version}/`;
+const base = `https://github.com/ChillPaiper/ChillLauncher/releases/download/v${version}/`;
 const primary = document.getElementById('download-primary');
 const secondary = document.getElementById('download-secondary');
 const familyValue = () => document.querySelector('input[name="linux-family"]:checked')?.value || 'debian';
@@ -82,8 +82,8 @@ function fill(linux) {
   clearTimeout(copyTimer);
   text('copy-install-command', 'Копировать');
   if (!linux) {
-    primary.href = `${base}ChillLauncher-Setup-${version}.exe?build=20261109-release194`;
-    secondary.href = `${base}ChillLauncher.exe?build=20261109-release194`;
+    primary.href = `${base}ChillLauncher-Setup-${version}.exe`;
+    secondary.href = `${base}ChillLauncher.exe`;
     secondary.hidden = false;
     text('download-label', 'Скачать для Windows');
     text('download-detail', `Установщик · ${version} · RU / EN`);

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /mirror/
+Disallow: /chill-rooms/
+Sitemap: https://download.chillpaiper.ru/sitemap.xml
