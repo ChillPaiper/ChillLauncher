@@ -501,7 +501,17 @@ func (s *Server) allowSource(address string) bool {
 		}
 	}
 	b, exists := s.sources[address]
-	if (!exists && len(s.sources) >= maxSources) || b.sockets >= maxSocketsPerSource {
+	if !exists && len(s.sources) >= maxSources {
+		for k, item := range s.sources {
+			if item.sockets == 0 && item.peers == 0 && now.Sub(item.at) > time.Minute {
+				delete(s.sources, k)
+			}
+		}
+		if len(s.sources) >= maxSources {
+			return false
+		}
+	}
+	if b.sockets >= maxSocketsPerSource {
 		return false
 	}
 	if now.Sub(b.at) > time.Minute {
@@ -641,7 +651,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			var control Invitation
 			if len(data) <= 128 && json.Unmarshal(data, &control) == nil && control.Type == "invite" && inviteID.MatchString(control.ID) {
-				if invites.accept(12, time.Minute) && s.issue(p, control.ID) {
+				if invites.accept(12, time.Minute) {
+					if s.issue(p, control.ID) {
+						continue
+					}
+				} else {
+					enqueue(p, Invitation{Type: "invite", ID: control.ID, Error: "too many invitations"})
 					continue
 				}
 			}
@@ -651,13 +666,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if len(data) <= 128 && json.Unmarshal(data, &world) == nil && world.Type == "world" {
 				s.mu.Lock()
-				allowed := p.room != nil && p.slot == 1 && p.room.port == 0 && protocol.ValidRoomPort(world.Port, false) && changes.accept(30, 10*time.Second)
-				if allowed && p.room.worldPort != world.Port {
+				validHost := p.room != nil && p.slot == 1 && p.room.port == 0 && protocol.ValidRoomPort(world.Port, false)
+				if validHost && changes.accept(30, 10*time.Second) && p.room.worldPort != world.Port {
 					p.room.worldPort = world.Port
 					s.broadcast(p.room)
 				}
 				s.mu.Unlock()
-				if allowed {
+				if validHost {
 					continue
 				}
 			}

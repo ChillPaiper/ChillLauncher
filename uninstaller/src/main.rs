@@ -134,7 +134,6 @@ fn remove_data(paths: &[PathBuf], install: &Path) -> Result<(), String> {
     for path in paths {
         filesystem::checked_directory(path)?;
     }
-    credentials::remove_launcher_credentials()?;
     for path in paths {
         if filesystem::same_path(path, install) {
             continue;
@@ -151,6 +150,7 @@ fn remove_data(paths: &[PathBuf], install: &Path) -> Result<(), String> {
         install,
         Some(&env::current_exe().map_err(|e| e.to_string())?),
     )?;
+    credentials::remove_launcher_credentials()?;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     match hkcu.delete_subkey_all(r"Software\ChillLauncher\Data") {
         Ok(()) => {}

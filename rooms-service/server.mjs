@@ -250,7 +250,10 @@ export function createRoomsServer({
       const now = Date.now();
       let quota = joins.get(peer.source);
       if (!quota || quota.until <= now) {
-        if (!quota && joins.size >= 4096) return reject(peer, 'Room service busy');
+        if (!quota && joins.size >= 4096) {
+          for (const [source, item] of joins) if (item.until <= now) joins.delete(source);
+          if (joins.size >= 4096) return reject(peer, 'Room service busy');
+        }
         quota = { count: 0, until: now + ACTION_WINDOW_MS };
         joins.set(peer.source, quota);
       }

@@ -55,7 +55,7 @@ func parseTicket(s string, now time.Time) (*roomTicket, error) {
 	if room, err := hex.DecodeString(t.Room); err != nil || len(room) != 16 {
 		return nil, errTicket
 	}
-	if host, err := base64.StdEncoding.Strict().DecodeString(t.Host); err != nil || len(host) != 32 {
+	if _, err := protocol.ParsePublic(t.Host); err != nil {
 		return nil, errTicket
 	}
 	return &t, nil
@@ -110,6 +110,8 @@ func (e *engine) pruneTickets(now int64) {
 	for _, t := range e.pendingTickets {
 		if t.Expires > now {
 			kept = append(kept, t)
+		} else {
+			clear(t.Key)
 		}
 	}
 	clear(e.pendingTickets[len(kept):])
@@ -128,6 +130,7 @@ func (e *engine) admitGuest(m broker.Member) bool {
 	e.pruneTickets(time.Now().Unix())
 	for i, t := range e.pendingTickets {
 		if hmac.Equal([]byte(m.Profile.Nickname), []byte(t.proof(m.Public))) {
+			clear(t.Key)
 			last := len(e.pendingTickets) - 1
 			e.pendingTickets[i] = e.pendingTickets[last]
 			e.pendingTickets[last] = roomTicket{}

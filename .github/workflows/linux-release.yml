@@ -2,7 +2,7 @@ name: Build Linux release
 
 on:
   push:
-    branches: [codex/release-1.10.1]
+    branches: [codex/release-1.10.2]
   workflow_dispatch:
     inputs:
       test_rooms:
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChillLauncher-Linux-native
-          path: release-1.10.1/*
+          path: release-1.10.2/*
           if-no-files-found: error
           retention-days: 1
       - uses: actions/cache/save@v4
@@ -88,6 +88,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChillLauncher-Linux-release
-          path: release-1.10.1/*
+          path: release-1.10.2/*
           if-no-files-found: error
           retention-days: 1

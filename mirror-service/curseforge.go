@@ -92,7 +92,14 @@ func (c *curseForge) admit(ip netip.Addr) bool {
 	}
 	q, found := c.sources[ip]
 	if !found && len(c.sources) >= 4096 {
-		return false
+		for k, item := range c.sources {
+			if item.active == 0 && !now.Before(item.until) {
+				delete(c.sources, k)
+			}
+		}
+		if len(c.sources) >= 4096 {
+			return false
+		}
 	}
 	if !now.Before(q.until) {
 		q.until = now.Add(time.Minute)

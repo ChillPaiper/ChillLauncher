@@ -168,6 +168,9 @@ fn collect_java_installations() -> Vec<JavaInstallation> {
             ':'
         };
         for part in path_var.split(sep) {
+            if part.is_empty() || !Path::new(part).is_absolute() {
+                continue;
+            }
             let bin = if cfg!(target_os = "windows") {
                 Path::new(part).join("bin").join("java.exe")
             } else {
@@ -194,15 +197,12 @@ fn collect_java_installations() -> Vec<JavaInstallation> {
         }
     }
 
-    // 4. Fallback "java" command
+    // 4. Fallback "java" command (POSIX only; Windows already checked absolute PATH entries above
+    // and avoids running a stray java.exe from the launcher's current directory).
+    #[cfg(not(windows))]
     if list.is_empty() {
         let mut cmd = std::process::Command::new("java");
         cmd.arg("-version");
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
         if let Ok(output) = cmd.output() {
             if !output.status.success() {
                 return list;

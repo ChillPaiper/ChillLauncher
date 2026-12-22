@@ -193,7 +193,7 @@ func checkConflict(ownAllowed bool, name string, pool netip.Prefix) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd, e := winsystem.Command(ctx, "WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "@(Get-NetRoute -AddressFamily IPv4 | Select-Object DestinationPrefix,InterfaceAlias) | ConvertTo-Json -Compress")
+	cmd, e := winsystem.Command(ctx, "WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "ConvertTo-Json -InputObject @(Get-NetRoute -AddressFamily IPv4 | Select-Object DestinationPrefix,InterfaceAlias) -Compress")
 	if e != nil {
 		return e
 	}
@@ -337,12 +337,16 @@ func (device *Device) configureRoomRules(slot byte, port uint16) error {
 	}
 	device.rules = "ChillLauncherRoom-" + rand.Text()
 	if slot == 1 && port != 0 {
-		if e := command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name="+device.rules+"-Minecraft", "dir=in", "action=allow", "protocol=TCP", fmt.Sprintf("localport=%d", port), "localip=10.10.0.1", "remoteip=10.10.0.0/28", "profile=any", "enable=yes"); e != nil {
+		mcRule := device.rules + "-Minecraft"
+		mcScript := fmt.Sprintf("$ErrorActionPreference='Stop'; New-NetFirewallRule -Name '%s' -DisplayName '%s' -Direction Inbound -Action Allow -Protocol TCP -LocalPort %d -InterfaceAlias 'ChillAdapter' -LocalAddress 10.10.0.1 -RemoteAddress 10.10.0.0/28 -Profile Any | Out-Null", mcRule, mcRule, port)
+		if e := command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", mcScript); e != nil {
 			return e
 		}
 	}
 	device.dynamic = slot == 1 && port == 0
-	return command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name="+device.rules+"-Ping", "dir=in", "action=allow", "protocol=icmpv4:8,any", fmt.Sprintf("localip=10.10.0.%d", slot), "remoteip=10.10.0.0/28", "profile=any", "enable=yes")
+	pingRule := device.rules + "-Ping"
+	pingScript := fmt.Sprintf("$ErrorActionPreference='Stop'; New-NetFirewallRule -Name '%s' -DisplayName '%s' -Direction Inbound -Action Allow -Protocol ICMPv4 -IcmpType 8 -InterfaceAlias 'ChillAdapter' -LocalAddress 10.10.0.%d -RemoteAddress 10.10.0.0/28 -Profile Any | Out-Null", pingRule, pingRule, slot)
+	return command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", pingScript)
 }
 func (d *Device) Read(buffer []byte) (int, error) {
 	for {

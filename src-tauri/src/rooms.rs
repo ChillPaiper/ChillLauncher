@@ -691,6 +691,10 @@ async fn relay_tcp(
     }
 }
 
+async fn ws_send<S: SinkExt<Message> + Unpin>(sink: &mut S, message: Message) -> bool {
+    matches!(timeout(QUEUE_TIMEOUT, sink.send(message)).await, Ok(Ok(())))
+}
+
 async fn run_room_worker(
     app: AppHandle,
     generation: u64,
@@ -720,7 +724,7 @@ async fn run_room_worker(
         tokio::select! {
             changed = stop.changed() => {
                 if changed.is_err() || *stop.borrow() {
-                    let _ = ws_sink.send(Message::Close(None)).await;
+                    let _ = ws_send(&mut ws_sink, Message::Close(None)).await;
                     disconnect_reason.clear();
                     break;
                 }
@@ -730,7 +734,7 @@ async fn run_room_worker(
                     disconnect_reason = "Сервер комнат перестал отвечать".into();
                     break;
                 }
-                if ws_sink.send(Message::Ping(Vec::new().into())).await.is_err() {
+                if !ws_send(&mut ws_sink, Message::Ping(Vec::new().into())).await {
                     break;
                 }
                 let expired: Vec<String> = pending_guest.iter()
@@ -765,7 +769,7 @@ async fn run_room_worker(
                                 continue;
                             }
                         }
-                        if ws_sink.send(message).await.is_err() { break; }
+                        if !ws_send(&mut ws_sink, message).await { break; }
                     }
                     None => break,
                 }
@@ -775,11 +779,11 @@ async fn run_room_worker(
                 match command {
                     PeerCommand::Signal { peer_id, signal } => {
                         let message = json!({"type":"signal","peerId":peer_id,"signal":signal});
-                        if ws_sink.send(Message::Text(message.to_string().into())).await.is_err() { break; }
+                        if !ws_send(&mut ws_sink, Message::Text(message.to_string().into())).await { break; }
                     }
                     PeerCommand::State { peer_id, ready } => {
                         let message = json!({"type":"p2p-state","peerId":peer_id,"ready":ready});
-                        if ws_sink.send(Message::Text(message.to_string().into())).await.is_err() { break; }
+                        if !ws_send(&mut ws_sink, Message::Text(message.to_string().into())).await { break; }
                     }
                     PeerCommand::Frame { peer_id, bytes } => {
                         let Ok((_, id, payload)) = parse_frame(&bytes) else { continue; };
@@ -819,7 +823,7 @@ async fn run_room_worker(
                     request_number = request_number.wrapping_add(1);
                     let request = request_number.to_string();
                     pending_guest.insert(request.clone(), PendingGuest { stream, created: Instant::now() });
-                    if ws_sink.send(Message::Text(json!({"type":"open","request":request}).to_string().into())).await.is_err() {
+                    if !ws_send(&mut ws_sink, Message::Text(json!({"type":"open","request":request}).to_string().into())).await {
                         break;
                     }
                 }
@@ -831,7 +835,7 @@ async fn run_room_worker(
                             id, result, &mut host_dials, &mut bridges,
                             &outbound_tx, &internal_tx, &mut children,
                         ) {
-                            if ws_sink.send(reply).await.is_err() { break; }
+                            if !ws_send(&mut ws_sink, reply).await { break; }
                             if bridges.contains_key(&id) {
                                 let _ = set_status_if_current(&app, generation, |s| s.error = None).await;
                             }
@@ -988,7 +992,7 @@ async fn run_room_worker(
                     }
                     Some(Ok(Message::Ping(payload))) => {
                         last_received = Instant::now();
-                        if ws_sink.send(Message::Pong(payload)).await.is_err() { break; }
+                        if !ws_send(&mut ws_sink, Message::Pong(payload)).await { break; }
                     }
                     Some(Ok(Message::Pong(_))) => { last_received = Instant::now(); }
                     Some(Ok(Message::Close(_))) | None => break,

@@ -300,8 +300,11 @@ fn install_fixed() -> Result<PathBuf, String> {
     if let Some(dir)=fixed_dir() {return Ok(dir)}
     let previous=staging.path().join("previous");
     let moved=match std::fs::symlink_metadata(&target) {
-        Ok(_) => { path_lock::pin_dir(&target).map_err(|e|e.to_string())?;
-            std::fs::rename(&target,&previous).map_err(|e|e.to_string())?;true }
+        Ok(_) => {
+            drop(path_lock::pin_dir(&target).map_err(|e|e.to_string())?);
+            std::fs::rename(&target,&previous).map_err(|e|e.to_string())?;
+            true
+        }
         Err(e) if e.kind()==std::io::ErrorKind::NotFound=>false,
         Err(e)=>return Err(e.to_string()),
     };

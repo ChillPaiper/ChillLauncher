@@ -188,7 +188,8 @@ mod unix {
         while input.len() <= chill_core::ssh::FILE_FRAME {
             let time=until.checked_duration_since(Instant::now()).context("Время чтения истекло")?;
             stream.set_read_timeout(Some(time))?;
-            let n=std::io::Read::read(&mut stream,&mut buf)?;
+            let max=(chill_core::ssh::FILE_FRAME+1-input.len()).min(buf.len());
+            let n=std::io::Read::read(&mut stream,&mut buf[..max])?;
             if n==0 {break}
             input.extend_from_slice(&buf[..n]);
             if buf[..n].contains(&b'\n') {break}

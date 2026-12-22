@@ -6,7 +6,7 @@ use super::path_lock;
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStringExt, OsStrExt};
 use windows_sys::Win32::{
-    Storage::FileSystem::GetLongPathNameW,
+    Storage::FileSystem::{GetFinalPathNameByHandleW, GetLongPathNameW},
     System::Com::CoTaskMemFree,
     UI::Shell::*,
 };
@@ -30,22 +30,45 @@ pub fn program_files() -> Vec<PathBuf>{
     [FOLDERID_ProgramFiles,FOLDERID_ProgramFilesX86].into_iter().filter_map(known_folder).collect()
 }
 
-// Resolve 8.3 aliases on the existing prefix, even when setup has yet to
-// create one or more trailing components.
+// Resolve 8.3 aliases and SUBST drives on the existing prefix, even when setup
+// has yet to create one or more trailing components.
 fn long_path(path:&Path) -> Result<PathBuf,String> {
+    use std::os::windows::io::AsRawHandle;
     let mut tail=Vec::new();
     for ancestor in path.ancestors() {
-        let src:Vec<u16>=ancestor.as_os_str().encode_wide().chain(Some(0)).collect();
-        let mut dest=vec![0u16;32768];
-        let n=unsafe {GetLongPathNameW(src.as_ptr(),dest.as_mut_ptr(),dest.len() as u32)} as usize;
-        if n>0 && n<dest.len() {
-            let mut result=PathBuf::from(OsString::from_wide(&dest[..n]));
-            for child in tail.into_iter().rev() {result.push(child);}
-            return Ok(result);
+        match path_lock::pin_dir(ancestor) {
+            Ok(handle) => {
+                let mut dest=vec![0u16;32768];
+                // VOLUME_NAME_DOS (0) | FILE_NAME_NORMALIZED (0)
+                let n=unsafe {GetFinalPathNameByHandleW(handle.as_raw_handle(),dest.as_mut_ptr(),dest.len() as u32,0)} as usize;
+                if n>0 && n<dest.len() {
+                    let resolved=OsString::from_wide(&dest[..n]).to_string_lossy().into_owned();
+                    let normalized=if let Some(rest)=resolved.strip_prefix(r"\\?\") {
+                        if rest.starts_with(r"UNC\") {
+                            return Err("Сетевые пути не поддерживаются.".into());
+                        }
+                        PathBuf::from(rest)
+                    } else {
+                        PathBuf::from(resolved)
+                    };
+                    let mut result=normalized;
+                    for child in tail.into_iter().rev() {result.push(child);}
+                    return Ok(result);
+                }
+                let src:Vec<u16>=ancestor.as_os_str().encode_wide().chain(Some(0)).collect();
+                let n=unsafe {GetLongPathNameW(src.as_ptr(),dest.as_mut_ptr(),dest.len() as u32)} as usize;
+                if n>0 && n<dest.len() {
+                    let mut result=PathBuf::from(OsString::from_wide(&dest[..n]));
+                    for child in tail.into_iter().rev() {result.push(child);}
+                    return Ok(result);
+                }
+                return Err(format!("{}: {}",path.display(),std::io::Error::last_os_error()));
+            }
+            Err(err) if err.kind()==std::io::ErrorKind::NotFound => {
+                tail.push(ancestor.file_name().ok_or("Недоступный путь")?);
+            }
+            Err(err) => return Err(format!("{}: {err}",path.display())),
         }
-        let err=std::io::Error::last_os_error();
-        if n>0 || err.kind()!=std::io::ErrorKind::NotFound {return Err(format!("{}: {err}",path.display()));}
-        tail.push(ancestor.file_name().ok_or("Недоступный путь")?);
     }
     Err("Не удалось проверить путь".into())
 }
@@ -63,11 +86,19 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     }
 }
 
+fn normalized_components(path:&Path) -> Vec<String> {
+    path.components().filter_map(|c| match c {
+        std::path::Component::CurDir => None,
+        _ => Some(c.as_os_str().to_string_lossy().to_lowercase().replace('/',r"\")),
+    }).collect()
+}
 pub fn same_path(a:&Path,b:&Path) -> bool {
-    a.to_string_lossy().to_lowercase().replace('/',r"\")==b.to_string_lossy().to_lowercase().replace('/',r"\")
+    normalized_components(a)==normalized_components(b)
 }
 pub fn within(path:&Path,root:&Path) -> bool {
-    path.ancestors().any(|a|same_path(a,root))
+    let p=normalized_components(path);
+    let r=normalized_components(root);
+    !r.is_empty() && p.len()>=r.len() && p[..r.len()]==r[..]
 }
 
 pub fn checked_directory(path: &Path) -> Result<PathBuf, String> {
@@ -183,13 +214,15 @@ pub fn directory_size(path: &Path) -> Result<u64, String> {
 mod tests {
     use super::*;
     fn root() -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
-            "chill-clean-test-{}-{}",
+            "chill-clean-test-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
-                .as_nanos()
+                .as_nanos(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         fs::create_dir(&root).unwrap();
         root
@@ -200,6 +233,14 @@ mod tests {
         let root = root();
         assert!(checked_directory(&root.join("..").join("elsewhere")).is_err());
         fs::remove_dir(root).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn trailing_and_duplicate_separators_match_protected_roots() {
+        assert!(same_path(Path::new(r"C:\Windows\"), Path::new(r"c:/windows")));
+        assert!(within(Path::new(r"C:\Windows\\System32\"), Path::new(r"C:\Windows")));
+        assert!(checked_directory(Path::new(r"C:\Windows\")).is_err());
+        assert!(checked_directory(Path::new(r"C:\Program Files\\")).is_err());
     }
     #[test]
     fn removes_nested_data_and_keeps_self() {

@@ -21,6 +21,6 @@ func main() {
 			log.Fatal(e)
 		}
 	}()
-	httpServer := http.Server{Addr: *listen, Handler: server, ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 8192, IdleTimeout: time.Minute}
+	httpServer := http.Server{Addr: *listen, Handler: server, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, MaxHeaderBytes: 8192, IdleTimeout: time.Minute}
 	log.Fatal(httpServer.ListenAndServe())
 }

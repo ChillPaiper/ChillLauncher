@@ -306,7 +306,10 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
     const time = now();
     const item = rate.get(key);
     if (item && time < item.until) return ++item.count > limit;
-    if (!item && rate.size >= 8192) return true;
+    if (!item && rate.size >= 8192) {
+      for (const [k, v] of rate) if (v.until <= time) rate.delete(k);
+      if (rate.size >= 8192) return true;
+    }
     rate.set(key, { count: 1, until: time + 60_000 });
     return false;
   }
@@ -439,7 +442,7 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
         if (limited(source, 'refresh', 30)) return sendJson(res, 429, { error: 'Слишком много запросов. Попробуйте позже.' });
         let body;
         try { body = JSON.parse(await readBody(req)); } catch { return sendJson(res, 400, { error: 'Некорректный запрос.' }); }
-        if (typeof body.refresh_token !== 'string' || !body.refresh_token || body.refresh_token.length > 16 * 1024) {
+        if (!body || typeof body !== 'object' || typeof body.refresh_token !== 'string' || !body.refresh_token || body.refresh_token.length > 16 * 1024) {
           return sendJson(res, 400, { error: 'Некорректный токен обновления.' });
         }
         try {

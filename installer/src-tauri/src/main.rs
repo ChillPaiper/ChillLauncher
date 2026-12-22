@@ -484,7 +484,9 @@ async fn download_java(window: Window) -> Result<String, String> {
     drop(writer);
     // Check both the signed publisher and the checksum of this specific JDK.
     // Hash the locked file, not just the preceding HTTP response.
+    use std::io::Seek;
     let mut locked=authenticode::verified_publisher(&msi_path,"Eclipse Foundation")?;
+    locked.rewind().map_err(|e|e.to_string())?;
     let mut hash=Sha256::new();
     let actual=std::io::copy(&mut locked,&mut hash).map_err(|e|e.to_string())?;
     if actual!=total_size || !format!("{:x}",hash.finalize()).eq_ignore_ascii_case(&artifact.checksum) {
