@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -40,6 +41,9 @@ var hosts = map[string]bool{
 	"maven.neoforged.net": true, "optifine.net": true,
 }
 
+var optifineFile = regexp.MustCompile(`^(preview_)?OptiFine_[A-Za-z0-9_][A-Za-z0-9_.]{0,150}\.jar$`)
+var generatedObject = regexp.MustCompile(`^[0-9a-f]{64}-[0-9a-f]{64}\.bin$`)
+
 func sourceURL(raw string) (*url.URL, error) {
 	if len(raw) > 4096 {
 		return nil, errors.New("URL too long")
@@ -52,21 +56,50 @@ func sourceURL(raw string) (*url.URL, error) {
 		return nil, errors.New("invalid upstream path")
 	}
 	if u.Hostname() == "optifine.net" {
-		if u.Path != "/downloads" && u.Path != "/adloadx" && u.Path != "/downloadx" {
+		query, err := url.ParseQuery(u.RawQuery)
+		if err != nil || u.ForceQuery {
+			return nil, errors.New("invalid OptiFine query")
+		}
+		switch u.Path {
+		case "/downloads":
+			if u.RawQuery != "" {
+				return nil, errors.New("no query permitted")
+			}
+		case "/adloadx", "/downloadx":
+			file := query.Get("f")
+			if len(query["f"]) != 1 || !optifineFile.MatchString(file) || strings.Contains(file, "..") {
+				return nil, errors.New("invalid OptiFine filename")
+			}
+			if u.Path == "/adloadx" {
+				if len(query) != 1 {
+					return nil, errors.New("unexpected OptiFine fields")
+				}
+			} else {
+				token, err := hex.DecodeString(query.Get("x"))
+				if err != nil || len(token) != 16 || len(query["x"]) != 1 || len(query) != 2 {
+					return nil, errors.New("invalid OptiFine download token")
+				}
+			}
+		default:
 			return nil, errors.New("unapproved OptiFine endpoint")
 		}
+		u.RawQuery = query.Encode()
 	} else if u.RawQuery != "" {
 		return nil, errors.New("upstream query not permitted")
 	}
+	u.RawPath = ""
+	u.Host = u.Hostname()
+	u.ForceQuery = false
 	return u, nil
 }
 
 type entry struct {
-	Size    int64     `json:"size"`
-	Type    string    `json:"type"`
-	Updated time.Time `json:"updated"`
-	SHA256  string    `json:"sha256"`
-	SHA1    string    `json:"sha1,omitempty"`
+	Versioned bool      `json:"versioned,omitempty"`
+	Size      int64     `json:"size"`
+	Type      string    `json:"type"`
+	Updated   time.Time `json:"updated"`
+	SHA256    string    `json:"sha256"`
+	SHA1      string    `json:"sha1,omitempty"`
 }
 type cache struct {
 	root           string
@@ -111,11 +144,23 @@ func newCache(root string, limit int64) (*cache, error) {
 			if len(via) >= 4 {
 				return errors.New("too many redirects")
 			}
-			_, e := sourceURL(r.URL.String())
-			return e
+			target, e := sourceURL(r.URL.String())
+			if e != nil {
+				return e
+			}
+			if !c.permitted(target) {
+				return upstreamStatus(451)
+			}
+			r.URL = target
+			return nil
 		}}
 	c.community = communityClient()
-	files, _ := os.ReadDir(root)
+	files, err := os.ReadDir(root)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	live := make(map[string]bool)
 	for _, f := range files {
 		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
 			continue
@@ -137,9 +182,13 @@ func newCache(root string, limit int64) (*cache, error) {
 		if e != nil || len(data) > 8192 || json.Unmarshal(data, &v) != nil {
 			continue
 		}
-		info, e := os.Lstat(c.path(key))
+		if digest, err := hex.DecodeString(v.SHA256); err != nil || len(digest) != sha256.Size {
+			continue
+		}
+		object := c.object(key, v)
+		info, e := os.Lstat(object)
 		if e == nil && info.Mode().IsRegular() && info.Size() == v.Size && v.Size > 0 && v.Size <= maxFile {
-			file, e := os.Open(c.path(key))
+			file, e := os.Open(object)
 			if e != nil {
 				continue
 			}
@@ -147,14 +196,28 @@ func newCache(root string, limit int64) (*cache, error) {
 			_, e = io.Copy(hash, file)
 			file.Close()
 			if e == nil && hex.EncodeToString(hash.Sum(nil)) == v.SHA256 {
+				live[filepath.Base(object)] = true
 				c.entries[key] = v
 			} else {
-				_ = os.Remove(c.path(key))
+				_ = os.Remove(object)
 				_ = os.Remove(filepath.Join(root, f.Name()))
 			}
 		}
 	}
+	// A crash before publishing a new metadata pointer can only leave an
+	// unreferenced generation. The process owns the cache lock here.
+	for _, f := range files {
+		if f.Type().IsRegular() && generatedObject.MatchString(f.Name()) && !live[f.Name()] {
+			_ = os.Remove(filepath.Join(root, f.Name()))
+		}
+	}
 	return c, nil
+}
+func (c *cache) object(key string, v entry) string {
+	if v.Versioned {
+		return c.path(key + "-" + v.SHA256)
+	}
+	return c.path(key)
 }
 func (c *cache) path(key string) string { return filepath.Join(c.root, key+".bin") }
 func isMetadata(u *url.URL) bool {
@@ -167,7 +230,7 @@ func (c *cache) permitted(u *url.URL) bool {
 	if u.Hostname() == "resources.download.minecraft.net" {
 		return c.game
 	}
-	if (u.Hostname() == "piston-data.mojang.com" || u.Hostname() == "launcher.mojang.com") && strings.HasSuffix(u.Path, ".jar") {
+	if (u.Hostname() == "piston-data.mojang.com" || u.Hostname() == "launcher.mojang.com") && strings.HasSuffix(strings.ToLower(u.Path), ".jar") {
 		return c.game
 	}
 	return true
@@ -200,7 +263,7 @@ func (c *cache) evictWithSpace(required int64, available func(string) (int64, er
 		if total+c.reserved+required <= c.limit && free-required-c.reserved >= 1<<30 {
 			break
 		}
-		if e := os.Remove(c.path(x.key)); e != nil && !errors.Is(e, os.ErrNotExist) {
+		if e := os.Remove(c.object(x.key, x.v)); e != nil && !errors.Is(e, os.ErrNotExist) {
 			return e
 		}
 		_ = os.Remove(filepath.Join(c.root, x.key+".json"))
@@ -220,14 +283,16 @@ func (c *cache) evictWithSpace(required int64, available func(string) (int64, er
 	return nil
 }
 func (c *cache) get(ctx context.Context, u *url.URL) (string, entry, error) {
-	digest := sha256.Sum256([]byte(u.String()))
-	key := hex.EncodeToString(digest[:])
+	if !c.permitted(u) {
+		return "", entry{}, upstreamStatus(451)
+	}
+	key := driveKey(u)
 	for {
 		c.mu.Lock()
 		old, exists := c.entries[key]
 		if exists && (!isMetadata(u) || time.Since(old.Updated) < 15*time.Minute) {
 			c.mu.Unlock()
-			return c.path(key), old, nil
+			return c.object(key, old), old, nil
 		}
 		if done := c.active[key]; done != nil {
 			c.mu.Unlock()
@@ -250,12 +315,12 @@ func (c *cache) get(ctx context.Context, u *url.URL) (string, entry, error) {
 		defer func() { <-c.slots }()
 		file, v, e := c.fetch(ctx, u, key)
 		if e != nil && exists {
-			return c.path(key), old, nil
+			return c.object(key, old), old, nil
 		}
 		return file, v, e
 	}
 }
-func (c *cache) fetchFrom(ctx context.Context, source, target *url.URL, key, expectedSHA1 string, client *http.Client) (string, entry, error) {
+func (c *cache) fetchFrom(ctx context.Context, cancel context.CancelFunc, source, target *url.URL, key, expectedSHA1 string, client *http.Client) (string, entry, error) {
 	u := source
 	request, e := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if e != nil {
@@ -338,9 +403,7 @@ func (c *cache) fetchFrom(ctx context.Context, source, target *url.URL, key, exp
 	if e = c.evict(size); e != nil {
 		return "", entry{}, e
 	}
-	if e = os.Rename(temp.Name(), c.path(key)); e != nil {
-		return "", entry{}, e
-	}
+	v.Versioned = true
 	data, _ := json.Marshal(v)
 	metadataTemp, e := os.CreateTemp(c.root, ".metadata-")
 	if e != nil {
@@ -350,15 +413,33 @@ func (c *cache) fetchFrom(ctx context.Context, source, target *url.URL, key, exp
 	if _, e = metadataTemp.Write(data); e == nil {
 		e = metadataTemp.Sync()
 	}
-	_ = metadataTemp.Close()
+	if ce := metadataTemp.Close(); e == nil {
+		e = ce
+	}
 	if e != nil {
 		return "", entry{}, e
 	}
+	// Publish immutable bytes first. A single atomic manifest replacement
+	// commits the generation, so fallback never mixes old and new content.
+	old, exists := c.entries[key]
+	previous, next := c.object(key, old), c.object(key, v)
+	if !exists || previous != next {
+		if e = os.Rename(temp.Name(), next); e != nil {
+			return "", entry{}, e
+		}
+	}
 	if e = os.Rename(metadataTemp.Name(), filepath.Join(c.root, key+".json")); e != nil {
+		if !exists || previous != next {
+			_ = os.Remove(next)
+		}
 		return "", entry{}, e
 	}
 	c.entries[key] = v
-	return c.path(key), v, nil
+	cancel() // Other sources check ctx under the same lock before committing.
+	if exists && previous != next {
+		_ = os.Remove(previous)
+	}
+	return next, v, nil
 }
 func (c *cache) serveFile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {

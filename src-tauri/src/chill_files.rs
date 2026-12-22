@@ -14,7 +14,7 @@ struct Server {
 impl Server {
     async fn request(&self, mut params: Value) -> Result<Value, String> {
         params["server_id"] = json!(self.id);
-        crate::chillserver::chill_manage(
+        crate::chillserver::dispatch(
             self.host.clone(),
             "files".into(),
             self.name.clone(),

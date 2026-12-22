@@ -1,5 +1,42 @@
 //! The update endpoint and installer origin are fixed; no frontend URL is executed.
 use futures::StreamExt;
+use ed25519_dalek::{Signature, VerifyingKey};
+
+#[cfg(windows)]
+#[path = "../../setup-common/authenticode.rs"]
+mod authenticode;
+
+// Only public verification material is included in the launcher. No runtime override.
+const VERIFY_KEY: Option<&str> = option_env!("CHILL_UPDATE_PUBLIC_KEY");
+const PUBLISHER: Option<&str> = option_env!("CHILL_UPDATE_SIGNER_SHA256");
+const NOT_CONFIGURED: &str = "Для этой сборки автообновления отключены. Обнови лаунчер через GitHub Releases.";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SignedRelease {
+    release: Release,
+    signature: String,
+}
+
+fn check_signature(signed: SignedRelease, key_hex: &str) -> Result<Release, String> {
+    let bad = "Не удалось проверить подпись обновления";
+    let key: [u8;32] = hex::decode(key_hex).map_err(|_| bad)?.try_into().map_err(|_| bad)?;
+    let key = VerifyingKey::from_bytes(&key).map_err(|_| bad)?;
+    let signature = Signature::from_slice(&hex::decode(signed.signature).map_err(|_| bad)?)
+        .map_err(|_| bad)?;
+    let r = signed.release;
+    r.validate()?;
+    // The identical ASCII format is used in design/sign-update.py.
+    let msg = format!("ChillLauncher/v1\n{}\n{}\n{}\n{}\n",r.version,r.url,r.sha256,r.size);
+    key.verify_strict(msg.as_bytes(), &signature).map_err(|_| bad)?;
+    Ok(r)
+}
+
+fn pinned_publisher() -> Result<&'static str, String> {
+    PUBLISHER.filter(|s| s.len()==64 && s.bytes().all(|c|c.is_ascii_hexdigit()))
+        .ok_or_else(|| NOT_CONFIGURED.to_string())
+}
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -70,7 +107,7 @@ impl Release {
             || !url.username().is_empty()
             || url.password().is_some()
             || url.fragment().is_some()
-            || url.path() != expected
+            || self.url != format!("{ORIGIN}{expected}") || url.path() != expected
         {
             return Err("Invalid launcher update metadata".into());
         }
@@ -89,9 +126,11 @@ fn client(timeout: u64) -> Result<reqwest::Client, String> {
 }
 
 async fn latest() -> Result<Release, String> {
+    let key = VERIFY_KEY.ok_or(NOT_CONFIGURED)?;
+    pinned_publisher()?;
     let response = client(20)?
         .get(format!(
-            "{ORIGIN}/launcher/latest.json?check={}",
+            "{ORIGIN}/launcher/latest.signed.json?check={}",
             uuid::Uuid::new_v4()
         ))
         .header(reqwest::header::CACHE_CONTROL, "no-cache")
@@ -109,9 +148,7 @@ async fn latest() -> Result<Release, String> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    let release: Release = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    release.validate()?;
-    Ok(release)
+    check_signature(serde_json::from_slice(&bytes).map_err(|e| e.to_string())?, key)
 }
 
 #[tauri::command]
@@ -221,6 +258,21 @@ pub async fn install_launcher_update(
         tokio::fs::rename(&part, &executable)
             .await
             .map_err(|e| e.to_string())?;
+        // A second digest check is performed on the same locked file inspected by
+        // WinVerifyTrust. No writable or delete-sharing handle may coexist.
+        #[cfg(windows)]
+        let (_parents, _file) = {
+            use std::io::{Seek, SeekFrom};
+            let parents = authenticode::lock_parent_dirs(&executable)?;
+            let mut file = authenticode::verified_sha256(&executable, pinned_publisher()?)?;
+            file.seek(SeekFrom::Start(0)).map_err(|e|e.to_string())?;
+            let mut hasher = Sha256::new();
+            if std::io::copy(&mut file, &mut hasher).map_err(|e|e.to_string())? != release.size
+                || !hex::encode(hasher.finalize()).eq_ignore_ascii_case(&release.sha256) {
+                return Err("Контрольная сумма установщика изменилась".into());
+            }
+            (parents,file)
+        };
         // Let the installer prefill a validated existing installation directory.
         let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let install_dir = current_exe
@@ -252,10 +304,24 @@ mod tests {
     fn release() -> Release {
         Release {
             version: "1.7.8".into(),
-            url: format!("{ORIGIN}/release-1.7.8/ChillLauncher-Setup-1.7.8.exe?build=ui"),
+            url: format!("{ORIGIN}/release-1.7.8/ChillLauncher-Setup-1.7.8.exe"),
             sha256: "a".repeat(64),
             size: 32_000_000,
         }
+    }
+    #[test]
+    fn release_signature_binds_all_fields() {
+        use ed25519_dalek::{Signer,SigningKey};
+        let sk = SigningKey::from_bytes(&[7;32]); // deterministic fixture
+        let key = hex::encode(sk.verifying_key().to_bytes());
+        let r = release();
+        let sig = hex::encode(sk.sign(format!("ChillLauncher/v1\n{}\n{}\n{}\n{}\n",r.version,r.url,r.sha256,r.size).as_bytes()).to_bytes());
+        let signed = |r:Release| SignedRelease {release:r,signature:sig.clone()};
+        assert!(check_signature(signed(r.clone()), &key).is_ok());
+        let mut changed = r.clone();
+        changed.size+=1;
+        assert!(check_signature(signed(changed), &key).is_err());
+        assert!(check_signature(signed(r), "").is_err());
     }
     #[test]
     fn compares_numeric_versions() {

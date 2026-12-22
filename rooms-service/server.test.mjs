@@ -161,6 +161,12 @@ test('sends the host world port to joining guests', async () => {
 });
 
 test('only a loopback Caddy connection can supply the room quota identity', () => {
+  const source = ip => sourceForRequest({
+    socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-relay-client-ip': ip },
+  });
+  assert.equal(source('::ffff:192.0.2.1'), source('192.0.2.1'));
+  assert.equal(source('2001:db8:1::1'), source('2001:db8:1::ffff'));
+  assert.notEqual(source('2001:db8:1::1'), source('2001:db8:2::1'));
   assert.equal(sourceForRequest({
     socket: { remoteAddress: '203.0.113.10' },
     headers: { 'x-relay-client-ip': '198.51.100.10', 'cf-connecting-ip': '198.51.100.11' },
@@ -168,7 +174,7 @@ test('only a loopback Caddy connection can supply the room quota identity', () =
   assert.equal(sourceForRequest({
     socket: { remoteAddress: '127.0.0.1' },
     headers: { 'x-relay-client-ip': '2001:0DB8:0:0:0:0:0:1' },
-  }), '2001:db8::1');
+  }), '2001:db8:0:0::/64');
   assert.equal(sourceForRequest({
     socket: { remoteAddress: '127.0.0.1' },
     headers: { 'x-relay-client-ip': '198.51.100.10, 198.51.100.11' },

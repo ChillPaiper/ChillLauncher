@@ -2,13 +2,13 @@ rooms.chillpaiper.ru {
     @vpn path /vpn/v1/*
     handle @vpn {
         reverse_proxy 127.0.0.1:9089 {
-            header_up X-Relay-Client-IP {remote_host}
+            header_up X-Relay-Client-IP {client_ip}
         }
     }
     @rooms path /rooms /rooms/*
     handle @rooms {
         reverse_proxy 127.0.0.1:8788 {
-            header_up X-Relay-Client-IP {remote_host}
+            header_up X-Relay-Client-IP {client_ip}
         }
     }
     handle {

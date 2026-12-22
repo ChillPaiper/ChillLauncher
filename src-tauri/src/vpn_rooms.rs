@@ -192,71 +192,120 @@ fn prepare_helper(folder: &std::path::Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 #[cfg(windows)]
-fn start_helper(helper: &std::path::Path, config: &std::path::Path) -> Result<(), String> {
-    use std::os::windows::fs::OpenOptionsExt;
-    #[link(name = "shell32")]
-    extern "system" {
-        fn ShellExecuteW(
-            hwnd: usize,
-            operation: *const u16,
-            file: *const u16,
-            parameters: *const u16,
-            directory: *const u16,
-            show: i32,
-        ) -> isize;
+fn elevate_helper(helper: PathBuf, pipe_name: String) -> Result<(u32, std::os::windows::io::OwnedHandle), String> {
+    use std::os::windows::{fs::{MetadataExt,OpenOptionsExt},io::FromRawHandle,ffi::OsStrExt};
+    use windows_sys::Win32::{
+        Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT,FILE_FLAG_OPEN_REPARSE_POINT,FILE_FLAG_BACKUP_SEMANTICS,FILE_READ_ATTRIBUTES,FILE_SHARE_READ,FILE_SHARE_WRITE},
+        System::Threading::GetProcessId,
+        UI::Shell::{ShellExecuteExW,SHELLEXECUTEINFOW,SEE_MASK_NOASYNC,SEE_MASK_NOCLOSEPROCESS},
+    };
+
+    // Do not allow a helper or a containing directory to be replaced during
+    // verification, UAC, or process creation. Open reparse points themselves.
+    let mut held = Vec::new();
+    let mut ancestors:Vec<_> = helper.ancestors().skip(1).filter(|p| p.parent().is_some()).collect();
+    ancestors.reverse();
+    for dir in ancestors {
+        let handle=std::fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ|FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir).map_err(|e|e.to_string())?;
+        let meta=handle.metadata().map_err(|e|e.to_string())?;
+        if !meta.is_dir() || meta.file_attributes()&FILE_ATTRIBUTE_REPARSE_POINT !=0 {
+            return Err("Недопустимый каталог сетевого помощника".into());
+        }
+        held.push(handle);
     }
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
+    let mut lock=std::fs::OpenOptions::new().read(true)
+        .share_mode(FILE_SHARE_READ).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&helper).map_err(|e|e.to_string())?;
+    let meta=lock.metadata().map_err(|e|e.to_string())?;
+    if !meta.is_file() || meta.file_attributes()&FILE_ATTRIBUTE_REPARSE_POINT!=0 || meta.len()!=HELPER.len() as u64 {
+        return Err("Недопустимый сетевой помощник".into());
     }
-    // Keep a read-only, non-deletable handle through the UAC launch, so the
-    // verified helper cannot be swapped between checksum verification and load.
-    let mut lock = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(helper)
-        .map_err(|e| e.to_string())?;
-    let mut hash = Sha256::new();
-    std::io::copy(&mut lock, &mut hash).map_err(|e| e.to_string())?;
-    if hash.finalize() != Sha256::digest(HELPER) {
+    let mut hash=Sha256::new();
+    std::io::copy(&mut lock,&mut hash).map_err(|e|e.to_string())?;
+    if hash.finalize()!=Sha256::digest(HELPER) {
         return Err("Проверка сетевого помощника не пройдена".into());
     }
-    let operation = wide("runas");
-    let file = wide(&helper.to_string_lossy());
-    let params = wide(&format!("--control-file \"{}\"", config.display()));
-    let result = unsafe {
-        ShellExecuteW(
-            0,
-            operation.as_ptr(),
-            file.as_ptr(),
-            params.as_ptr(),
-            std::ptr::null(),
-            0,
+    let operation: Vec<_>="runas\0".encode_utf16().collect();
+    let file:Vec<_>=helper.as_os_str().encode_wide().chain([0]).collect();
+    let params: Vec<_>=format!("--launcher-pid {} --control-pipe {pipe_name}\0",std::process::id()).encode_utf16().collect();
+    let mut sys_buf = [0u16; 32768];
+    let sys_len = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+            sys_buf.as_mut_ptr(),
+            sys_buf.len() as u32,
         )
+    } as usize;
+    if sys_len == 0 || sys_len >= sys_buf.len() {
+        return Err("Не удалось определить системную папку Windows".into());
+    }
+    let mut sys_dir = sys_buf[..sys_len].to_vec();
+    sys_dir.push(0);
+    let mut info=SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC|SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: operation.as_ptr(),
+        lpFile:file.as_ptr(),
+        lpParameters:params.as_ptr(),
+        lpDirectory:sys_dir.as_ptr(),
+        ..Default::default()
     };
-    if result <= 32 {
+    // SAFETY: all pointers point into live, NUL-terminated buffers until the call returns.
+    if unsafe{ShellExecuteExW(&mut info)}==0 || info.hProcess.is_null(){
         return Err("Windows не разрешила запуск сетевого помощника. Разреши создание виртуального адаптера в окне Windows.".into());
     }
-    Ok(())
+    // SAFETY: SEE_MASK_NOCLOSEPROCESS transfers the non-null process handle to this caller.
+    let process=unsafe{std::os::windows::io::OwnedHandle::from_raw_handle(info.hProcess)};
+    let pid=unsafe{GetProcessId(info.hProcess)};
+    if pid==0 {return Err("Не удалось определить процесс сетевого помощника".into())}
+    Ok((pid,process))
 }
+
+#[cfg(windows)]
+async fn start_helper(helper: PathBuf, config:Vec<u8>) -> Result<(),String>{
+    use tokio::net::windows::named_pipe::ServerOptions;
+    use windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId;
+    use std::os::windows::io::AsRawHandle;
+
+    // The secret never touches the file system, argv or environment. First
+    // create the pipe, then give only the helper process its one-time token.
+    let name=format!(r"\\.\pipe\ChillLauncher-VPN-{}",uuid::Uuid::new_v4().simple());
+    let mut pipe=ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true)
+        .max_instances(1).create(&name).map_err(|e|e.to_string())?;
+    let (pid,_child)=tokio::task::spawn_blocking(move||elevate_helper(helper,name)).await.map_err(|e|e.to_string())??;
+    timeout(Duration::from_secs(15),async{
+        pipe.connect().await.map_err(|e|e.to_string())?;
+        let mut peer=0;
+        // SAFETY: the connected pipe handle and writable PID remain valid throughout the call.
+        if unsafe{GetNamedPipeClientProcessId(pipe.as_raw_handle(),&mut peer)}==0 || peer!=pid{
+            return Err("Неизвестный клиент канала сетевого помощника".to_string());
+        }
+        pipe.write_all(&config).await.map_err(|e|e.to_string())?;
+        if pipe.read_u8().await.map_err(|e|e.to_string())?!=1{
+            return Err("Сетевой помощник отклонил параметры подключения".into());
+        }
+        Ok(())
+    }).await.map_err(|_|"Сетевой помощник не ответил вовремя".to_string())?
+}
+
 #[cfg(target_os = "linux")]
-fn start_helper(helper: &std::path::Path, config: &std::path::Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(helper, std::fs::Permissions::from_mode(0o700))
-        .map_err(|e| e.to_string())?;
-    // The control channel and networking stay unprivileged. Only creation of
-    // the transient TUN uses a one-shot polkit prompt in the Go adapter.
-    let mut command = std::process::Command::new(helper);
-    crate::platform::clean_child_env(&mut command);
-    let mut child = command
-        .arg("--control-file")
-        .arg(config)
-        .stdin(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Не удалось запустить сетевой помощник ({e})"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+async fn start_helper(helper: PathBuf, config: Vec<u8>) -> Result<(), String> {
+    tokio::task::spawn_blocking(move||{
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&helper,std::fs::Permissions::from_mode(0o700)).map_err(|e|e.to_string())?;
+        let mut command=std::process::Command::new(helper);
+        crate::platform::clean_child_env(&mut command);
+        let mut child=command.arg("--launcher-pid").arg(std::process::id().to_string())
+            .stdin(std::process::Stdio::piped())
+            .spawn().map_err(|e|format!("Не удалось запустить сетевой помощник ({e})"))?;
+        let result=child.stdin.take().ok_or_else(||"Нет канала сетевого помощника".to_string())
+            .and_then(|mut pipe|pipe.write_all(&config).map_err(|e|e.to_string()));
+        std::thread::spawn(move||{let _=child.wait();});
+        result
+    }).await.map_err(|e|e.to_string())?
 }
 
 // Keep partially read frames when select! picks a simultaneous command.
@@ -323,35 +372,10 @@ async fn helper(
         uuid::Uuid::new_v4().simple(),
         uuid::Uuid::new_v4().simple()
     );
-    let bootstrap = folder.join(format!("session-{}.json", uuid::Uuid::new_v4()));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&bootstrap)
-        .map_err(|e| e.to_string())?;
-    file.write_all(
-        serde_json::to_vec(
-            &json!({"port":listener.local_addr().map_err(|e|e.to_string())?.port(),"token":token}),
-        )
-        .map_err(|e| e.to_string())?
-        .as_slice(),
-    )
-    .map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())?;
-    drop(file);
-    let config = bootstrap.clone();
-    let launched = tokio::task::spawn_blocking(move || start_helper(&executable, &config))
-        .await
-        .map_err(|e| e.to_string());
-    match launched {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) | Err(error) => {
-            let _ = std::fs::remove_file(&bootstrap);
-            return Err(error);
-        }
-    }
+    let mut config=serde_json::to_vec(&json!({"port":listener.local_addr().map_err(|e|e.to_string())?.port(),"token":token})).map_err(|e|e.to_string())?;
+    config.push(b'\n');
+    start_helper(executable,config).await?;
     let stream = timeout(Duration::from_secs(25), authenticated(&listener, &token)).await;
-    let _ = std::fs::remove_file(&bootstrap);
     let stream = stream.map_err(|_| "Сетевой помощник не ответил вовремя".to_string())??;
     let (control, mut commands) = mpsc::channel::<Value>(16);
     let helper_id = {

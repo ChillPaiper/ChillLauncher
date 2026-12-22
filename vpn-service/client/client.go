@@ -5,6 +5,7 @@ package client
 import (
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,6 +84,7 @@ type link struct {
 	direct    time.Time
 }
 type engine struct {
+	retired        map[[32]byte]bool
 	pendingTickets []roomTicket
 	ticketHost     string
 	pathFailure    error
@@ -141,7 +143,7 @@ func runSession(ctx context.Context, url string, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	if cfg.Factory == nil || cfg.OnStatus == nil || (cfg.Mode != "host" && cfg.Mode != "guest") || (cfg.Mode == "guest" && !persistent && !broker.CodePattern.MatchString(cfg.Code)) {
+	if !protocol.ValidRoomPort(cfg.Port, cfg.Mode == "host" && cfg.DirectOnly) || cfg.Factory == nil || cfg.OnStatus == nil || (cfg.Mode != "host" && cfg.Mode != "guest") || (cfg.Mode == "guest" && !persistent && !broker.CodePattern.MatchString(cfg.Code)) {
 		return errors.New("invalid room settings")
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -319,7 +321,7 @@ func runSession(ctx context.Context, url string, cfg Config) error {
 					if err := cfg.bindTicket(&next, ticket, false); err != nil {
 						return err
 					}
-					if next.Permanent != welcome.Permanent || next.Room != welcome.Room || next.Slot != welcome.Slot || next.Port != welcome.Port || next.Token != welcome.Token || next.UDPKey != welcome.UDPKey || (cfg.DirectOnly && next.SignedProfile != welcome.SignedProfile) {
+					if next.Permanent != welcome.Permanent || next.Room != welcome.Room || next.Slot != welcome.Slot || next.Port != welcome.Port || next.Token != welcome.Token || next.UDPID != welcome.UDPID || next.UDPKey != welcome.UDPKey || (cfg.DirectOnly && next.SignedProfile != welcome.SignedProfile) {
 						return errors.New("Сервер изменил адрес комнаты. Войди в комнату снова.")
 					}
 					if e = engine.members(next.Members); e != nil {
@@ -394,6 +396,10 @@ func publicError(e error) error {
 		switch failure.message {
 		case "invite invalid or host unavailable":
 			return errors.New("Сервер выключен или код комнаты недействителен.")
+		case "missing udp id":
+			return errors.New("Обнови координатор комнат. Нужна поддержка отдельного идентификатора UDP.")
+		case "invalid room port":
+			return errors.New("Для мира выбери порт 1024–65535, кроме 3389, 5985 и 5986.")
 		case "server room already active":
 			return errors.New("Комната этого сервера уже запущена.")
 		case "direct-only mode mismatch":
@@ -420,6 +426,7 @@ func handshake(ctx context.Context, endpoint string, message broker.Join, route 
 		return nil, broker.Welcome{}, err
 	}
 	conn.SetReadLimit(64 << 10)
+	message.SplitUDP = true
 	data, _ := json.Marshal(message)
 	if err = conn.Write(dialCtx, websocket.MessageText, data); err == nil {
 		var kind websocket.MessageType
@@ -440,7 +447,20 @@ func handshake(ctx context.Context, endpoint string, message broker.Join, route 
 		conn.CloseNow()
 		return nil, welcome, err
 	}
-	if message.DirectOnly != welcome.DirectOnly || (welcome.DirectOnly && (welcome.Port < 1024 || (message.Type == "create" && welcome.Port != message.Port))) {
+	// Do not downgrade to placing a control credential in a UDP frame.
+	udpID, udpErr := hex.DecodeString(welcome.UDPID)
+	token, tokenErr := hex.DecodeString(welcome.Token)
+	if udpErr != nil || tokenErr != nil || len(udpID) != 16 || len(token) != 16 || [16]byte(token) == [16]byte(udpID) {
+		// Release the lease on an old broker instead of leaving a stale room.
+		conn.Write(dialCtx, websocket.MessageText, []byte(`{"type":"leave"}`))
+		conn.CloseNow()
+		return nil, broker.Welcome{}, &roomError{"missing udp id"}
+	}
+	if !protocol.ValidRoomPort(welcome.Port, welcome.DirectOnly) || !protocol.ValidRoomPort(welcome.WorldPort, false) || (welcome.Port != 0 && welcome.WorldPort != 0) || (message.Type == "create" && welcome.Port != message.Port) {
+		conn.CloseNow()
+		return nil, broker.Welcome{}, &roomError{"invalid room port"}
+	}
+	if message.DirectOnly != welcome.DirectOnly {
 		conn.CloseNow()
 		return nil, broker.Welcome{}, &roomError{"direct-only mode mismatch"}
 	}
@@ -475,7 +495,7 @@ func (e *engine) connection(ctx context.Context, conn *websocket.Conn) <-chan er
 				}
 			}
 			var update broker.Update
-			if json.Unmarshal(data, &update) != nil || update.Type != "members" {
+			if json.Unmarshal(data, &update) != nil || update.Type != "members" || !protocol.ValidRoomPort(update.WorldPort, false) || (update.WorldPort != 0 && e.welcome.Port != 0) {
 				report(errors.New("invalid coordinator update"))
 				return
 			}
@@ -561,8 +581,8 @@ func (e *engine) updateMembers(members []broker.Member, left byte) error {
 		if err := broker.ValidateProfile(member.Profile); err != nil {
 			return err
 		}
-		key, err := base64.StdEncoding.DecodeString(member.Public)
-		if err != nil || len(key) != 32 {
+		key, err := protocol.ParsePublic(member.Public)
+		if err != nil {
 			return errors.New("invalid peer public key")
 		}
 		if member.Slot == 1 {
@@ -586,9 +606,12 @@ func (e *engine) updateMembers(members []broker.Member, left byte) error {
 		if e.cfg.Tickets && e.cfg.Mode == "host" && !e.admitGuest(member) {
 			continue
 		}
+		if e.retired[key] {
+			continue
+		}
 		peer := e.links[member.Slot]
 		if peer == nil || peer.public != member.Public {
-			cipher, err := e.makeCipher(key, member.Slot)
+			cipher, err := e.makeCipher(key[:], member.Slot)
 			if err != nil {
 				return err
 			}
@@ -631,6 +654,22 @@ func (e *engine) updateMembers(members []broker.Member, left byte) error {
 				}
 				next[slot] = p
 			}
+		}
+	}
+	// A peer that reconnects with its lease retains the existing link.
+	// Once discarded, its session key must never be treated as a fresh link.
+	for slot, old := range e.links {
+		if next[slot] == old {
+			continue
+		}
+		if key, err := protocol.ParsePublic(old.public); err == nil {
+			if len(e.retired) >= 8192 {
+				return errors.New("room key history full, reconnect")
+			}
+			if e.retired == nil {
+				e.retired = make(map[[32]byte]bool)
+			}
+			e.retired[key] = true
 		}
 	}
 	e.ownEndpoint = observed
@@ -840,7 +879,7 @@ func (e *engine) traverse(ctx context.Context) {
 				}
 			}
 			counter++
-			if bind, err := broker.Binding(e.welcome.Token, key, counter); err == nil {
+			if bind, err := broker.Binding(e.welcome.UDPID, key, counter); err == nil {
 				_, _ = e.udp.WriteToUDP(bind, coordinator)
 			}
 		}

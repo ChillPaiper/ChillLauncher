@@ -1,4 +1,6 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=CHILL_UPDATE_PUBLIC_KEY");
+    println!("cargo:rerun-if-env-changed=CHILL_UPDATE_SIGNER_SHA256");
     println!("cargo:rerun-if-env-changed=CHILL_DEB_PATH");
     let deb = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("chillserver.deb");
     if let Some(path) = std::env::var_os("CHILL_DEB_PATH") {

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"chilllauncher/vpn/protocol"
 	"context"
 	"net"
 	"strconv"
@@ -20,7 +21,7 @@ func lanPort(data string) uint16 {
 		return 0
 	}
 	p, err := strconv.ParseUint(data[start+4:end], 10, 16)
-	if err != nil {
+	if err != nil || !protocol.ValidGamePort(uint16(p)) {
 		return 0
 	}
 	return uint16(p)
@@ -77,6 +78,9 @@ func (e *engine) discoverWorld(ctx context.Context) {
 		case <-ticker.C:
 			if time.Since(scanned) > 8*time.Second {
 				dedicated = listeningJavaPort(ctx)
+				if !protocol.ValidGamePort(dedicated) {
+					dedicated = 0
+				}
 				scanned = time.Now()
 			}
 		}
@@ -88,6 +92,9 @@ func (e *engine) discoverWorld(ctx context.Context) {
 		current, reconnecting := e.worldPort, e.reconnecting
 		e.mu.Unlock()
 		if current != port && !reconnecting {
+           if fw,ok:=e.device.(interface{SetWorldPort(uint16)error});ok {
+                if err:=fw.SetWorldPort(port); err!=nil {continue}
+           }
 			select {
 			case e.controls <- port:
 			default:

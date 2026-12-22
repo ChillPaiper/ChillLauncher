@@ -1,6 +1,9 @@
 auth.chillpaiper.ru {
     encode zstd gzip
+    # Caddy 2.8+. Keep authorization codes and session IDs out of access logs.
+    log_skip /v1/elyby/*
+    header Strict-Transport-Security "max-age=31536000"
     reverse_proxy 127.0.0.1:8787 {
-        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-For {client_ip}
     }
 }

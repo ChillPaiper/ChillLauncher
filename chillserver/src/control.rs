@@ -220,6 +220,26 @@ pub struct Control {
     #[cfg(target_os = "linux")]
     transfers: crate::files::Transfers,
     last_exit: Option<(Uuid, String)>,
+    records_since_cleanup: u32,
+}
+// Only prune complete operation records. An unfinished operation may still
+// need reconciliation after a crash and must never be replayed automatically.
+fn prune_operations(root:&Path) {
+    let Ok(items)=fs::read_dir(root.join("operations")) else{return};
+    let mut records:Vec<_>=items.flatten().filter_map(|e|{
+        let p=e.path();
+        if p.extension()?.to_str()? != "json" || !e.file_type().ok()?.is_file()
+            || Uuid::parse_str(p.file_stem()?.to_str()?).is_err() {return None}
+        Some((e.metadata().ok()?.modified().ok()?,p))
+    }).collect();
+    records.sort_unstable_by_key(|r|std::cmp::Reverse(r.0));
+    for (i,(modified,path)) in records.into_iter().enumerate() {
+        let age=modified.elapsed().unwrap_or_default().as_secs();
+        if (age>30*86400 || (i>=4096 && age>86400))
+            && model::json_file::<Record>(&path).is_ok_and(|v|v.reply.is_some()) {
+            let _=fs::remove_file(path);
+        }
+    }
 }
 impl Control {
     pub fn open(path: &Path) -> Result<Self> {
@@ -239,6 +259,7 @@ impl Control {
             .open(root.join(".lock"))?;
         lock.try_lock()
             .context("Каталог уже занят. Подключись к запущенной службе")?;
+        prune_operations(&root);
         Ok(Self {
             root,
             _lock: lock,
@@ -246,6 +267,7 @@ impl Control {
             #[cfg(target_os = "linux")]
             transfers: Default::default(),
             last_exit: None,
+            records_since_cleanup: 0,
         })
     }
     /// Метку "начато" сохраняем до изменения мира. После сбоя неопределённую операцию повторно не выполняем.
@@ -296,6 +318,11 @@ impl Control {
                 .reply
                 .context("Операция была прервана. Сверь status перед новым запросом");
         }
+        self.records_since_cleanup+=1;
+        if self.records_since_cleanup>=128 {
+            prune_operations(&self.root);
+            self.records_since_cleanup=0;
+        }
         let mut record = Record { hash, reply: None };
         model::save_json(&path, &record)?;
         let reply = Reply::from_result(r.operation_id, self.apply(&r.request));
@@ -315,7 +342,6 @@ impl Control {
         #[cfg(target_os = "linux")]
         self.transfers.expire();
         if let Some(game) = self.game.as_mut() {
-            game.tick();
             if let Some(exit) = game.exited()? {
                 self.last_exit = Some((game.id, exit));
                 self.game = None;
@@ -580,8 +606,10 @@ impl Control {
                         {
                             continue;
                         }
-                        let b: backup::Backup = model::json_file(&p.path().join("backup.json"))?;
-                        rows.push(backup_info(&b))
+                        match model::json_file::<backup::Backup>(&p.path().join("backup.json")) {
+                            Ok(b) if b.server.server_id==s.server_id && p.file_name()==std::ffi::OsStr::new(&b.backup_id.to_string()) => rows.push(backup_info(&b)),
+                            _=>eprintln!("Пропущена повреждённая копия {}",p.path().display()),
+                        }
                     }
                 }
                 rows.sort_by_key(|r| r["created_unix"].as_u64());

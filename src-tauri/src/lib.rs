@@ -49,35 +49,42 @@ async fn microsoft_start_auth() -> Result<serde_json::Value, String> {
         .map_err(|e| e.to_string())
 }
 
+// No session credential crosses the WebView boundary, including first login.
+async fn persist_login(account: serde_json::Value) -> Result<serde_json::Value, String> {
+    let identity = serde_json::json!({"uuid":account["uuid"],"username":account["username"]});
+    tokio::task::spawn_blocking(move || AccountStorage::save(account))
+        .await.map_err(|_| "Не удалось сохранить аккаунт".to_string())?
+        .map_err(|e| e.to_string())?;
+    Ok(identity)
+}
+
 #[tauri::command]
 async fn microsoft_poll_auth(device_code: String) -> Result<serde_json::Value, String> {
-    MicrosoftAuth::poll_device_flow(&device_code)
-        .await
-        .map_err(|e| e.to_string())
+    let account = MicrosoftAuth::poll_device_flow(&device_code).await.map_err(|e| e.to_string())?;
+    if account.is_null() || account["poll_status"] == "slow_down" {
+        return Ok(account);
+    }
+    persist_login(account).await
 }
 
 #[tauri::command]
 async fn create_offline_account(nickname: String) -> Result<serde_json::Value, String> {
-    OfflineAuth::create_profile(&nickname).map_err(|e| e.to_string())
+    persist_login(OfflineAuth::create_profile(&nickname).map_err(|e| e.to_string())?).await
 }
 
 #[tauri::command]
 async fn elyby_login(username: String, password: String) -> Result<serde_json::Value, String> {
-    crate::auth::elyby::ElybyAuth::login(&username, &password)
-        .await
-        .map_err(|e| e.to_string())
+    let password = zeroize::Zeroizing::new(password);
+    let account = crate::auth::elyby::ElybyAuth::login(&username, &password)
+        .await.map_err(|e| e.to_string())?;
+    persist_login(account).await
 }
 
 #[tauri::command]
 async fn elyby_browser_login() -> Result<serde_json::Value, String> {
     let account = crate::auth::elyby_broker::login_in_browser()
-        .await
-        .map_err(|e| e.to_string())?;
-    AccountStorage::save(account.clone()).map_err(|e| e.to_string())?;
-    Ok(serde_json::json!({
-        "uuid": account["uuid"],
-        "username": account["username"],
-    }))
+        .await.map_err(|e| e.to_string())?;
+    persist_login(account).await
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -87,11 +94,6 @@ async fn elyby_browser_login() -> Result<serde_json::Value, String> {
 #[tauri::command]
 async fn list_accounts() -> Result<serde_json::Value, String> {
     AccountStorage::list_sanitized().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn save_account(account: serde_json::Value) -> Result<(), String> {
-    AccountStorage::save(account).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -486,7 +488,6 @@ pub fn run() {
             elyby_browser_login,
             // Accounts
             list_accounts,
-            save_account,
             remove_account,
             // Skins
             select_skin_file,

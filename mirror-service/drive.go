@@ -125,8 +125,7 @@ func mutableDriveSource(u *url.URL) bool {
 }
 
 func (d *driveStore) openCached(u *url.URL, v entry) *os.File {
-	digest := sha256.Sum256([]byte(u.String()))
-	key := hex.EncodeToString(digest[:])
+	key := driveKey(u)
 	d.cache.mu.Lock()
 	defer d.cache.mu.Unlock()
 	local, exists := d.cache.entries[key]
@@ -135,7 +134,7 @@ func (d *driveStore) openCached(u *url.URL, v entry) *os.File {
 	}
 	// Open while eviction is locked. On Linux the descriptor remains readable
 	// even if a later request evicts its path from the bounded cache.
-	f, err := os.Open(d.cache.path(key))
+	f, err := os.Open(d.cache.object(key, local))
 	if err != nil {
 		return nil
 	}
@@ -160,6 +159,9 @@ func driveHeaders(w http.ResponseWriter, u *url.URL, v entry) {
 	}
 }
 func (d *driveStore) ensure(ctx context.Context, u *url.URL, expectedSHA1 string) (entry, error) {
+	if !d.cache.permitted(u) {
+		return entry{}, upstreamStatus(451)
+	}
 	key := driveKey(u)
 	for {
 		d.mu.Lock()
@@ -193,8 +195,7 @@ func (d *driveStore) ensure(ctx context.Context, u *url.URL, expectedSHA1 string
 		defer func() { <-d.uploads }()
 		// Pin the cache file until rclone finishes reading it. Concurrent downloads
 		// may evict other files but cannot remove this upload's source path.
-		cacheHash := sha256.Sum256([]byte(u.String()))
-		cacheKey := hex.EncodeToString(cacheHash[:])
+		cacheKey := key
 		d.cache.mu.Lock()
 		d.cache.pinned[cacheKey]++
 		d.cache.mu.Unlock()
@@ -271,6 +272,10 @@ func (d *driveStore) serve(w http.ResponseWriter, r *http.Request) {
 	u, err := sourceURL(r.URL.Query().Get("url"))
 	if err != nil {
 		http.Error(w, "unapproved source", 400)
+		return
+	}
+	if !d.cache.permitted(u) {
+		http.Error(w, "distribution permission required", http.StatusUnavailableForLegalReasons)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)

@@ -4253,7 +4253,7 @@ checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
 name = "uninstaller"
-version = "1.10.0"
+version = "1.10.1"
 dependencies = [
  "directories",
  "keyring",
@@ -4261,7 +4261,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "winreg 0.52.0",
 ]
 

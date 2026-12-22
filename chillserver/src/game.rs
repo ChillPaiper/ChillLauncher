@@ -237,14 +237,15 @@ impl Room {
 
 pub struct Game {
     pub id: Uuid,
-    child: Child,
+    child: Arc<Mutex<Child>>,
+    stdin: std::process::ChildStdin,
     addr: SocketAddr,
-    loaded: Arc<AtomicBool>,
+    observed_ready: Arc<AtomicBool>,
+    monitoring: Arc<AtomicBool>,
     stopping: bool,
-    ready: bool,
     warnings: Vec<String>,
     room: Option<Room>,
-    announcement: Option<crate::network::Announcement>,
+    announcing: bool,
 }
 impl Game {
     pub fn spawn(root: &Path, s: &Server) -> Result<Self> {
@@ -302,8 +303,7 @@ impl Game {
                 fs::rename(&log, s.dir(root).join("previous.log"))?;
             }
         }
-        let stdout = OpenOptions::new().create(true).append(true).open(&log)?;
-        let stderr = stdout.try_clone()?;
+        let output=Arc::new(Mutex::new(Console::open(log)?));
         let mut cmd = Command::new(bin);
         crate::network::limit_cpu(&mut cmd, s.settings.cpu)?;
         cmd.current_dir(&data)
@@ -318,31 +318,44 @@ impl Game {
             .env_remove("JDK_JAVA_OPTIONS")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::from(stderr));
+            .stderr(Stdio::piped());
         bind_child(&mut cmd);
         let mut child = cmd.spawn().context("Не удалось запустить Java")?;
-        let input = child.stdout.take().unwrap();
-        let loaded = Arc::new(AtomicBool::new(false));
-        let flag = loaded.clone();
-        thread::spawn(move || collect_output(input, stdout, flag));
-        Ok(Self {
-            id: s.server_id,
-            child,
-            addr,
-            loaded,
-            stopping: false,
-            ready: false,
-            warnings,
-            room,
-            announcement,
-        })
-    }
-    pub fn tick(&mut self) {
-        if self.announcement.is_some() && self.ready() {
-            if let Some(a) = self.announcement.as_mut() {
-                a.tick()
+        let stdin=child.stdin.take().unwrap();
+        let input=child.stdout.take().unwrap();
+        let errors=child.stderr.take().unwrap();
+        let loaded=Arc::new(AtomicBool::new(false));
+        let flag=loaded.clone();
+        let stdout=output.clone();
+        thread::spawn(move || collect_output(input,stdout,Some(flag)));
+        thread::spawn(move || collect_output(errors,output,None));
+        let child=Arc::new(Mutex::new(child));
+        let weak=Arc::downgrade(&child);
+        let observed_ready=Arc::new(AtomicBool::new(false));
+        let ready=observed_ready.clone();
+        let monitoring=Arc::new(AtomicBool::new(true));
+        let active=monitoring.clone();
+        let announcing=announcement.is_some();
+        let mut announcement=announcement;
+        // Handle exit and LAN broadcasts even during slow downloads or backups.
+        thread::spawn(move || {
+            let mut probe=addr;
+            if probe.ip().is_unspecified() {probe.set_ip(std::net::Ipv4Addr::LOCALHOST.into());}
+            while let Some(c)=weak.upgrade() {
+                if c.lock().unwrap_or_else(|e|e.into_inner()).try_wait().ok().flatten().is_some() {break}
+                drop(c);
+                if loaded.load(Ordering::Acquire) && active.load(Ordering::Acquire) {
+                    if !ready.load(Ordering::Relaxed) && TcpStream::connect_timeout(&probe,Duration::from_millis(400)).is_ok() {
+                        ready.store(true,Ordering::Release);
+                    }
+                    if ready.load(Ordering::Acquire) {
+                        if let Some(a)=announcement.as_mut(){a.tick()}
+                    }
+                }
+                thread::sleep(Duration::from_millis(250));
             }
-        }
+        });
+        Ok(Self {id:s.server_id,child,stdin,addr,observed_ready,monitoring,stopping:false,warnings,room,announcing})
     }
     pub fn command(&mut self, line: &str) -> Result<()> {
         ensure!(!self.stopping, "Сервер уже останавливается");
@@ -352,30 +365,20 @@ impl Game {
         );
         let text = line.trim().trim_start_matches('/').trim();
         ensure!(!text.is_empty(), "Пустая команда");
-        let pipe = self
-            .child
-            .stdin
-            .as_mut()
-            .context("Консоль Java недоступна")?;
+        let pipe = &mut self.stdin;
         writeln!(pipe, "{text}")?;
         pipe.flush()?;
         if text.eq_ignore_ascii_case("stop") {
+            self.monitoring.store(false,Ordering::Release);
             self.stopping = true
         }
         Ok(())
     }
     pub fn exited(&mut self) -> Result<Option<String>> {
-        Ok(self.child.try_wait()?.map(|s| s.to_string()))
+        Ok(self.child.lock().unwrap_or_else(|e|e.into_inner()).try_wait()?.map(|s| s.to_string()))
     }
     pub fn ready(&mut self) -> bool {
-        if !self.ready && !self.stopping && self.loaded.load(Ordering::Acquire) {
-            let mut probe = self.addr;
-            if probe.ip().is_unspecified() {
-                probe.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
-            }
-            self.ready = TcpStream::connect_timeout(&probe, Duration::from_millis(400)).is_ok()
-        }
-        self.ready && !self.stopping
+        self.observed_ready.load(Ordering::Acquire) && !self.stopping
     }
     pub fn status(&mut self) -> Value {
         let state = if self.stopping {
@@ -385,7 +388,7 @@ impl Game {
         } else {
             "starting"
         };
-        json!({"state":state,"warnings":self.warnings,"announcing":self.announcement.is_some(),"pid":self.child.id(),"address":self.addr.to_string(),"room":self.room.as_ref().map(Room::info)})
+        json!({"state":state,"warnings":self.warnings,"announcing":self.announcing,"pid":self.child.lock().unwrap_or_else(|e|e.into_inner()).id(),"address":self.addr.to_string(),"room":self.room.as_ref().map(Room::info)})
     }
     pub fn invite(&mut self, root: &Path, server: &Server, rotate: bool) -> Result<Value> {
         ensure!(self.ready(), "Сервер ещё не готов");
@@ -414,13 +417,10 @@ impl Game {
     }
     pub fn stop(&mut self) -> Result<()> {
         if !self.stopping && self.exited()?.is_none() {
-            let input = self
-                .child
-                .stdin
-                .as_mut()
-                .context("Нет управляющего потока Java")?;
+            let input = &mut self.stdin;
             writeln!(input, "stop")?;
             input.flush()?;
+            self.monitoring.store(false,Ordering::Release);
             self.stopping = true;
         }
         let until = Instant::now() + Duration::from_secs(75);
@@ -434,19 +434,65 @@ impl Game {
         Ok(())
     }
 }
-fn collect_output(input: impl Read, mut log: File, loaded: Arc<AtomicBool>) {
-    let mut reader = BufReader::new(input);
-    let mut line = Vec::new();
-    loop {
+const LOG_LIMIT:u64 = 8 << 20;
+fn open_log(path:&Path,append:bool)->std::io::Result<File>{
+    let mut opts=OpenOptions::new();
+    opts.read(!append).append(append).create(append);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file=opts.open(path)?;
+    let meta=file.metadata()?;
+    if !meta.is_file(){return Err(std::io::Error::other("Некорректный файл консоли"));}
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink()!=1 {return Err(std::io::Error::other("Нельзя открыть ссылку на журнал"))}
+    }
+    Ok(file)
+}
+
+struct Console {path:std::path::PathBuf, file:File, written:u64}
+impl Console{
+    fn open(path:std::path::PathBuf)->std::io::Result<Self>{
+        let file=open_log(&path,true)?;
+        Ok(Self{written:file.metadata()?.len(),file,path})
+    }
+    fn append(&mut self,line:&[u8])->std::io::Result<()>{
+        if self.written.saturating_add(line.len() as u64)>LOG_LIMIT{
+            // Same lock for stdout and stderr. Never keep appending after a failed rotation.
+            fs::rename(&self.path,self.path.with_file_name("previous.log"))?;
+            self.file=open_log(&self.path,true)?;
+            self.written=0;
+        }
+        self.written+=line.len() as u64;
+        self.file.write_all(line)
+    }
+}
+fn done_line(line:&str)->bool{
+    let Some((prefix,rest))=line.split_once("]: Done (") else {return false};
+    let Some((seconds,tail))=rest.split_once("s)!") else {return false};
+    let Some(start)=prefix.strip_prefix('[') else {return false};
+    (start=="Server thread/INFO" ||
+        start.strip_suffix(" INFO").is_some_and(|s|s.len()==8 && s.bytes().all(|b|b.is_ascii_digit()||b==b':')) ||
+        start.strip_suffix("] [Server thread/INFO").is_some_and(|s|s.len()<=24 && s.bytes().all(|b|b.is_ascii_digit()||b":. -".contains(&b))))
+        && seconds.parse::<f32>().is_ok_and(|n|n.is_finite() && n>=0.0)
+        && (tail.trim().is_empty() || tail.trim_start().starts_with("For help"))
+}
+fn collect_output(input:impl Read,log:Arc<Mutex<Console>>,loaded:Option<Arc<AtomicBool>>){
+    let mut reader=BufReader::new(input);
+    let mut line=Vec::new();
+    loop{
         line.clear();
-        if !matches!((&mut reader).take(64*1024).read_until(b'\n',&mut line),Ok(n) if n>0) {
-            break;
+        if !matches!((&mut reader).take(64*1024).read_until(b'\n',&mut line),Ok(n) if n>0) {break;}
+        if let Some(flag)=&loaded {
+            if !flag.load(Ordering::Relaxed) && done_line(&String::from_utf8_lossy(&line)){
+                flag.store(true,Ordering::Release);
+            }
         }
-        if String::from_utf8_lossy(&line).contains("Done (") {
-            loaded.store(true, Ordering::Release)
-        }
-        // Даже при заполненном диске продолжаем читать stdout, чтобы не блокировать JVM.
-        let _ = log.write_all(&line);
+        let _=log.lock().unwrap_or_else(|e|e.into_inner()).append(&line);
     }
 }
 fn log_path(root: &Path, s: &Server) -> std::path::PathBuf {
@@ -458,7 +504,7 @@ pub fn logs(root: &Path, s: &Server, n: usize) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
     reject_symlink(&file)?;
-    let mut f = File::open(file)?;
+    let mut f = open_log(&file,false)?;
     let end = f.metadata()?.len();
     f.seek(SeekFrom::Start(end.saturating_sub(65536)))?;
     let mut data = Vec::new();
@@ -493,7 +539,7 @@ pub fn tail(root: &Path, s: &Server, cursor: Option<&str>, lines: usize) -> Resu
         return Ok(json!({"cursor":"empty","lines":[]}));
     }
     reject_symlink(&path)?;
-    let mut f = File::open(&path)?;
+    let mut f = open_log(&path,false)?;
     let info = f.metadata()?;
     ensure!(info.is_file(), "Некорректный файл консоли");
     #[cfg(unix)]
@@ -545,6 +591,14 @@ pub fn tail(root: &Path, s: &Server, cursor: Option<&str>, lines: usize) -> Resu
 #[cfg(test)]
 mod stream_tests {
     use super::*;
+    #[test]
+    fn only_real_startup_messages_signal_readiness() {
+        assert!(super::done_line("[14:16:08 INFO]: Done (34.962s)! For help, type \"help\""));
+        assert!(super::done_line("[14:16:08] [Server thread/INFO]: Done (2.1s)!"));
+        assert!(!super::done_line("[14:16:08 INFO]: <Player> Done (2.1s)!"));
+        assert!(!super::done_line("[14:16:08 INFO]: Done (unknown)"));
+    }
+
     #[test]
     fn room_code_is_bound_to_the_world_until_rotated() {
         let d = tempfile::tempdir().unwrap();

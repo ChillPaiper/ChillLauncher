@@ -12,6 +12,12 @@
 
 #![cfg(windows)]
 
+#[path = "authenticode.rs"]
+pub(crate) mod authenticode;
+use authenticode::path_lock;
+#[path = "windows_support.rs"]
+pub(crate) mod windows_support;
+use windows_support::{PrivateDir,system_dir};
 use sha2::{Digest, Sha256};
 use std::ffi::c_void;
 use std::io::Write;
@@ -112,12 +118,15 @@ fn evergreen_files_present() -> bool {
 }
 
 fn fixed_root() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("ChillLauncher").join("WebView2Runtime"))
+    directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join("ChillLauncher").join("WebView2Runtime"))
 }
 
 fn fixed_dir() -> Option<PathBuf> {
     let dir = fixed_root()?.join(FIXED_VERSION).join(format!("Microsoft.WebView2.FixedVersionRuntime.{FIXED_VERSION}.x64"));
-    dir.join("msedgewebview2.exe").is_file().then_some(dir)
+    let exe = dir.join("msedgewebview2.exe");
+    if !exe.is_file() { return None; }
+    authenticode::verified_publisher(&exe,"Microsoft Corporation").ok()?;
+    Some(dir)
 }
 
 fn use_fixed(dir: &Path) {
@@ -127,6 +136,7 @@ fn use_fixed(dir: &Path) {
 // ── Entry points ─────────────────────────────────────────────
 /// Runs the elevated repair when this process was started for it; returns its exit code.
 pub fn handle_repair_flag() -> Option<i32> {
+    if !windows_support::use_system_dlls() { return Some(1); }
     std::env::args().skip(1).any(|a| a == REPAIR_FLAG).then(|| match repair_elevated() {
         Ok(()) => 0,
         Err(error) => {
@@ -192,6 +202,8 @@ pub fn ensure_runtime() -> bool {
 /// Starts this program elevated with the repair flag and waits for it. False if UAC was declined.
 fn run_elevated_repair() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(system) = system_dir() else { return false };
+    let cwd=wide(&system.to_string_lossy());
     let verb = wide("runas");
     let file = wide(&exe.to_string_lossy());
     let params = wide(REPAIR_FLAG);
@@ -202,7 +214,7 @@ fn run_elevated_repair() -> bool {
         lp_verb: verb.as_ptr(),
         lp_file: file.as_ptr(),
         lp_parameters: params.as_ptr(),
-        lp_directory: std::ptr::null(),
+        lp_directory: cwd.as_ptr(),
         n_show: 0,
         h_inst_app: 0,
         lp_id_list: std::ptr::null_mut(),
@@ -226,24 +238,17 @@ fn run_elevated_repair() -> bool {
 
 // ── Elevated repair ──────────────────────────────────────────
 fn repair_elevated() -> Result<(), String> {
-    if !evergreen_files_present() {
-        remove_stale_registration();
-    }
-    let temp = std::env::temp_dir().join(format!("chill-webview2-{}", std::process::id()));
-    std::fs::create_dir_all(&temp).map_err(|e| e.to_string())?;
-    let setup = temp.join("MicrosoftEdgeWebview2Setup.exe");
-    let result = download(BOOTSTRAPPER_URL, &setup, 16 * 1024 * 1024, None).and_then(|_| {
-        use std::os::windows::process::CommandExt;
-        let status = std::process::Command::new(&setup)
-            .args(["/silent", "/install"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .map_err(|e| e.to_string())?;
-        // 0 = installed; the bootstrapper also reports "already installed" with a non-zero code.
-        if status.success() || evergreen_files_present() { Ok(()) } else { Err(format!("installer exit code {:?}", status.code())) }
-    });
-    let _ = std::fs::remove_dir_all(&temp);
-    result
+    let temp=PrivateDir::new(&windows_support::windows_dir()?.join("Temp"),true)?;
+    let setup=temp.path().join("MicrosoftEdgeWebview2Setup.exe");
+    download(BOOTSTRAPPER_URL,&setup,16*1024*1024)?;
+    let _locked=authenticode::verified_publisher(&setup,"Microsoft Corporation")?;
+    if !evergreen_files_present() { remove_stale_registration(); }
+    use std::os::windows::process::CommandExt;
+    let status=std::process::Command::new(&setup)
+        .current_dir(temp.path()).env("TEMP",temp.path()).env("TMP",temp.path())
+        .args(["/silent","/install"]).creation_flags(CREATE_NO_WINDOW)
+        .status().map_err(|e|e.to_string())?;
+    if status.success() || evergreen_files_present() { Ok(()) } else { Err(format!("installer exit code {:?}",status.code())) }
 }
 
 /// Removes EdgeUpdate's record of a runtime whose files are gone, so the installer runs again.
@@ -265,35 +270,49 @@ fn remove_stale_registration() {
 fn install_fixed() -> Result<PathBuf, String> {
     let root = fixed_root().ok_or("LOCALAPPDATA is not set")?;
     let target = root.join(FIXED_VERSION);
+    let _existing = path_lock::pin_chain(&root,true)?;
     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-    let cab = root.join("runtime.cab.part");
-    download(FIXED_URL, &cab, 400 * 1024 * 1024, Some(FIXED_SHA256))?;
-    let _ = std::fs::remove_dir_all(&target);
-    std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+    let staging=PrivateDir::new(&root,false)?;
+    let cab=staging.path().join("runtime.cab");
+    download(FIXED_URL,&cab,400*1024*1024)?;
+    let mut locked=path_lock::locked_read(&cab)?;
+    let mut hasher=Sha256::new();
+    std::io::copy(&mut locked,&mut hasher).map_err(|e|e.to_string())?;
+    if format!("{:x}",hasher.finalize()) != FIXED_SHA256 {return Err("Checksum mismatch".into())}
+    let unpack=staging.path().join("expanded");
+    std::fs::create_dir(&unpack).map_err(|e|e.to_string())?;
+    let commands=system_dir()?;
     use std::os::windows::process::CommandExt;
-    let expanded = std::process::Command::new("expand.exe")
-        .arg(&cab)
-        .arg("-F:*")
-        .arg(&target)
-        .creation_flags(CREATE_NO_WINDOW)
-        .status()
-        .map_err(|e| format!("expand.exe: {e}"))?;
-    let _ = std::fs::remove_file(&cab);
-    if !expanded.success() {
-        return Err(format!("expand.exe exit code {:?}", expanded.code()));
-    }
+    let expanded=std::process::Command::new(commands.join("expand.exe"))
+        .current_dir(&commands).arg(&cab).arg("-F:*").arg(&unpack)
+        .creation_flags(CREATE_NO_WINDOW).status().map_err(|e| format!("expand.exe: {e}"))?;
+    if !expanded.success() {return Err(format!("expand.exe exit code {:?}",expanded.code()));}
+    let browser = unpack.join(format!("Microsoft.WebView2.FixedVersionRuntime.{FIXED_VERSION}.x64")).join("msedgewebview2.exe");
+    authenticode::verified_publisher(&browser,"Microsoft Corporation")?;
     // The runtime's sandboxed processes need read access to their own files (Windows 10).
     for sid in ["*S-1-15-2-1", "*S-1-15-2-2"] {
-        let _ = std::process::Command::new("icacls.exe")
-            .arg(&target)
-            .args(["/grant", &format!("{sid}:(OI)(CI)(RX)"), "/T", "/C", "/Q"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
+        let status=std::process::Command::new(commands.join("icacls.exe"))
+            .current_dir(&commands).arg(&unpack)
+            .args(["/grant", &format!("{sid}:(OI)(CI)(RX)"), "/T", "/Q", "/L"])
+            .creation_flags(CREATE_NO_WINDOW).status().map_err(|e|e.to_string())?;
+        if !status.success() {return Err("Не удалось назначить права WebView2".into());}
+    }
+    if let Some(dir)=fixed_dir() {return Ok(dir)}
+    let previous=staging.path().join("previous");
+    let moved=match std::fs::symlink_metadata(&target) {
+        Ok(_) => { path_lock::pin_dir(&target).map_err(|e|e.to_string())?;
+            std::fs::rename(&target,&previous).map_err(|e|e.to_string())?;true }
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>false,
+        Err(e)=>return Err(e.to_string()),
+    };
+    if let Err(e)=std::fs::rename(&unpack,&target) {
+        if moved {let _=std::fs::rename(previous,&target);}
+        return Err(e.to_string());
     }
     fixed_dir().ok_or_else(|| "msedgewebview2.exe is missing after unpacking".to_string())
 }
 
-fn download(url: &str, dest: &Path, max_bytes: u64, sha256: Option<&str>) -> Result<(), String> {
+fn download(url: &str, dest: &Path, max_bytes: u64) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -301,6 +320,7 @@ fn download(url: &str, dest: &Path, max_bytes: u64, sha256: Option<&str>) -> Res
     runtime.block_on(async {
         let client = reqwest::Client::builder()
             .https_only(true)
+            .timeout(std::time::Duration::from_secs(900))
             .connect_timeout(std::time::Duration::from_secs(20))
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 let allowed = attempt.url().host_str().is_some_and(|h| ALLOWED_HOSTS.contains(&h));
@@ -315,25 +335,16 @@ fn download(url: &str, dest: &Path, max_bytes: u64, sha256: Option<&str>) -> Res
         if response.url().host_str().map_or(true, |h| !ALLOWED_HOSTS.contains(&h)) {
             return Err("Unexpected download host".into());
         }
-        let mut file = std::fs::File::create(dest).map_err(|e| e.to_string())?;
-        let mut hasher = Sha256::new();
+        let mut file = windows_support::create_new(dest)?;
         let mut total = 0u64;
         while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
             total += chunk.len() as u64;
             if total > max_bytes {
                 return Err("Download is larger than expected".into());
             }
-            hasher.update(&chunk);
             file.write_all(&chunk).map_err(|e| e.to_string())?;
         }
         file.sync_all().map_err(|e| e.to_string())?;
-        if let Some(expected) = sha256 {
-            let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            if actual != expected {
-                let _ = std::fs::remove_file(dest);
-                return Err("Checksum mismatch".into());
-            }
-        }
         Ok(())
     })
 }

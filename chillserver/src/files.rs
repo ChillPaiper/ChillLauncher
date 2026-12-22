@@ -5,7 +5,6 @@ use crate::model::Server;
 use anyhow::{bail, ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chill_core::ssh::{FILE_CHUNK, FILE_LIMIT};
-use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
@@ -22,63 +21,7 @@ const CONFLICT: &str = "Файл или папка изменились. Обн�
 const EXISTS: &str = "Это имя уже занято. Выбери другое имя";
 const CHANGED: &str = "Передача прервана. Обнови каталог и повтори";
 
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
-enum Request {
-    List {
-        path: String,
-        #[serde(default)]
-        offset: usize,
-    },
-    Read {
-        path: String,
-    },
-    Save {
-        path: String,
-        text: String,
-        revision: String,
-    },
-    Rename {
-        path: String,
-        destination: String,
-        revision: String,
-    },
-    Delete {
-        path: String,
-        revision: String,
-        confirm: bool,
-    },
-    Mkdir {
-        path: String,
-    },
-    Upload {
-        path: String,
-        transfer: Uuid,
-        offset: u64,
-        size: u64,
-        data: String,
-    },
-    Download {
-        path: String,
-        offset: u64,
-        revision: Option<String>,
-        #[serde(default)]
-        size: u64,
-    },
-}
-
-fn component(name: &str) -> bool {
-    !matches!(name, "" | "." | ".." | ".chillserver")
-        && name.len() <= 255
-        && !name.contains(['/', '\\', ':'])
-        && !name.chars().any(char::is_control)
-}
-fn valid(path: &str) -> bool {
-    path.len() <= 4096 && path.split('/').all(component)
-}
-fn editable(path: &str) -> bool {
-    !matches!(path, "eula.txt" | "whitelist.json")
-}
+use chill_core::files::{Request,component,valid,editable};
 fn allowed(meta: &Metadata) -> bool {
     meta.is_dir() || (meta.is_file() && meta.nlink() == 1)
 }
@@ -279,7 +222,8 @@ struct PendingUpload {
     parent: (u64, u64),
     size: u64,
     modified: Instant,
-    tmp: NamedTempFile,
+    // Unnamed file on the destination mount. It disappears even on SIGKILL.
+    tmp: File,
 }
 #[derive(Default)]
 pub(crate) struct Transfers(std::collections::HashMap<Uuid, PendingUpload>);
@@ -299,7 +243,7 @@ impl Transfers {
     ) -> Result<Value> {
         use Request::*;
         let request =
-            Request::deserialize(value).context("Проверь параметры операции с файлами")?;
+            Request::parse(value).map_err(anyhow::Error::msg)?;
         let base = Dir::open(root)?.child(&format!("servers/{}", server.server_id))?;
         let data = base.path().join("data");
         let writing = !matches!(request, List { .. } | Read { .. } | Download { .. });
@@ -413,7 +357,7 @@ impl Transfers {
                         path: path.clone(),
                         parent: identity,
                         size,
-                        tmp: NamedTempFile::new_in(root)?,
+                        tmp: tempfile::tempfile_in(target.dir.path())?,
                         modified: Instant::now(),
                     }
                 } else {
@@ -424,16 +368,16 @@ impl Transfers {
                         && upload.parent == identity
                         && upload.path == path
                         && upload.size == size
-                        && upload.tmp.as_file().metadata()?.len() == offset,
+                        && upload.tmp.metadata()?.len() == offset,
                     "{CHANGED}"
                 );
                 upload.tmp.write_all(&buf)?;
                 if offset + buf.len() as u64 == size {
-                    upload.tmp.as_file().sync_all()?;
-                    upload
-                        .tmp
-                        .persist_noclobber(target.path())
-                        .context(EXISTS)?;
+                    upload.tmp.rewind()?;
+                    let mut staged = NamedTempFile::new_in(target.dir.path())?;
+                    ensure!(std::io::copy(&mut upload.tmp, &mut staged)? == size, "{CHANGED}");
+                    staged.as_file().sync_all()?;
+                    staged.persist_noclobber(target.path()).context(EXISTS)?;
                 } else {
                     upload.modified = Instant::now();
                     self.0.insert(transfer, upload);

@@ -104,10 +104,16 @@ func Create(slot byte, port uint16) (client.Device, error) {
 	return CreateContext(context.Background(), slot, port)
 }
 
-func CreateContext(parent context.Context, slot byte, _ uint16) (client.Device, error) {
+func CreateContext(parent context.Context, slot byte, port uint16) (client.Device, error) {
+	if !protocol.ValidRoomPort(port, false) {
+		return nil, errors.New("invalid room port")
+	}
 	return createAdapter(parent, slot, false)
 }
-func CreateServerGuestContext(parent context.Context, slot byte, _ uint16) (client.Device, error) {
+func CreateServerGuestContext(parent context.Context, slot byte, port uint16) (client.Device, error) {
+	if !protocol.ValidGamePort(port) {
+		return nil, errors.New("invalid server port")
+	}
 	return createAdapter(parent, slot, true)
 }
 func createAdapter(parent context.Context, slot byte, serverGuest bool) (client.Device, error) {

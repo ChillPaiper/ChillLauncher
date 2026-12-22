@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,8 +24,12 @@ const cfFileLimit = 800 << 20
 // metadata or an authorized file ID, never an arbitrary upstream URL.
 type curseForge struct {
 	keyFile       string
-	client        *http.Client
+	api, cdn      *http.Client
 	downloads     chan struct{}
+	mu            sync.Mutex
+	reserved      int64
+	sources       map[netip.Addr]cfQuota
+	nextSweep     time.Time
 	metadataSlots chan struct{}
 }
 type cfFile struct {
@@ -45,20 +51,104 @@ type cfMod struct {
 	Allow  *bool `json:"allowModDistribution"`
 }
 
+type cfQuota struct {
+	until         time.Time
+	count, active int
+}
+
+func cfSource(r *http.Request) netip.Addr {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return netip.Addr{}
+	}
+	ip := peer.Addr().Unmap()
+	if ip.IsLoopback() {
+		// Caddy adds the immediate client at the right of X-Forwarded-For.
+		forwarded := r.Header.Values("X-Forwarded-For")
+		if len(forwarded) > 0 {
+			chain := strings.Split(forwarded[len(forwarded)-1], ",")
+			if forwardedIP, err := netip.ParseAddr(strings.TrimSpace(chain[len(chain)-1])); err == nil && forwardedIP.Zone() == "" {
+				ip = forwardedIP.Unmap()
+			}
+		}
+	}
+	if ip.Is6() {
+		ip = netip.PrefixFrom(ip, 64).Masked().Addr()
+	}
+	return ip
+}
+
+func (c *curseForge) admit(ip netip.Addr) bool {
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !now.Before(c.nextSweep) {
+		for k, q := range c.sources {
+			if q.active == 0 && !now.Before(q.until) {
+				delete(c.sources, k)
+			}
+		}
+		c.nextSweep = now.Add(time.Minute)
+	}
+	q, found := c.sources[ip]
+	if !found && len(c.sources) >= 4096 {
+		return false
+	}
+	if !now.Before(q.until) {
+		q.until = now.Add(time.Minute)
+		q.count = 0
+	}
+	if q.count >= 600 || q.active >= 16 {
+		return false
+	}
+	q.count++
+	q.active++
+	c.sources[ip] = q
+	return true
+}
+func (c *curseForge) release(ip netip.Addr) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	q := c.sources[ip]
+	q.active--
+	c.sources[ip] = q
+}
+
+func (c *curseForge) reserve(path string, size int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	available, err := freeSpace(path)
+	if err != nil || c.reserved+size > 2*cfFileLimit || available-c.reserved-size < 256<<20 {
+		return false
+	}
+	c.reserved += size
+	return true
+}
+func (c *curseForge) unreserve(size int64) {
+	c.mu.Lock()
+	c.reserved -= size
+	c.mu.Unlock()
+}
+
 func newCurseForge(keyFile string) *curseForge {
-	client := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{
+	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 20 * time.Second,
-		TLSHandshakeTimeout: 10 * time.Second, MaxIdleConnsPerHost: 8,
-	}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		TLSHandshakeTimeout: 10 * time.Second, MaxIdleConnsPerHost: 8, IdleConnTimeout: time.Minute,
+	}
+	// Publisher credentials are scoped to api.curseforge.com. Metadata
+	// endpoints must never follow a redirect, including to a trusted CDN.
+	api := &http.Client{Timeout: 35 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	cdn := &http.Client{Timeout: 5 * time.Minute, Transport: transport.Clone(), CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 4 || !cfCDN(req.URL) {
 			return fmt.Errorf("unapproved CurseForge redirect")
 		}
-		// Go may remove headers on cross-host redirects. Reapply only for
-		// the exact official CDN hosts, never for a publisher-supplied host.
-		req.Header.Set("x-api-key", via[0].Header.Get("x-api-key"))
+		req.Header.Del("x-api-key")
 		return nil
 	}}
-	return &curseForge{keyFile: keyFile, client: client, downloads: make(chan struct{}, 1), metadataSlots: make(chan struct{}, 8)}
+	return &curseForge{keyFile: keyFile, api: api, cdn: cdn, sources: make(map[netip.Addr]cfQuota),
+		downloads: make(chan struct{}, 2), metadataSlots: make(chan struct{}, 8)}
 }
 func cfCDN(u *url.URL) bool {
 	return u.Scheme == "https" && u.User == nil && (u.Port() == "" || u.Port() == "443") &&
@@ -152,8 +242,8 @@ func (c *curseForge) json(ctx context.Context, path, key string) ([]byte, error)
 	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.curseforge.com"+path, nil)
 	req.Header.Set("x-api-key", key)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "ChillLauncher/1.7.2")
-	resp, err := c.client.Do(req)
+	req.Header.Set("User-Agent", "ChillLauncher/1.10.0")
+	resp, err := c.api.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("CurseForge unavailable")
 	}
@@ -174,6 +264,12 @@ func (c *curseForge) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
+	source := cfSource(r)
+	if !c.admit(source) {
+		http.Error(w, "busy", http.StatusTooManyRequests)
+		return
+	}
+	defer c.release(source)
 	key := c.key()
 	if r.URL.Path == cfPrefix+"status" {
 		w.Header().Set("Content-Type", "application/json")
@@ -227,17 +323,11 @@ func (c *curseForge) serveDownload(w http.ResponseWriter, r *http.Request, key s
 		http.Error(w, "invalid file ID", 400)
 		return
 	}
-	select {
-	case c.downloads <- struct{}{}:
-		defer func() { <-c.downloads }()
-	case <-r.Context().Done():
-		return
-	}
 	modBytes, err := c.json(r.Context(), "/v1/mods/"+parts[0], key)
 	var mod struct {
 		Data cfMod `json:"data"`
 	}
-	if err != nil || json.Unmarshal(modBytes, &mod) != nil || mod.Data.GameID != 432 || mod.Data.ID == 0 {
+	if err != nil || json.Unmarshal(modBytes, &mod) != nil || mod.Data.GameID != 432 || strconv.FormatInt(mod.Data.ID, 10) != parts[0] {
 		http.Error(w, "project unavailable", 502)
 		return
 	}
@@ -271,22 +361,57 @@ func (c *curseForge) serveDownload(w http.ResponseWriter, r *http.Request, key s
 		http.Error(w, "Нет разрешённой ссылки на файл CurseForge", 403)
 		return
 	}
-	req, _ := http.NewRequestWithContext(r.Context(), "GET", u.String(), nil)
-	req.Header.Set("x-api-key", key)
-	req.Header.Set("User-Agent", "ChillLauncher/1.7.2")
-	resp, err := c.client.Do(req)
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))
+		w.Header().Set("X-Content-SHA1", expected)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	select {
+	case c.downloads <- struct{}{}:
+	case <-r.Context().Done():
+		return
+	case <-time.After(20 * time.Second):
+		http.Error(w, "download busy", 503)
+		return
+	}
+	held := true
+	defer func() {
+		if held {
+			<-c.downloads
+		}
+	}()
+	dir, err := os.MkdirTemp("", "chill-cf-")
+	if err != nil {
+		http.Error(w, "download busy", 503)
+		return
+	}
+	defer os.Remove(dir)
+	if !c.reserve(dir, file.Size) {
+		http.Error(w, "download busy", 503)
+		return
+	}
+	defer c.unreserve(file.Size)
+	req, err := http.NewRequestWithContext(r.Context(), "GET", u.String(), nil)
+	if err != nil {
+		http.Error(w, "invalid download URL", 502)
+		return
+	}
+	req.Header.Set("User-Agent", "ChillLauncher/1.10.0")
+	resp, err := c.cdn.Do(req)
 	if err != nil {
 		http.Error(w, "download unavailable", 502)
 		return
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != 200 || (resp.ContentLength >= 0 && resp.ContentLength != file.Size) {
 		http.Error(w, "download unavailable", 502)
 		return
 	}
 	// Spool before serving: only verified bytes reach a launcher, and each
 	// completed request removes its temporary file. No permanent CF mirror.
-	tmp, err := os.CreateTemp("", "chill-cf-*")
+	tmp, err := os.CreateTemp(dir, "part-*")
 	if err != nil {
 		http.Error(w, "download busy", 503)
 		return
@@ -302,5 +427,9 @@ func (c *curseForge) serveDownload(w http.ResponseWriter, r *http.Request, key s
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-Content-SHA1", expected)
 	w.Header().Set("Cache-Control", "private, no-store")
+	// Slow downstream readers count against the disk budget, never against
+	// the upstream download slots.
+	<-c.downloads
+	held = false
 	http.ServeContent(w, r, file.Name, time.Time{}, tmp)
 }

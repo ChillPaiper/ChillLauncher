@@ -1,7 +1,55 @@
 //! Filesystem operations shared by setup and removal. Never follow a junction
 //! or symlink into another directory while clearing an explicitly chosen root.
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+use super::path_lock;
+use std::ffi::OsString;
+use std::os::windows::ffi::{OsStringExt, OsStrExt};
+use windows_sys::Win32::{
+    Storage::FileSystem::GetLongPathNameW,
+    System::Com::CoTaskMemFree,
+    UI::Shell::*,
+};
+
+fn known_folder(id:windows_sys::core::GUID) -> Option<PathBuf> {
+    let mut name=std::ptr::null_mut();
+    unsafe {
+        // SHGetKnownFolderPath returns a NUL-terminated task-allocated string.
+        let result=SHGetKnownFolderPath(&id, KF_FLAG_DONT_VERIFY as u32, std::ptr::null_mut(), &mut name);
+        if name.is_null(){return None;}
+        let path=if result==0 {
+            let mut n=0;
+            while *name.add(n)!=0 {n+=1;}
+            Some(PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(name,n))))
+        } else {None};
+        CoTaskMemFree(name.cast());
+        path
+    }
+}
+pub fn program_files() -> Vec<PathBuf>{
+    [FOLDERID_ProgramFiles,FOLDERID_ProgramFilesX86].into_iter().filter_map(known_folder).collect()
+}
+
+// Resolve 8.3 aliases on the existing prefix, even when setup has yet to
+// create one or more trailing components.
+fn long_path(path:&Path) -> Result<PathBuf,String> {
+    let mut tail=Vec::new();
+    for ancestor in path.ancestors() {
+        let src:Vec<u16>=ancestor.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut dest=vec![0u16;32768];
+        let n=unsafe {GetLongPathNameW(src.as_ptr(),dest.as_mut_ptr(),dest.len() as u32)} as usize;
+        if n>0 && n<dest.len() {
+            let mut result=PathBuf::from(OsString::from_wide(&dest[..n]));
+            for child in tail.into_iter().rev() {result.push(child);}
+            return Ok(result);
+        }
+        let err=std::io::Error::last_os_error();
+        if n>0 || err.kind()!=std::io::ErrorKind::NotFound {return Err(format!("{}: {err}",path.display()));}
+        tail.push(ancestor.file_name().ok_or("Недоступный путь")?);
+    }
+    Err("Не удалось проверить путь".into())
+}
+
 
 fn is_link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -15,52 +63,32 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     }
 }
 
-pub fn same_path(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy()
-        .eq_ignore_ascii_case(&b.to_string_lossy())
+pub fn same_path(a:&Path,b:&Path) -> bool {
+    a.to_string_lossy().to_lowercase().replace('/',r"\")==b.to_string_lossy().to_lowercase().replace('/',r"\")
+}
+pub fn within(path:&Path,root:&Path) -> bool {
+    path.ancestors().any(|a|same_path(a,root))
 }
 
 pub fn checked_directory(path: &Path) -> Result<PathBuf, String> {
-    if !path.is_absolute()
-        || path.file_name().is_none()
-        || path
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
-        || path.to_string_lossy().starts_with(r"\\")
-        || path.to_string_lossy().starts_with("//")
-    {
-        return Err("Выбери отдельную локальную папку, а не корень диска или сетевой путь.".into());
+    if path.file_name().is_none() {
+        return Err("Выбери отдельную локальную папку.".into());
     }
-    for name in [
-        "USERPROFILE",
-        "APPDATA",
-        "LOCALAPPDATA",
-        "WINDIR",
-        "PROGRAMFILES",
-        "PROGRAMFILES(X86)",
-        "PROGRAMDATA",
-    ] {
-        if let Some(value) = std::env::var_os(name) {
-            let protected = PathBuf::from(value);
-            if same_path(path, &protected) || (name == "WINDIR" && path.starts_with(&protected)) {
-                return Err("Нельзя очищать системную или общую папку пользователя.".into());
-            }
-        }
+    let _locks=path_lock::pin_chain(path,true)?;
+    let path=long_path(path)?;
+    let windows=super::windows_support::windows_dir()?;
+    let mut protected=program_files();
+    protected.push(windows.clone());
+    protected.extend([
+        FOLDERID_ProgramData,FOLDERID_UsersFiles,FOLDERID_Profile,FOLDERID_Public,
+        FOLDERID_LocalAppData,FOLDERID_RoamingAppData,FOLDERID_Desktop,
+        FOLDERID_Documents,FOLDERID_Downloads,FOLDERID_Music,FOLDERID_Pictures,
+        FOLDERID_Videos,FOLDERID_UserProfiles,
+    ].into_iter().filter_map(known_folder));
+    if within(&path,&windows) || protected.iter().any(|root|within(root,&path)) {
+        return Err("Нельзя очищать системную или общую папку пользователя.".into());
     }
-    for ancestor in path.ancestors() {
-        match fs::symlink_metadata(ancestor) {
-            Ok(meta) if is_link(&meta) || !meta.is_dir() => {
-                return Err(format!(
-                    "Папка содержит ссылку или точку подключения: {}",
-                    ancestor.display()
-                ))
-            }
-            Ok(_) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("Не удалось проверить {}: {e}", ancestor.display())),
-        }
-    }
-    Ok(path.to_path_buf())
+    Ok(path)
 }
 
 fn remove_entry(path: &Path) -> Result<(), String> {
@@ -82,16 +110,17 @@ fn remove_entry(path: &Path) -> Result<(), String> {
         return result.map_err(|e| format!("Не удалось удалить ссылку {}: {e}", path.display()));
     }
     if meta.is_dir() {
+        let guard=path_lock::pin_dir(path).map_err(|e|e.to_string())?;
         for child in fs::read_dir(path).map_err(|e| format!("{}: {e}", path.display()))? {
             remove_entry(&child.map_err(|e| e.to_string())?.path())?;
         }
+        drop(guard);
         fs::remove_dir(path)
     } else {
-        if meta.permissions().readonly() {
-            let mut permissions = meta.permissions();
-            permissions.set_readonly(false);
-            fs::set_permissions(path, permissions).map_err(|e| e.to_string())?;
-        }
+        // Never follow a swapped link or change permissions of another hard link.
+        // On systems without POSIX delete semantics, a read-only file can require
+        // manual intervention.
+
         fs::remove_file(path)
     }
     .map_err(|e| {
@@ -103,10 +132,12 @@ fn remove_entry(path: &Path) -> Result<(), String> {
 }
 
 pub fn clear_directory(path: &Path, keep: Option<&Path>) -> Result<(), String> {
+    let _pins=path_lock::pin_chain(path,true)?;
     let root = checked_directory(path)?;
-    if !root.exists() {
+    if !root.try_exists().map_err(|e|e.to_string())? {
         return Ok(());
     }
+    let _root=path_lock::pin_dir(&root).map_err(|e|e.to_string())?;
     for entry in fs::read_dir(&root).map_err(|e| e.to_string())? {
         let child = entry.map_err(|e| e.to_string())?.path();
         if keep.is_some_and(|keep| same_path(&child, keep)) {
@@ -118,9 +149,11 @@ pub fn clear_directory(path: &Path, keep: Option<&Path>) -> Result<(), String> {
 }
 
 pub fn remove_directory(path: &Path) -> Result<(), String> {
-    clear_directory(path, None)?;
-    if path.exists() {
-        fs::remove_dir(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let _parents=path_lock::pin_chain(path.parent().ok_or("Не найдена папка")?,true)?;
+    let path=checked_directory(path)?;
+    clear_directory(&path, None)?;
+    if path.try_exists().map_err(|e|e.to_string())? {
+        fs::remove_dir(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
 }
@@ -129,6 +162,7 @@ pub fn directory_size(path: &Path) -> Result<u64, String> {
     if !path.exists() {
         return Ok(0);
     }
+    let _guard=path_lock::pin_dir(path).map_err(|e|e.to_string())?;
     let mut total = 0u64;
     for entry in fs::read_dir(path).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
@@ -188,7 +222,7 @@ mod tests {
         let root = root();
         fs::write(outside.join("keep.txt"), b"keep").unwrap();
         let junction = root.join("linked-data");
-        let status = std::process::Command::new("cmd")
+        let status = std::process::Command::new(crate::windows_support::system_dir().unwrap().join("cmd.exe"))
             .args(["/C", "mklink", "/J"])
             .arg(&junction)
             .arg(&outside)

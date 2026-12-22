@@ -86,11 +86,13 @@ impl ElybyAuth {
                 "Ely.by response is too large".to_string(),
             ));
         }
-        let body = resp.bytes().await?;
-        if body.len() > 1024 * 1024 {
-            return Err(LauncherError::Auth(
-                "Ely.by response is too large".to_string(),
-            ));
+        let mut resp = resp;
+        let mut body = Vec::new();
+        while let Some(chunk) = resp.chunk().await? {
+            if chunk.len() > 1024 * 1024 - body.len() {
+                return Err(LauncherError::Auth("Ely.by response is too large".into()));
+            }
+            body.extend_from_slice(&chunk);
         }
 
         if !status.is_success() {

@@ -5,6 +5,7 @@ use serde_json::Value;
 use sha2::Digest;
 use std::str::FromStr;
 
+pub mod files;
 pub const MC_INDEX: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 pub const JAVA_INDEX:&str="https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
 pub const JAR_LIMIT: u64 = 160 * 1024 * 1024;

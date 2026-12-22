@@ -166,6 +166,9 @@ pub fn create(root: &Path, s: &Server) -> Result<Backup> {
     fs::rename(tmp.path(), dir.join(b.backup_id.to_string()))?;
     Ok(b)
 }
+// Cap both the gzip stream (including metadata) and expanded file bodies.
+const MAX_UNPACKED: u64 = 64 * 1024 * 1024 * 1024;
+const MAX_ENTRIES:usize=200_000;
 fn read_archive(path: &Path, b: &Backup, out: Option<&Path>) -> Result<()> {
     ensure!(
         sha256(path)? == b.archive_sha256,
@@ -175,7 +178,10 @@ fn read_archive(path: &Path, b: &Backup, out: Option<&Path>) -> Result<()> {
         b.files.contains_key("world/level.dat"),
         "Нет level.dat в описании"
     );
-    let mut archive = tar::Archive::new(GzDecoder::new(File::open(path)?));
+    ensure!(b.files.len()<=MAX_ENTRIES,"В копии слишком много файлов");
+    let limit=MAX_UNPACKED + 512*1024*1024;
+    let mut archive = tar::Archive::new(GzDecoder::new(File::open(path)?).take(limit+1));
+    let mut remaining=MAX_UNPACKED;
     let mut seen = HashSet::new();
     for item in archive.entries()? {
         let mut item = item?;
@@ -184,6 +190,8 @@ fn read_archive(path: &Path, b: &Backup, out: Option<&Path>) -> Result<()> {
             "В архиве разрешены только обычные файлы"
         );
         let key = clean_path(&item.path()?)?;
+        let size=item.size();
+        remaining=remaining.checked_sub(size).context("Распакованная копия превышает 64 ГиБ")?;
         let expected = b.files.get(&key).context("Неизвестный файл")?;
         ensure!(seen.insert(key.clone()), "Дублированный путь в архиве");
         let mut h = Sha256::new();
@@ -191,10 +199,18 @@ fn read_archive(path: &Path, b: &Backup, out: Option<&Path>) -> Result<()> {
             let target = base.join(&key);
             fs::create_dir_all(target.parent().unwrap())?;
             let mut f = File::create_new(&target)?;
-            io::copy(&mut item, &mut f)?;
+            let mut buf=[0;65536];
+            let mut copied=0u64;
+            loop {
+                let n=item.read(&mut buf)?;
+                if n==0{break;}
+                std::io::Write::write_all(&mut f,&buf[..n])?;
+                h.update(&buf[..n]);
+                copied+=n as u64;
+            }
+            ensure!(copied==size,"Неполный файл копии");
             f.sync_all()?;
             check_key(&target)?;
-            io::copy(&mut File::open(&target)?, &mut h)?;
         } else {
             io::copy(&mut item, &mut h)?;
         }
@@ -206,6 +222,7 @@ fn read_archive(path: &Path, b: &Backup, out: Option<&Path>) -> Result<()> {
     ensure!(seen.len() == b.files.len(), "В архиве недостаёт файлов");
     let mut gzip = archive.into_inner();
     io::copy(&mut gzip, &mut io::sink())?;
+    ensure!(gzip.limit()>0,"Превышен лимит распаковки архива");
     Ok(())
 }
 pub fn read(root: &Path, s: &Server, id: Uuid, out: Option<&Path>) -> Result<Backup> {

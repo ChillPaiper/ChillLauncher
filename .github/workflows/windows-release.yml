@@ -2,7 +2,7 @@ name: Build Windows release
 
 on:
   push:
-    branches: [codex/windows-1.10.0]
+    branches: [codex/windows-1.10.1]
   workflow_dispatch:
     inputs:
       linux_run:
@@ -36,7 +36,7 @@ jobs:
             if ($env:LINUX_RUN -notmatch '^[0-9]+$') { throw 'Invalid run' }
             $run = gh run view $env:LINUX_RUN --json databaseId,headSha,workflowName | ConvertFrom-Json
           } else {
-            $run = gh run list --workflow linux-release.yml --branch codex/release-1.10.0 --event push --limit 1 --json databaseId,headSha,workflowName | ConvertFrom-Json | Select-Object -First 1
+            $run = gh run list --workflow linux-release.yml --branch codex/release-1.10.1 --event push --limit 1 --json databaseId,headSha,workflowName | ConvertFrom-Json | Select-Object -First 1
           }
           if (!$run.databaseId -or $run.workflowName -ne 'Build Linux release') { throw 'Build not found' }
           git diff --exit-code $run.headSha HEAD -- chillserver vpn-service
@@ -47,7 +47,7 @@ jobs:
           name: ChillServer-Debian
           run-id: ${{ steps.source.outputs.run }}
           github-token: ${{ github.token }}
-          path: release-1.10.0
+          path: release-1.10.1
       - uses: actions/setup-go@v5
         with:
           go-version-file: vpn-service/go.mod
@@ -62,7 +62,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'MSVC toolchain unavailable' }
           rustup default 1.97.1-x86_64-pc-windows-msvc
           if ($LASTEXITCODE) { throw 'MSVC toolchain unavailable' }
-          $deb = Get-Item release-1.10.0/chillserver_1.0.0_amd64.deb
+          $deb = Get-Item release-1.10.1/chillserver_1.0.0_amd64.deb
           "CHILL_DEB_PATH=$($deb.FullName)" >> $env:GITHUB_ENV
           "CHILL_DEB_SHA256=$((Get-FileHash $deb.FullName).Hash.ToLowerInvariant())" >> $env:GITHUB_ENV
           $sig = Get-AuthenticodeSignature vpn-service/adapter/wintun.dll
@@ -80,13 +80,13 @@ jobs:
           $env:CHILL_INSTALLER_UNINSTALLER_PATH = Join-Path $env:CARGO_TARGET_DIR 'release/uninstaller.exe'
           cargo build --release --locked --manifest-path installer/src-tauri/Cargo.toml --features tauri/custom-protocol
           if ($LASTEXITCODE) { throw 'Installer build failed' }
-          Copy-Item $env:CHILL_INSTALLER_LAUNCHER_PATH release-1.10.0/ChillLauncher.exe
-          Copy-Item target/release/installer.exe release-1.10.0/ChillLauncher-Setup-1.10.0.exe
-          Copy-Item vpn-service/adapter/WINTUN-LICENSE.txt release-1.10.0/Wintun-LICENSE.txt
-          git rev-parse HEAD | Set-Content -Encoding ascii release-1.10.0/SOURCE_COMMIT.txt
+          Copy-Item $env:CHILL_INSTALLER_LAUNCHER_PATH release-1.10.1/ChillLauncher.exe
+          Copy-Item target/release/installer.exe release-1.10.1/ChillLauncher-Setup-1.10.1.exe
+          Copy-Item vpn-service/adapter/WINTUN-LICENSE.txt release-1.10.1/Wintun-LICENSE.txt
+          git rev-parse HEAD | Set-Content -Encoding ascii release-1.10.1/SOURCE_COMMIT.txt
       - uses: actions/upload-artifact@v4
         with:
           name: ChillLauncher-Windows-release
-          path: release-1.10.0/*
+          path: release-1.10.1/*
           if-no-files-found: error
           retention-days: 3

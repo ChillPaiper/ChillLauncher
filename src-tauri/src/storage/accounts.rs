@@ -9,34 +9,30 @@ const KEYRING_SERVICE: &str = "CraftLauncher";
 const MAX_ACCOUNTS_FILE_SIZE: u64 = 4 * 1024 * 1024;
 const MAX_ACCOUNT_COUNT: usize = 100;
 
-struct TemporaryFile {
-    path: PathBuf,
-    armed: bool,
-}
-
-impl TemporaryFile {
-    fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
+// Each destination is replaced in one operation. Unique temporary files
+// stay on the same volume and are removed by tempfile on every error path.
+fn staged_document(path: &std::path::Path, value: &Value) -> Result<tempfile::NamedTempFile, LauncherError> {
+    use std::io::Write;
+    crate::path_safety::reject_links(path)?;
+    if path.try_exists()? && !std::fs::symlink_metadata(path)?.is_file() {
+        return Err(LauncherError::Storage("Unsafe account storage path".into()));
     }
-
-    fn disarm(&mut self) {
-        self.armed = false;
+    let bytes = serde_json::to_vec_pretty(value)?;
+    if bytes.len() as u64 > MAX_ACCOUNTS_FILE_SIZE {
+        return Err(LauncherError::Storage("Accounts data is too large".into()));
     }
-}
-
-impl Drop for TemporaryFile {
-    fn drop(&mut self) {
-        if self.armed {
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+    tmp.write_all(&bytes)?;
+    tmp.as_file().sync_all()?;
+    Ok(tmp)
 }
 
 fn accounts_path() -> Result<PathBuf, LauncherError> {
     let base = app_data_dir()?;
+    crate::path_safety::reject_links(&base)?;
     std::fs::create_dir_all(&base)?;
     let metadata = std::fs::symlink_metadata(&base)?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+    if crate::path_safety::is_link(&metadata) || !metadata.is_dir() {
         return Err(LauncherError::Storage(
             "Account data directory is not a regular directory".to_string(),
         ));
@@ -63,43 +59,99 @@ pub fn app_data_dir() -> Result<PathBuf, LauncherError> {
     Ok(root.join("CraftLauncher"))
 }
 
-/// Store a token in OS keychain. Key = "<uuid>_<field>".
-fn store_token(uuid: &str, field: &str, token: &str) -> Result<(), LauncherError> {
-    let key = format!("{}_{}", uuid, field);
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &key)
-        .map_err(|e| LauncherError::Storage(format!("Failed to open credential store: {}", e)))?;
-    entry
-        .set_password(token)
-        .map_err(|e| LauncherError::Storage(format!("Failed to store account token: {}", e)))
+fn credential(uuid: &str, field: &str) -> Result<keyring::Entry, LauncherError> {
+    keyring::Entry::new(KEYRING_SERVICE, &format!("{uuid}_{field}"))
+        .map_err(|e| LauncherError::Storage(format!("Failed to open credential store: {e}")))
 }
 
-/// Retrieve a token from OS keychain.
-fn load_token(uuid: &str, field: &str) -> Result<Option<String>, LauncherError> {
-    let key = format!("{}_{}", uuid, field);
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &key)
-        .map_err(|e| LauncherError::Storage(format!("Failed to open credential store: {}", e)))?;
+fn stored_password(entry:&keyring::Entry) -> Result<Option<String>, LauncherError> {
     match entry.get_password() {
-        Ok(token) => Ok(Some(token)),
+        Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(error) => Err(LauncherError::Storage(format!(
-            "Failed to load account token: {}",
-            error
-        ))),
+        Err(e) => Err(LauncherError::Storage(format!("Failed to read account credential: {e}"))),
     }
 }
 
-/// Delete a token from OS keychain.
-fn delete_token(uuid: &str, field: &str) -> Result<(), LauncherError> {
-    let key = format!("{}_{}", uuid, field);
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &key)
-        .map_err(|e| LauncherError::Storage(format!("Failed to open credential store: {}", e)))?;
-    match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(error) => Err(LauncherError::Storage(format!(
-            "Failed to delete account token: {}",
-            error
-        ))),
+// Windows stores passwords as UTF-16. Keep large tokens entirely inside
+// Credential Manager and only switch generations after all chunks are durable.
+#[cfg(windows)]
+fn generation(value: &str) -> Option<(uuid::Uuid,usize)> {
+    let (id, count) = value.strip_prefix("cl:chunks:v1:")?.split_once(':')?;
+    let count = count.parse().ok()?;
+    if !(1..=8).contains(&count) { return None; }
+    Some((uuid::Uuid::parse_str(id).ok()?,count))
+}
+#[cfg(windows)]
+fn clear_parts(uuid:&str, field:&str, id:uuid::Uuid, n:usize) {
+    for i in 0..n {
+        if let Ok(entry) = credential(uuid,&format!("{field}_{id}_{i}")) {
+            let _ = entry.delete_credential();
+        }
     }
+}
+
+fn store_token(uuid: &str, field: &str, token: &str) -> Result<(), LauncherError> {
+    if token.is_empty() || token.len()>16*1024 || token.starts_with("cl:chunks:v1:") {
+        return Err(LauncherError::Storage("Invalid account credential".into()));
+    }
+    let entry = credential(uuid,field)?;
+    #[cfg(windows)]
+    let old = stored_password(&entry)?.as_deref().and_then(generation);
+    #[cfg(windows)]
+    let parts = if token.encode_utf16().count()>1280 {
+        let id = uuid::Uuid::new_v4();
+        let chunks = token.as_bytes().chunks(2048);
+        let count = chunks.len();
+        for (i,buf) in chunks.enumerate() {
+            if let Err(e) = credential(uuid,&format!("{field}_{id}_{i}"))
+                .and_then(|part| part.set_secret(buf).map_err(|e| LauncherError::Storage(e.to_string()))) {
+                clear_parts(uuid,field,id,i);
+                return Err(e);
+            }
+        }
+        Some((format!("cl:chunks:v1:{id}:{count}"),id,count))
+    } else {None};
+    #[cfg(windows)]
+    let token = parts.as_ref().map(|p|p.0.as_str()).unwrap_or(token);
+    if let Err(e) = entry.set_password(token) {
+        #[cfg(windows)]
+        if let Some((_,id,n))=parts {clear_parts(uuid,field,id,n);}
+        return Err(LauncherError::Storage(format!("Failed to store account token: {e}")));
+    }
+    #[cfg(windows)]
+    if let Some((id,n))=old {clear_parts(uuid,field,id,n);}
+    Ok(())
+}
+
+fn load_token(uuid: &str, field: &str) -> Result<Option<String>, LauncherError> {
+    let value = stored_password(&credential(uuid,field)?)?;
+    #[cfg(windows)]
+    if let Some((id,count)) = value.as_deref().and_then(generation) {
+        let mut bytes=Vec::new();
+        for i in 0..count {
+            let part=credential(uuid,&format!("{field}_{id}_{i}"))?.get_secret()
+                .map_err(|_| LauncherError::Storage("Account credential incomplete. Sign in again.".into()))?;
+            if part.is_empty() || part.len()>2048 || (i+1<count && part.len()!=2048) {
+                return Err(LauncherError::Storage("Invalid credential size".into()));
+            }
+            bytes.extend_from_slice(&part);
+        }
+        return String::from_utf8(bytes).map(Some).map_err(|_|LauncherError::Storage("Invalid credential".into()));
+    }
+    Ok(value)
+}
+
+fn delete_token(uuid: &str, field: &str) -> Result<(), LauncherError> {
+    let entry=credential(uuid,field)?;
+    #[cfg(windows)]
+    let old=stored_password(&entry)?.as_deref().and_then(generation);
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => (),
+        Err(e) => return Err(LauncherError::Storage(format!("Failed to delete account token: {e}"))),
+    }
+    #[cfg(windows)]
+    if let Some((id,n))=old {clear_parts(uuid,field,id,n);}
+    Ok(())
 }
 
 fn restore_token(uuid: &str, field: &str, previous: Option<&str>) -> Result<(), LauncherError> {
@@ -297,7 +349,7 @@ fn validate_accounts_document(accounts: &Value) -> Result<(), LauncherError> {
 
 fn read_accounts_candidate(path: &std::path::Path) -> Result<Value, LauncherError> {
     let metadata = std::fs::symlink_metadata(path)?;
-    if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+    if crate::path_safety::is_link(&metadata) || !metadata.file_type().is_file() {
         return Err(LauncherError::Storage(format!(
             "Refusing to read non-regular accounts file: {}",
             path.display()
@@ -326,9 +378,7 @@ fn read_accounts_file() -> Result<Value, LauncherError> {
                     "accounts.json is missing and its backup is invalid: {error}"
                 ))
             })?;
-            std::fs::copy(&bak_path, &path).map_err(|e| {
-                LauncherError::Storage(format!("Failed to restore accounts backup: {}", e))
-            })?;
+            staged_document(&path, &value)?.persist(&path).map_err(|e|e.error)?;
             return Ok(value);
         }
         return Ok(serde_json::json!([]));
@@ -342,11 +392,7 @@ fn read_accounts_file() -> Result<Value, LauncherError> {
                     "Failed to read accounts: {primary_error}; backup is invalid: {backup_error}"
                 ))
             })?;
-            std::fs::copy(&bak_path, &path).map_err(|restore_error| {
-                LauncherError::Storage(format!(
-                    "Failed to restore accounts backup: {restore_error}"
-                ))
-            })?;
+            staged_document(&path, &value)?.persist(&path).map_err(|e|e.error)?;
             Ok(value)
         }
         Err(error) => Err(LauncherError::Storage(format!(
@@ -577,7 +623,10 @@ impl AccountStorage {
             .ok_or_else(|| LauncherError::Storage("accounts.json is not an array".to_string()))?;
 
         // Update if exists, otherwise push
-        let pos = list.iter().position(|a| a["uuid"].as_str() == Some(&uuid));
+        let pos = list.iter().position(|a| a["uuid"].as_str().is_some_and(|id| id.eq_ignore_ascii_case(&uuid)));
+        // Keep the original spelling, including the keyring lookup key.
+        let uuid = pos.and_then(|i|list[i]["uuid"].as_str()).unwrap_or(&uuid).to_string();
+        account["uuid"] = Value::String(uuid.clone());
         if let Some(i) = pos {
             if let (Some(existing_obj), Some(new_obj)) =
                 (list[i].as_object_mut(), account.as_object())
@@ -678,116 +727,19 @@ impl AccountStorage {
             std::fs::create_dir_all(parent)?;
         }
         let bak_path = path.with_extension("bak");
-        let unique = uuid::Uuid::new_v4().simple().to_string();
-        let tmp_path = path.with_file_name(format!("accounts.{}.tmp", unique,));
-        let bak_tmp_path = path.with_file_name(format!("accounts.{}.bak.tmp", unique));
-        let rollback_path = path.with_file_name(format!("accounts.{}.rollback", unique));
-        let content = serde_json::to_string_pretty(accounts)?;
-        if content.len() as u64 > MAX_ACCOUNTS_FILE_SIZE {
-            return Err(LauncherError::Storage(
-                "Accounts data is too large".to_string(),
-            ));
-        }
-
-        fn write_new_file(path: &std::path::Path, content: &[u8]) -> Result<(), LauncherError> {
-            use std::io::Write;
-            let mut file = std::fs::File::options()
-                .write(true)
-                .create_new(true)
-                .open(path)?;
-            file.write_all(content)?;
-            file.sync_all()?;
-            Ok(())
-        }
-
-        write_new_file(&tmp_path, content.as_bytes())?;
-        let mut temporary_cleanup = TemporaryFile::new(tmp_path.clone());
-        write_new_file(&bak_tmp_path, content.as_bytes())?;
-        let mut backup_temporary_cleanup = TemporaryFile::new(bak_tmp_path.clone());
-
-        if path.exists() {
-            let metadata = std::fs::symlink_metadata(&path)?;
-            if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
-                return Err(LauncherError::Storage(
-                    "Refusing to replace non-regular accounts file".to_string(),
-                ));
-            }
-        }
-        if let Ok(backup_metadata) = std::fs::symlink_metadata(&bak_path) {
-            if backup_metadata.file_type().is_symlink() || !backup_metadata.file_type().is_file() {
-                return Err(LauncherError::Storage(
-                    "Refusing to replace non-regular accounts backup".to_string(),
-                ));
-            }
-        }
-
-        let had_previous = path.exists();
-        if had_previous {
-            std::fs::rename(&path, &rollback_path)?;
-        }
-        if bak_path.exists() {
-            if let Err(error) = std::fs::remove_file(&bak_path) {
-                if had_previous {
-                    let _ = std::fs::rename(&rollback_path, &path);
-                }
-                return Err(error.into());
-            }
-        }
-
-        if let Err(error) = std::fs::rename(&tmp_path, &path) {
-            let restore_error = if had_previous {
-                std::fs::rename(&rollback_path, &path).err()
+        let next = staged_document(&path,accounts)?;
+        let backup = staged_document(&bak_path,accounts)?;
+        // The primary file is always the commit point. If replacing it fails
+        // restore the last known account metadata for subsequent recovery.
+        backup.persist(&bak_path).map_err(|e|e.error)?;
+        if let Err(error) = next.persist(&path) {
+            if let Ok(old) = read_accounts_candidate(&path) {
+                let _ = staged_document(&bak_path,&old)?.persist(&bak_path);
             } else {
-                None
-            };
-            return Err(LauncherError::Storage(format!(
-                "Failed to write accounts file: {error}; restore failed: {}",
-                restore_error
-                    .map(|value| value.to_string())
-                    .unwrap_or_default()
-            )));
-        }
-        temporary_cleanup.disarm();
-
-        if let Err(error) = std::fs::rename(&bak_tmp_path, &bak_path) {
-            let remove_error = std::fs::remove_file(&path).err();
-            let restore_error = if had_previous {
-                std::fs::rename(&rollback_path, &path).err()
-            } else {
-                None
-            };
-            return Err(LauncherError::Storage(format!(
-                "Failed to write accounts backup: {error}; cleanup failed: {}; restore failed: {}",
-                remove_error
-                    .map(|value| value.to_string())
-                    .unwrap_or_default(),
-                restore_error
-                    .map(|value| value.to_string())
-                    .unwrap_or_default()
-            )));
-        }
-        backup_temporary_cleanup.disarm();
-
-        if had_previous {
-            if let Err(error) = std::fs::remove_file(&rollback_path) {
-                let remove_main_error = std::fs::remove_file(&path).err();
-                let remove_backup_error = std::fs::remove_file(&bak_path).err();
-                let restore_error = std::fs::rename(&rollback_path, &path).err();
-                return Err(LauncherError::Storage(format!(
-                    "Failed to remove old accounts data: {error}; cleanup failed: {}; {}; restore failed: {}",
-                    remove_main_error
-                        .map(|value| value.to_string())
-                        .unwrap_or_default(),
-                    remove_backup_error
-                        .map(|value| value.to_string())
-                        .unwrap_or_default(),
-                    restore_error
-                        .map(|value| value.to_string())
-                        .unwrap_or_default()
-                )));
+                let _ = std::fs::remove_file(&bak_path);
             }
+            return Err(error.error.into());
         }
-
         Ok(())
     }
 
@@ -810,7 +762,9 @@ impl AccountStorage {
             .as_array_mut()
             .ok_or_else(|| LauncherError::Storage("accounts.json is not an array".to_string()))?;
 
-        list.retain(|a| a["uuid"].as_str() != Some(uuid));
+        let Some(i) = list.iter().position(|a| a["uuid"].as_str().is_some_and(|v| v.eq_ignore_ascii_case(uuid))) else { return Ok(()) };
+        let removed = list.remove(i);
+        let uuid = removed["uuid"].as_str().unwrap();
         let old_access_token = load_token(uuid, "access_token")?;
         let old_refresh_token = load_token(uuid, "refresh_token")?;
         if let Err(error) = delete_token(uuid, "access_token") {

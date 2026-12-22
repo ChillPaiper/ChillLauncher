@@ -5,7 +5,8 @@ use crate::error::LauncherError;
 #[cfg(windows)]
 fn ordinary_windows_path(path: PathBuf) -> Result<PathBuf, LauncherError> {
     let raw = path.to_string_lossy();
-    if raw.starts_with(r"\\?\UNC\") || raw.starts_with(r"\\.\") {
+    if !matches!(path.components().next(), Some(Component::Prefix(prefix))
+        if matches!(prefix.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))) {
         return Err(LauncherError::Storage(
             "Сетевые и служебные пути нельзя использовать как папку игры".to_string(),
         ));
@@ -32,8 +33,7 @@ fn validate_path_text(input: &str) -> Result<(), LauncherError> {
         || input.trim() != input
         || input.len() > 32_767
         || input.chars().any(char::is_control)
-        || input.starts_with(r"\\")
-        || input.starts_with("//")
+        || matches!(input.as_bytes(), [b'\\' | b'/', b'\\' | b'/', ..])
     {
         return Err(LauncherError::Storage(
             "Путь к папке игры указан неверно".to_string(),
@@ -86,6 +86,29 @@ fn validate_path_text(input: &str) -> Result<(), LauncherError> {
     Ok(())
 }
 
+pub(crate) fn is_link(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    { meta.file_type().is_symlink() }
+}
+
+pub(crate) fn reject_links(path: &Path) -> Result<(), LauncherError> {
+    for parent in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if parent.file_name().is_none() { continue; }
+        match std::fs::symlink_metadata(parent) {
+            Ok(m) if is_link(&m) => return Err(LauncherError::Storage("Ссылки и точки перенаправления в пути запрещены".into())),
+            Ok(_) => (),
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn game_directory(input: &str, create: bool) -> Result<PathBuf, LauncherError> {
     validate_path_text(input)?;
 
@@ -102,6 +125,7 @@ pub(crate) fn game_directory(input: &str, create: bool) -> Result<PathBuf, Launc
         ));
     }
 
+    reject_links(path)?;
     if create {
         std::fs::create_dir_all(path).map_err(|error| {
             LauncherError::Storage(format!(
@@ -113,7 +137,7 @@ pub(crate) fn game_directory(input: &str, create: bool) -> Result<PathBuf, Launc
     let metadata = std::fs::symlink_metadata(path).map_err(|error| {
         LauncherError::Storage(format!("Failed to inspect game directory: {error}"))
     })?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+    if is_link(&metadata) || !metadata.is_dir() {
         return Err(LauncherError::Storage(
             "Game directory is not a regular directory".to_string(),
         ));
@@ -149,7 +173,7 @@ pub(crate) fn child_directory(
         current.push(component);
         match std::fs::symlink_metadata(&current) {
             Ok(metadata) => {
-                if metadata.file_type().is_symlink() || !metadata.file_type().is_dir() {
+                if is_link(&metadata) || !metadata.file_type().is_dir() {
                     return Err(LauncherError::Storage(format!(
                         "Directory is not a regular directory: {}",
                         current.display()

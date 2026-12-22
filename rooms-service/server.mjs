@@ -19,6 +19,11 @@ const MAX_CLOSED_CHANNELS = 256;
 const MAX_ROOMS = 200;
 const MAX_ROOMS_PER_SOURCE = 24;
 const MAX_CLIENTS = 1000;
+const MAX_CLIENTS_PER_SOURCE = 48;
+const MAX_JOINS_PER_MINUTE = 90;
+const MAX_WIRE_CONTROL_PER_MINUTE = 120;
+const MAX_BINARY_FRAMES_PER_SECOND = 2048;
+const MAX_BINARY_BYTES_PER_SECOND = 16 * 1024 * 1024;
 const MAX_ROOM_AGE_MS = 12 * 60 * 60 * 1000;
 const OPEN_TIMEOUT_MS = 30_000;
 const INIT_TIMEOUT_MS = 10_000;
@@ -48,22 +53,30 @@ function isId(value) {
   return Number.isInteger(value) && value >= 1 && value <= 0xffffffff;
 }
 
-function normalizedIp(value) {
-  if (typeof value !== 'string') return null;
-  const version = isIP(value);
-  if (version === 4) return value;
-  if (version === 6) return new URL(`http://[${value}]/`).hostname.slice(1, -1);
-  return null;
+// Only the local reverse proxy may supply a single, overwritten client IP.
+// IPv4-mapped addresses share the IPv4 bucket. Group native IPv6 by /64.
+function canonicalAddress(value) {
+  if (typeof value !== 'string' || value.includes('%')) return null;
+  if (isIP(value) === 4) return value;
+  if (isIP(value) !== 6) return null;
+  const ip = new URL('http://[' + value + ']/').hostname.slice(1, -1);
+  const mapped = /^::ffff:([a-f0-9]+):([a-f0-9]+)$/.exec(ip);
+  if (!mapped) return ip;
+  const hi = parseInt(mapped[1], 16), lo = parseInt(mapped[2], 16);
+  return [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
 }
 
 export function sourceForRequest(req) {
-  const remote = req.socket.remoteAddress;
-  // Caddy replaces this header before proxying. Only a loopback peer may supply it;
-  // direct-origin clients must not be able to choose their own quota bucket.
-  const fromCaddy = remote === '127.0.0.1' || remote === '::1'
-    || remote === '::ffff:127.0.0.1';
-  return (fromCaddy && normalizedIp(req.headers['x-relay-client-ip']))
-    || normalizedIp(remote) || 'unknown';
+  const remote = canonicalAddress(req.socket.remoteAddress);
+  const forwarded = remote === '127.0.0.1' || remote === '::1'
+    ? canonicalAddress(req.headers['x-relay-client-ip']) : null;
+  const ip = forwarded || remote || 'unknown';
+  if (!ip.includes(':')) return ip;
+  const [a, b] = ip.split('::');
+  const left = a ? a.split(':') : [];
+  const right = b ? b.split(':') : [];
+  return [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
+    .slice(0, 4).join(':') + '::/64';
 }
 
 function sendJson(peer, value) {
@@ -97,7 +110,12 @@ export function createRoomsServer({
   const clients = new Set();
   const createTimes = [];
   const createTimesBySource = new Map();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
+  const joins = new Map();
+  const connected = new Map();
+  const wss = new WebSocketServer({
+    noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false,
+    autoPong: false, maxFragments: 128, maxBufferedChunks: 256, closeTimeout: 1500,
+  });
   const server = createServer((req, res) => {
     if (req.method === 'GET' && (req.url === '/rooms/health' || req.url === '/health')) {
       const body = JSON.stringify({ ok: true, rooms: rooms.size, clients: clients.size });
@@ -151,7 +169,10 @@ export function createRoomsServer({
 
   function cleanupPeer(peer) {
     clearTimeout(peer.initTimer);
-    clients.delete(peer);
+    if (!clients.delete(peer)) return;
+    const count = connected.get(peer.source) - 1;
+    if (count) connected.set(peer.source, count);
+    else connected.delete(peer.source);
     const room = peer.room;
     if (!room) return;
     peer.room = null;
@@ -226,6 +247,14 @@ export function createRoomsServer({
       return;
     }
     if (message.type === 'join') {
+      const now = Date.now();
+      let quota = joins.get(peer.source);
+      if (!quota || quota.until <= now) {
+        if (!quota && joins.size >= 4096) return reject(peer, 'Room service busy');
+        quota = { count: 0, until: now + ACTION_WINDOW_MS };
+        joins.set(peer.source, quota);
+      }
+      if (++quota.count > MAX_JOINS_PER_MINUTE) return reject(peer, 'Too many join attempts');
       if (typeof message.code !== 'string' || !ROOM_CODE_PATTERN.test(message.code)) {
         reject(peer, 'Invalid room code');
         return;
@@ -443,6 +472,10 @@ export function createRoomsServer({
       socket.destroy();
       return;
     }
+    if ((connected.get(sourceForRequest(req)) ?? 0) >= MAX_CLIENTS_PER_SOURCE) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
+      return;
+    }
     if (clients.size >= MAX_CLIENTS) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
       socket.destroy();
@@ -456,8 +489,11 @@ export function createRoomsServer({
       ws, id: randomUUID(), source: sourceForRequest(req), room: null, role: null,
       directReady: false, alive: true, initTimer: null,
       controlWindowStart: Date.now(), controlCount: 0,
+      binaryStart: Date.now(), frames: 0, bytes: 0,
+      wireStart: Date.now(), wireCount: 0,
     };
     clients.add(peer);
+    connected.set(peer.source, (connected.get(peer.source) ?? 0) + 1);
     peer.initTimer = setTimeout(() => {
       if (!peer.room) reject(peer, 'Room handshake timed out');
     }, INIT_TIMEOUT_MS);
@@ -465,8 +501,18 @@ export function createRoomsServer({
     ws.on('message', (data, isBinary) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data);
-      if (isBinary) handleBinary(peer, bytes);
-      else {
+      if (isBinary) {
+        const now = Date.now();
+        if (now - peer.binaryStart >= 1000) {
+          peer.binaryStart = now;
+          peer.frames = peer.bytes = 0;
+        }
+        peer.bytes += bytes.length;
+        if (++peer.frames > MAX_BINARY_FRAMES_PER_SECOND || peer.bytes > MAX_BINARY_BYTES_PER_SECOND) {
+          return reject(peer, 'Binary frame limit exceeded');
+        }
+        handleBinary(peer, bytes);
+      } else {
         const now = Date.now();
         if (now - peer.controlWindowStart >= ACTION_WINDOW_MS) {
           peer.controlWindowStart = now;
@@ -480,13 +526,28 @@ export function createRoomsServer({
         }
       }
     });
-    ws.on('pong', () => { peer.alive = true; });
+    function acceptControl() {
+      if (ws.readyState !== WebSocket.OPEN) return false;
+      const now = Date.now();
+      if (now - peer.wireStart >= ACTION_WINDOW_MS) {
+        peer.wireStart = now;
+        peer.wireCount = 0;
+      }
+      if (++peer.wireCount > MAX_WIRE_CONTROL_PER_MINUTE || ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+        ws.terminate();
+        return false;
+      }
+      return true;
+    }
+    ws.on('ping', bytes => { if (acceptControl()) ws.pong(bytes); });
+    ws.on('pong', () => { if (acceptControl()) peer.alive = true; });
     ws.on('close', () => cleanupPeer(peer));
     ws.on('error', () => {});
   });
 
   const heartbeat = setInterval(() => {
     const now = Date.now();
+    for (const [source, quota] of joins) if (quota.until <= now) joins.delete(source);
     for (const [source, times] of createTimesBySource) {
       while (times.length && times[0] <= now - ACTION_WINDOW_MS) times.shift();
       if (!times.length) createTimesBySource.delete(source);

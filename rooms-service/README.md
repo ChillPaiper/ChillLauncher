@@ -18,4 +18,6 @@ Node.js 24 LTS is used on the new VPS. Run `npm ci`, `npm test`, and `npm start`
 
 On Windows, run `design/deploy-rooms-signal-new.ps1` from the repository with `-PackageOnly` to verify the archive or `-Deploy` to publish on `194.48.143.155`. The script checks DNS and the pinned SSH host key, uploads a versioned release, runs tests on the VPS, validates Caddy, and rolls back if health checks fail. It replaces only the rooms route in Caddy and preserves the download website, which shares this VPS. The Ely.by auth service stays on the old VPS. The service has no persistent room database; restarting it requires hosts to create new rooms.
 
-The Caddy route overwrites `X-Relay-Client-IP` with the remote host; the Node service accepts that header only over loopback. Keep port 8788 private. Service errors are available through `journalctl -u chilllauncher-rooms`.
+The Caddy route overwrites `X-Relay-Client-IP` with `{client_ip}`. If a CDN sits in front of Caddy, configure `trusted_proxies` with the actual proxy ranges. The Node service accepts that header only over loopback. Keep port 8788 private. Service errors are available through `journalctl -u chilllauncher-rooms`.
+
+The connection budget is 48 concurrent WebSockets and 90 join attempts per minute per IPv4 address or IPv6 /64. IPv4-mapped addresses share the IPv4 budget. The service answers WebSocket pings explicitly and limits control frames and binary traffic independently.

@@ -738,7 +738,16 @@ async fn run_room_worker(
                     .map(|(request, _)| request.clone())
                     .collect();
                 for request in expired { pending_guest.remove(&request); }
-                awaiting_ready.retain(|_, pending| pending.created.elapsed() <= OPEN_TIMEOUT);
+                let expired_ready: Vec<u32> = awaiting_ready.iter()
+                    .filter(|(_, pending)| pending.created.elapsed() > OPEN_TIMEOUT)
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in expired_ready {
+                    awaiting_ready.remove(&id);
+                    routes.remove(&id);
+                    early_direct.remove(&id);
+                    let _ = outbound_tx.try_send(Message::Binary(frame(2, id, &[]).into()));
+                }
             }
             outgoing = outbound_rx.recv() => {
                 match outgoing {
@@ -857,7 +866,14 @@ async fn run_room_worker(
                                     let _ = app.emit(if msg_type == "peer-joined" { "room-peer-joined" } else { "room-peer-left" }, json!({"peerId":peer_id}));
                                     if msg_type == "peer-left" {
                                         let stale: Vec<u32> = routes.iter().filter(|(_, route)| route.peer_id == peer_id).map(|(id, _)| *id).collect();
-                                        for id in stale { routes.remove(&id); }
+                                        for id in stale {
+                                            routes.remove(&id);
+                                            host_dials.remove(&id);
+                                            early_direct.remove(&id);
+                                            if let Some(bridge) = bridges.remove(&id) {
+                                                let _ = bridge.stop.send(true);
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -873,6 +889,8 @@ async fn run_room_worker(
                                         if value.get("transport").and_then(Value::as_str) != Some("direct") {
                                             let _ = outbound_tx.try_send(Message::Binary(frame(2, id, &[]).into()));
                                             let _ = set_status_if_current(&app, generation, |s| s.error = Some("Прямое соединение недоступно. Попробуй Radmin VPN.".into())).await;
+                                        } else if awaiting_ready.contains_key(&id) || bridges.contains_key(&id) {
+                                            let _ = outbound_tx.try_send(Message::Binary(frame(2, id, &[]).into()));
                                         } else if awaiting_ready.len() + bridges.len() < MAX_CONNECTIONS {
                                             routes.insert(id, ChannelRoute { peer_id: "host".into(), direct: true });
                                             awaiting_ready.insert(id, pending);
@@ -896,9 +914,11 @@ async fn run_room_worker(
                                         let _ = outbound_tx.try_send(Message::Text(json!({"type":"error","id":id,"message":"Слишком много соединений"}).to_string().into()));
                                         continue;
                                     }
-                                    if let Some(peer_id) = value.get("peerId").and_then(Value::as_str).filter(|id| valid_peer_id(id)) {
-                                        routes.insert(id, ChannelRoute { peer_id: peer_id.into(), direct: true });
-                                    }
+                                    let Some(peer_id) = value.get("peerId").and_then(Value::as_str).filter(|id| valid_peer_id(id)) else {
+                                        let _ = outbound_tx.try_send(Message::Text(json!({"type":"error","id":id,"message":"Неверный идентификатор участника"}).to_string().into()));
+                                        continue;
+                                    };
+                                    routes.insert(id, ChannelRoute { peer_id: peer_id.into(), direct: true });
                                     host_dials.insert(id);
                                     let sender = internal_tx.clone();
                                     children.spawn(async move {

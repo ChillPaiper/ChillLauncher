@@ -61,17 +61,16 @@ func (e *engine) validate(data []byte, src, dst byte) error {
 	if e.cfg.DirectOnly && (e.welcome.Port == 0 || len(data) < 20 || data[9] != 6 || (src != 1 && dst != 1)) {
 		return errors.New("ChillServer permits only game TCP")
 	}
-	if err := protocol.ValidateIP(data, src, dst, e.welcome.Port); err != nil {
-		return err
-	}
-	if e.cfg.DirectOnly && src == 1 {
-		// Только ответные TCP-пакеты хоста, в частности SYN+ACK, не отдельный SYN.
-		flags := data[int(data[0]&15)*4+13]
-		if flags&0x02 != 0 && flags&0x10 == 0 {
-			return errors.New("host-initiated TCP not permitted")
+	port := e.welcome.Port
+	if port == 0 && len(data) >= 20 && data[9] == 6 {
+		e.mu.Lock()
+		port = e.worldPort
+		e.mu.Unlock()
+		if port == 0 {
+			return errors.New("room host has no announced world")
 		}
 	}
-	return nil
+	return protocol.ValidateIP(data, src, dst, port)
 }
 func (e *engine) resumeDeadline(at time.Time) time.Time {
 	if !e.cfg.DirectOnly {

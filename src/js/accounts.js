@@ -196,7 +196,6 @@ btnMsLogin.addEventListener('click', async () => {
             msPollGeneration += 1;
             msPollInterval = null;
             btnMsLogin.disabled = false;
-            await invoke('save_account', { account: res });
             await loadAccounts();
             setActiveAccount(res.uuid);
             closeAccountsModal();
@@ -265,7 +264,6 @@ btnElyLogin.addEventListener('click', async () => {
   
   try {
     const res = await invoke('elyby_login', { username: user, password: pass });
-    await invoke('save_account', { account: res });
     await loadAccounts();
     setActiveAccount(res.uuid);
     closeAccountsModal();
@@ -291,7 +289,6 @@ btnOfflineLogin.addEventListener('click', async () => {
     // UUID генерируется на бэкенде по стандартной формуле Mojang (UUID v3 от "OfflinePlayer:<nick>")
     // Это детерминированный UUID — одно имя = один UUID на всех серверах
     const account = await invoke('create_offline_account', { nickname: name });
-    await invoke('save_account', { account });
     await loadAccounts();
     setActiveAccount(account.uuid);
     closeAccountsModal();

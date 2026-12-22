@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -83,6 +84,33 @@ func (c *cache) officialSHA1(ctx context.Context, source *url.URL) (string, erro
 	return value, nil
 }
 
+var reservedIPs = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"), netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+}
+
+func communityAddress(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" {
+		return false
+	}
+	// Only public IPv6 unicast space, excluding translation/transition ranges.
+	if ip.Is6() && !netip.MustParsePrefix("2000::/3").Contains(ip) {
+		return false
+	}
+	for _, block := range reservedIPs {
+		if block.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
 // BMCLAPI selects volunteer HTTPS nodes. Resolve and connect only to public
 // addresses on every redirect, so a mirror response cannot reach the VPS LAN.
 func communityClient() *http.Client {
@@ -93,13 +121,16 @@ func communityClient() *http.Client {
 		if err != nil {
 			return nil, err
 		}
+		if port != "443" {
+			return nil, errors.New("unapproved mirror port")
+		}
 		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		if err != nil {
 			return nil, err
 		}
 		for _, ip := range ips {
 			ip = ip.Unmap()
-			if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip) {
+			if !communityAddress(ip) {
 				continue
 			}
 			conn, err := (&net.Dialer{Timeout: 8 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
@@ -111,7 +142,7 @@ func communityClient() *http.Client {
 	}
 	return &http.Client{Timeout: 90 * time.Second, Transport: transport,
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
-			if len(via) > 4 || r.URL.Scheme != "https" || r.URL.User != nil {
+			if len(via) > 4 || r.URL.Scheme != "https" || r.URL.User != nil || (r.URL.Port() != "" && r.URL.Port() != "443") {
 				return errors.New("unsafe mirror redirect")
 			}
 			return nil
@@ -122,13 +153,13 @@ func communityClient() *http.Client {
 // with fast headers and a stalled body must not hold up the player.
 func (c *cache) fetch(ctx context.Context, u *url.URL, key string) (string, entry, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	var workers sync.WaitGroup
+	defer func() { cancel(); workers.Wait() }()
 	type result struct {
 		path  string
 		value entry
 		err   error
 	}
-	results := make(chan result, 3)
 	candidates := []struct {
 		url    *url.URL
 		client *http.Client
@@ -153,8 +184,12 @@ func (c *cache) fetch(ctx context.Context, u *url.URL, key string) (string, entr
 			}{remote, c.drive.reader, 2 * time.Second})
 		}
 	}
+	// All workers may finish after the caller has accepted the winning result.
+	results := make(chan result, len(candidates))
 	for _, candidate := range candidates {
+		workers.Add(1)
 		go func(target *url.URL, client *http.Client, delay time.Duration) {
+			defer workers.Done()
 			if delay > 0 {
 				select {
 				case <-ctx.Done():
@@ -172,7 +207,7 @@ func (c *cache) fetch(ctx context.Context, u *url.URL, key string) (string, entr
 					return
 				}
 			}
-			path, value, err := c.fetchFrom(ctx, u, target, key, expected, client)
+			path, value, err := c.fetchFrom(ctx, cancel, u, target, key, expected, client)
 			results <- result{path, value, err}
 		}(candidate.url, candidate.client, candidate.delay)
 	}
@@ -199,6 +234,10 @@ func (d *driveStore) serveFast(w http.ResponseWriter, r *http.Request) {
 	u, err := sourceURL(r.URL.Query().Get("url"))
 	if err != nil {
 		http.Error(w, "unapproved source", 400)
+		return
+	}
+	if !d.cache.permitted(u) {
+		http.Error(w, "distribution permission required", http.StatusUnavailableForLegalReasons)
 		return
 	}
 	_, value, err := d.cache.get(r.Context(), u)

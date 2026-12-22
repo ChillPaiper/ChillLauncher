@@ -1,6 +1,6 @@
 [package]
 name = "installer"
-version = "1.10.0"
+version = "1.10.1"
 description = "ChillLauncher Setup"
 authors = ["chill"]
 edition = "2021"
@@ -22,6 +22,20 @@ winreg = "0.52"
 rfd = "0.14"
 directories = "5"
 sha2 = "0.10"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_System_SystemInformation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+] }
 
 [profile.release]
 opt-level = "s"

@@ -147,34 +147,63 @@ mod unix {
         for sig in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
             signal_hook::flag::register(sig, stop.clone())?;
         }
+        // A client sending a partial frame or not reading a reply must never
+        // hold the daemon's state lock or stop management of the running JVM.
+        use std::sync::{Arc, mpsc};
+        let (tx,rx) = mpsc::sync_channel::<(Request,mpsc::SyncSender<Reply>)>(12);
+        let slots = Arc::new(());
         let mut last = Instant::now();
         while !stop.load(std::sync::atomic::Ordering::Acquire) {
             state.reap()?;
-            if state.game.is_some() {
-                last = Instant::now()
+            if state.game.is_some() || Arc::strong_count(&slots)>1 {
+                last = Instant::now();
             }
-            if auto && last.elapsed() > Duration::from_secs(60) {
-                break;
-            }
+            if auto && last.elapsed() > Duration::from_secs(60) { break; }
             match listener.accept() {
-                Ok((mut stream, _)) => {
-                    last = Instant::now();
-                    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-                    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-                    let answer = match read_request(BufReader::new(&stream)) {
-                        Ok(r) => state.handle(&r),
-                        Err(e) => Reply::from_result(Uuid::nil(), Err(e)),
-                    };
-                    let _ = send(&mut stream, &answer);
+                Ok((stream,_)) if Arc::strong_count(&slots)<=12 => {
+                    let slot=slots.clone();
+                    let sender=tx.clone();
+                    if let Err(e) = thread::Builder::new().name("control-io".into()).spawn(move || {
+                        let _slot=slot;
+                        let _=exchange(stream,sender);
+                    }) { eprintln!("Не удалось открыть сессию управления: {e}"); }
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(75))
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e.into()),
+                Ok(_) => (), // saturated, close this connection without buffering
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => (),
+                Err(e)=>return Err(e.into()),
+            }
+            // Serialize mutations and idempotency records, but keep socket I/O off
+            // this thread. Child wait and LAN announcements run independently.
+            if let Ok((r,reply))=rx.recv_timeout(Duration::from_millis(40)) {
+                let _ = reply.send(state.handle(&r));
+                last=Instant::now();
             }
         }
         state.shutdown()
+    }
+    fn exchange(mut stream:UnixStream, sender:std::sync::mpsc::SyncSender<(Request,std::sync::mpsc::SyncSender<Reply>)>) -> Result<()> {
+        let until=Instant::now()+Duration::from_secs(5);
+        let mut input=Vec::new();
+        let mut buf=[0u8;16384];
+        while input.len() <= chill_core::ssh::FILE_FRAME {
+            let time=until.checked_duration_since(Instant::now()).context("Время чтения истекло")?;
+            stream.set_read_timeout(Some(time))?;
+            let n=std::io::Read::read(&mut stream,&mut buf)?;
+            if n==0 {break}
+            input.extend_from_slice(&buf[..n]);
+            if buf[..n].contains(&b'\n') {break}
+        }
+        let answer=match read_request(input.as_slice()){
+            Err(e)=>Reply::from_result(Uuid::nil(),Err(e)),
+            Ok(r)=>{
+                let (reply,rx)=std::sync::mpsc::sync_channel(1);
+                sender.try_send((r,reply)).map_err(|_|anyhow::anyhow!("Служба занята"))?;
+                rx.recv_timeout(Duration::from_secs(1800))?
+            }
+        };
+        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+        let mut output=std::io::BufWriter::new(&mut stream);
+        send(&mut output,&answer)
     }
     fn talk(mut s: UnixStream, r: &Request) -> Result<Reply> {
         s.set_read_timeout(Some(Duration::from_secs(1800)))?;

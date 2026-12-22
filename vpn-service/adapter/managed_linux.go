@@ -14,7 +14,7 @@ import (
 // На Debian ограниченный systemd-модуль заранее создаёт этот TUN для пользователя службы.
 // Процесс Java, контроллер и эта программа не получают CAP_NET_ADMIN или root.
 func OpenServer(slot byte, port uint16) (client.Device, error) {
-	if slot != 1 || port < 1024 {
+	if slot != 1 || !protocol.ValidGamePort(port) {
 		return nil, errors.New("invalid server assignment")
 	}
 	const name = "chillserver0"

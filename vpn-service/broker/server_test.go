@@ -180,9 +180,9 @@ func TestLegacyBinaryNeverForwardedEvenWithoutUDPBinding(t *testing.T) {
 }
 func TestUDPRegistrationRejectsForgeryAndReplay(t *testing.T) {
 	s, url := service(t)
-	_, w := connection(t, url, Join{Type: "create", Port: 25565, Public: pub(t)})
+	_, w := connection(t, url, Join{Type: "create", SplitUDP: true, Port: 25565, Public: pub(t)})
 	key, _ := base64.StdEncoding.DecodeString(w.UDPKey)
-	packet, _ := Binding(w.Token, key, 1)
+	packet, _ := Binding(w.UDPID, key, 1)
 	first := udpAddress("198.51.100.2", 12345)
 	s.binding(packet, first)
 	s.mu.Lock()
@@ -192,7 +192,7 @@ func TestUDPRegistrationRejectsForgeryAndReplay(t *testing.T) {
 		t.Fatal(actual)
 	}
 	s.binding(packet, udpAddress("198.51.100.3", 4444))
-	forged, _ := Binding(w.Token, make([]byte, 32), 9999)
+	forged, _ := Binding(w.UDPID, make([]byte, 32), 9999)
 	s.binding(forged, udpAddress("198.51.100.4", 5555))
 	s.mu.Lock()
 	defer s.mu.Unlock()

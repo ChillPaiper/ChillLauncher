@@ -103,7 +103,7 @@ func TestDistributionGatesDoNotFetchGameFiles(t *testing.T) {
 		t.Error("restricted upstream contacted")
 		return nil, io.EOF
 	})
-	for _, url := range []string{"https://piston-data.mojang.com/v1/objects/abc/client.jar", "https://resources.download.minecraft.net/ab/abcdef", "https://optifine.net/downloadx?f=OptiFine.jar&x=abc"} {
+	for _, url := range []string{"https://piston-data.mojang.com/v1/objects/abc/client.jar", "https://resources.download.minecraft.net/ab/abcdef", "https://optifine.net/downloadx?f=OptiFine_1.21_HD_U_J1.jar&x=7b43480e6ccf26bad872c4c71322ac60"} {
 		r := httptest.NewRequest("GET", "/mirror/v1/file?url="+httpQuery(url), nil)
 		w := httptest.NewRecorder()
 		c.serveFile(w, r)

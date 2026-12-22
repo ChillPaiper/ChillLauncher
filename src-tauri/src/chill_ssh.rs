@@ -219,7 +219,13 @@ impl Broker {
             else {
                 return Ok(());
             };
-            if token != self.token || SESSION.lock().unwrap().epoch != epoch {
+            let same_token = token.len() == self.token.len()
+                && token
+                    .bytes()
+                    .zip(self.token.bytes())
+                    .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                    == 0;
+            if !same_token || SESSION.lock().unwrap().epoch != epoch {
                 return Ok(());
             }
             let answer = if first && valid_fingerprint(kind) {

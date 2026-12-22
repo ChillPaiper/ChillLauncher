@@ -15,6 +15,7 @@ import (
 	"chilllauncher/vpn/adapter"
 	"chilllauncher/vpn/broker"
 	"chilllauncher/vpn/client"
+	"chilllauncher/vpn/protocol"
 )
 
 func main() {
@@ -24,7 +25,7 @@ func main() {
 	limit := flag.Uint("coordinator-timeout", 0, "seconds without coordinator; 0 preserves established channels")
 	signed := flag.String("profile", "", "signed Minecraft server metadata")
 	flag.Parse()
-	if *port < 1024 || *port > 65535 || *limit > 4294967295 {
+	if *port > 65535 || !protocol.ValidGamePort(uint16(*port)) || *limit > 4294967295 {
 		os.Exit(2)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

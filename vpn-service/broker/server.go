@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ const Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 var CodePattern = regexp.MustCompile(`^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$`)
 
 type Join struct {
+	SplitUDP      bool     `json:"splitUDP,omitempty"`
 	Registration  string   `json:"registration,omitempty"`
 	SignedProfile string   `json:"signedProfile,omitempty"`
 	DirectOnly    bool     `json:"directOnly,omitempty"`
@@ -46,6 +48,7 @@ type Member struct {
 	Connected bool     `json:"connected"`
 }
 type Welcome struct {
+	UDPID         string   `json:"udpID,omitempty"`
 	Permanent     bool     `json:"permanent,omitempty"`
 	SignedProfile string   `json:"signedProfile,omitempty"`
 	DirectOnly    bool     `json:"directOnly,omitempty"`
@@ -76,6 +79,8 @@ type peer struct {
 	room          *room
 	slot          byte
 	public, token string
+	udpID, source string
+	splitUDP      bool
 	profile       *Profile
 	udpKey        []byte
 	udpCounter    uint64
@@ -87,6 +92,7 @@ type peer struct {
 	awaitWelcome  bool
 }
 type room struct {
+	identities    map[string]bool
 	permanent     bool
 	signedProfile string
 	directOnly    bool
@@ -99,13 +105,16 @@ type room struct {
 	created       time.Time
 }
 type budget struct {
-	at       time.Time
-	attempts int
+	sockets, hosts, peers int
+	at                    time.Time
+	attempts              int
 }
 type Server struct {
 	mu            sync.Mutex
 	rooms         map[string]*room
 	tokens        map[string]*peer
+	bindings      map[string]*peer
+	lastPrune     time.Time
 	sources       map[string]budget
 	clients       int
 	udpPort       int
@@ -118,7 +127,7 @@ type Server struct {
 const ResumeGrace = 90 * time.Second
 
 func New(udpPort int) *Server {
-	return &Server{rooms: map[string]*room{}, tokens: map[string]*peer{}, sources: map[string]budget{}, udpPort: udpPort, CodeGenerator: MakeCode}
+	return &Server{rooms: map[string]*room{}, tokens: map[string]*peer{}, bindings: map[string]*peer{}, sources: map[string]budget{}, udpPort: udpPort, CodeGenerator: MakeCode}
 }
 func MakeCode() (string, error) {
 	var entropy [6]byte
@@ -224,16 +233,15 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 	if err := ValidateProfile(message.Profile); err != nil {
 		return Welcome{}, err
 	}
-	key, e := base64.StdEncoding.DecodeString(message.Public)
-	if e != nil || len(key) != 32 {
-		return Welcome{}, errors.New("invalid public key")
+	if _, err := protocol.ParsePublic(message.Public); err != nil {
+		return Welcome{}, err
 	}
-	zero := true
-	for _, b := range key {
-		zero = zero && b == 0
+	if !protocol.ValidRoomPort(message.Port, message.Type == "create" && message.DirectOnly) {
+		return Welcome{}, errors.New("invalid room port")
 	}
-	if zero {
-		return Welcome{}, errors.New("invalid public key")
+	udpID, e := randomID(16)
+	if e != nil {
+		return Welcome{}, e
 	}
 	token, e := randomID(16)
 	if e != nil {
@@ -256,16 +264,23 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 			return Welcome{}, e
 		}
 	}
+	if message.Type != "resume" && !s.hasCapacity(p.source, message.Type == "create") {
+		return Welcome{}, errors.New("room capacity reached")
+	}
 	if message.Type == "resume" {
 		old := s.tokens[message.Token]
-		if old == nil || old.room == nil || old.public != message.Public || old.room.code != message.Code {
+		if old == nil || !old.splitUDP || !message.SplitUDP || old.room == nil || old.public != message.Public || old.room.code != message.Code {
 			return Welcome{}, errors.New("room session expired")
 		}
 		r = old.room
+		if old.source != p.source && !s.hasSourceCapacity(p.source, old.slot == 1) {
+			return Welcome{}, errors.New("room capacity reached")
+		}
 		if r.directOnly != message.DirectOnly {
 			return Welcome{}, errors.New("direct-only mode mismatch")
 		}
-		p.slot, token, udpKey = old.slot, old.token, old.udpKey
+		p.slot, token, udpKey, udpID = old.slot, old.token, old.udpKey, old.udpID
+		s.releaseLease(old)
 		p.profile = old.profile
 		p.udpCounter, p.endpoint, p.lastBind = old.udpCounter, old.endpoint, old.lastBind
 		old.room = nil // A late close from the old connection cannot remove its replacement.
@@ -293,10 +308,7 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 		if len(message.SignedProfile) > 2048 || (!message.DirectOnly && message.SignedProfile != "") {
 			return Welcome{}, errors.New("invalid signed profile")
 		}
-		if message.DirectOnly && !validGamePort(message.Port) {
-			return Welcome{}, errors.New("direct-only port required")
-		}
-		r = &room{permanent: permanentCode != "", inviteCode: permanentCode, signedProfile: message.SignedProfile, directOnly: message.DirectOnly, code: code, id: id, port: message.Port, members: map[byte]*peer{}, created: time.Now()}
+		r = &room{identities: map[string]bool{}, permanent: permanentCode != "", inviteCode: permanentCode, signedProfile: message.SignedProfile, directOnly: message.DirectOnly, code: code, id: id, port: message.Port, members: map[byte]*peer{}, created: time.Now()}
 		s.rooms[code] = r
 		p.slot = 1
 	} else if message.Type == "join" {
@@ -318,6 +330,9 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 		if len(r.members) >= r.capacity() {
 			return Welcome{}, errors.New("room is full")
 		}
+		if len(r.identities) >= 8192 || r.identities[message.Public] {
+			return Welcome{}, errors.New("a fresh session key is required")
+		}
 		if r.directOnly && !r.permanent {
 			r.inviteCode = ""
 		}
@@ -332,20 +347,37 @@ func (s *Server) join(p *peer, message Join) (Welcome, error) {
 	}
 	p.room = r
 	p.public = message.Public
+	r.identities[message.Public] = true
 	if message.Type != "resume" {
 		p.profile = message.Profile
 	}
 	p.token = token
+	p.udpID = udpID
+	p.splitUDP = message.SplitUDP
 	p.udpKey = udpKey
 	p.connected = true
 	r.members[p.slot] = p
 	s.tokens[token] = p
+	s.bindings[udpID] = p
+	s.countSource(p, 1)
 	welcome := Welcome{Permanent: r.permanent, SignedProfile: r.signedProfile, DirectOnly: r.directOnly, Type: "welcome", Code: r.code, Room: r.id, Slot: p.slot, Port: r.port, Token: token, UDPKey: base64.StdEncoding.EncodeToString(udpKey), UDPPort: s.udpPort, UDPHost: s.UDPHost, Members: membersFor(r, p), WorldPort: r.worldPort}
+	if p.splitUDP {
+		welcome.UDPID = p.udpID
+	} else {
+		// Old clients always put Token in UDP. Give them only the public
+		// binding ID. They can still leave over the established WebSocket.
+		welcome.Token = p.udpID
+	}
 	return welcome, nil
 }
 func (s *Server) detach(p *peer) {
 	s.mu.Lock()
 	if p.room == nil || p.room.members[p.slot] != p {
+		s.mu.Unlock()
+		return
+	}
+	if !p.splitUDP {
+		s.dropLocked(p, true)
 		s.mu.Unlock()
 		return
 	}
@@ -377,12 +409,12 @@ func (s *Server) dropLocked(p *peer, explicit bool) {
 	}
 	r := p.room
 	p.room = nil
-	delete(s.tokens, p.token)
+	s.releaseLease(p)
 	delete(r.members, p.slot)
 	if p.slot == 1 {
 		delete(s.rooms, r.code)
 		for _, other := range r.members {
-			delete(s.tokens, other.token)
+			s.releaseLease(other)
 			other.room = nil
 			other.cancel()
 		}
@@ -396,28 +428,114 @@ func (s *Server) dropLocked(p *peer, explicit bool) {
 		}
 	}
 }
+
+const (
+	maxSockets          = 512
+	maxSocketsPerSource = 32
+	maxHostsPerSource   = 8
+	maxSources          = 4096
+)
+
+func sourceKey(r *http.Request) string {
+	address, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return ""
+	}
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return ""
+	}
+	if ip.Unmap().IsLoopback() {
+		if v, err := netip.ParseAddr(r.Header.Get("X-Relay-Client-IP")); err == nil {
+			ip = v
+		}
+	}
+	ip = ip.Unmap()
+	if ip.Is6() {
+		return netip.PrefixFrom(ip, 64).Masked().String()
+	}
+	return ip.String()
+}
+
+// Lease counts include transiently disconnected sessions to prevent repeated
+// disconnects from bypassing the socket limit. Caller holds s.mu.
+func (s *Server) hasSourceCapacity(source string, host bool) bool {
+	if source == "" {
+		return true
+	}
+	b := s.sources[source]
+	return b.peers < maxSocketsPerSource && (!host || b.hosts < maxHostsPerSource)
+}
+func (s *Server) hasCapacity(source string, host bool) bool {
+	return len(s.tokens) < maxSockets && s.hasSourceCapacity(source, host)
+}
+func (s *Server) countSource(p *peer, delta int) {
+	if p.source == "" {
+		return
+	}
+	b := s.sources[p.source]
+	b.peers += delta
+	if p.slot == 1 {
+		b.hosts += delta
+	}
+	s.sources[p.source] = b
+}
+func (s *Server) releaseLease(p *peer) {
+	delete(s.tokens, p.token)
+	delete(s.bindings, p.udpID)
+	s.countSource(p, -1)
+}
 func (s *Server) allowSource(address string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	for k, v := range s.sources {
-		if now.Sub(v.at) > time.Minute {
-			delete(s.sources, k)
+	if address == "" || s.clients >= maxSockets {
+		return false
+	}
+	if now.Sub(s.lastPrune) >= 15*time.Second {
+		s.lastPrune = now
+		for k, b := range s.sources {
+			if b.sockets == 0 && b.peers == 0 && now.Sub(b.at) > time.Minute {
+				delete(s.sources, k)
+			}
 		}
 	}
 	b, exists := s.sources[address]
-	if !exists && len(s.sources) >= 4096 {
+	if (!exists && len(s.sources) >= maxSources) || b.sockets >= maxSocketsPerSource {
 		return false
 	}
 	if now.Sub(b.at) > time.Minute {
-		b = budget{at: now}
+		b.at = now
+		b.attempts = 0
 	}
-	b.attempts++
-	s.sources[address] = b
-	if b.attempts > 32 || s.clients >= 512 {
+	if b.attempts >= 64 {
 		return false
 	}
-	s.clients++ // Reserve before upgrading so concurrent handshakes share the cap.
+	b.attempts++
+	b.sockets++
+	s.sources[address] = b
+	s.clients++
+	return true
+}
+func (s *Server) releaseSource(address string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.sources[address]
+	b.sockets--
+	s.sources[address] = b
+	s.clients--
+}
+
+func (b *budget) accept(n int, period time.Duration) bool {
+	now := time.Now()
+	if now.Sub(b.at) >= period {
+		b.at = now
+		b.attempts = 0
+	}
+	if b.attempts >= n {
+		return false
+	}
+	b.attempts++
 	return true
 }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -433,7 +551,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		p := s.tokens[message.Token]
-		if p != nil && p.room != nil && p.public == message.Public && p.room.code == message.Code {
+		if p != nil && p.splitUDP && p.room != nil && p.public == message.Public && p.room.code == message.Code {
 			s.removeLocked(p)
 			p.cancel()
 		}
@@ -450,18 +568,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	address, _, _ := net.SplitHostPort(r.RemoteAddr)
-	// Only the loopback Caddy connection may supply its overwritten source header.
-	if ip := net.ParseIP(address); ip != nil && ip.IsLoopback() {
-		if forwarded := r.Header.Get("X-Relay-Client-IP"); net.ParseIP(forwarded) != nil {
-			address = forwarded
-		}
-	}
+	address := sourceKey(r)
 	if !s.allowSource(address) {
 		http.Error(w, "too many room attempts", 429)
 		return
 	}
-	defer func() { s.mu.Lock(); s.clients--; s.mu.Unlock() }()
+	defer s.releaseSource(address)
 	conn, e := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{"rooms.chillpaiper.ru"}, CompressionMode: websocket.CompressionDisabled})
 	if e != nil {
 		return
@@ -470,7 +582,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(64 << 10)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 	defer cancel()
-	p := &peer{conn: conn, queue: make(chan outgoing, 64), cancel: cancel, awaitWelcome: true}
+	p := &peer{source: address, conn: conn, queue: make(chan outgoing, 64), cancel: cancel, awaitWelcome: true}
 	defer s.detach(p)
 	initCtx, initCancel := context.WithTimeout(ctx, 10*time.Second)
 	kind, data, e := conn.Read(initCtx)
@@ -485,7 +597,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	welcome, e := s.join(p, message)
 	if e != nil {
 		reply, _ := json.Marshal(map[string]string{"type": "error", "message": e.Error()})
-		_ = conn.Write(ctx, websocket.MessageText, reply)
+		writeCtx, finish := context.WithTimeout(ctx, 5*time.Second)
+		_ = conn.Write(writeCtx, websocket.MessageText, reply)
+		finish()
 		return
 	}
 	if !enqueue(p, welcome) {
@@ -514,6 +628,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	go keepalive.Run(ctx, 20*time.Second, 10*time.Second, conn.Ping, func(error) { cancel() })
+	var changes, invites budget
 	for {
 		kind, data, e := conn.Read(ctx)
 		if e != nil {
@@ -526,7 +641,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			var control Invitation
 			if len(data) <= 128 && json.Unmarshal(data, &control) == nil && control.Type == "invite" && inviteID.MatchString(control.ID) {
-				if s.issue(p, control.ID) {
+				if invites.accept(12, time.Minute) && s.issue(p, control.ID) {
 					continue
 				}
 			}
@@ -536,8 +651,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if len(data) <= 128 && json.Unmarshal(data, &world) == nil && world.Type == "world" {
 				s.mu.Lock()
-				allowed := p.room != nil && p.slot == 1 && p.room.port == 0
-				if allowed {
+				allowed := p.room != nil && p.slot == 1 && p.room.port == 0 && protocol.ValidRoomPort(world.Port, false) && changes.accept(30, 10*time.Second)
+				if allowed && p.room.worldPort != world.Port {
 					p.room.worldPort = world.Port
 					s.broadcast(p.room)
 				}
@@ -560,8 +675,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // UDP registration authenticates the endpoint with a per-session key delivered
 // over TLS. The secret is never sent on UDP; old counters cannot rebind a peer.
-func Binding(token string, key []byte, counter uint64) ([]byte, error) {
-	id, e := hex.DecodeString(token)
+func Binding(udpID string, key []byte, counter uint64) ([]byte, error) {
+	id, e := hex.DecodeString(udpID)
 	if e != nil || len(id) != 16 || len(key) != 32 || counter == 0 {
 		return nil, errors.New("invalid UDP binding")
 	}
@@ -578,14 +693,14 @@ func (s *Server) binding(packet []byte, address *net.UDPAddr) {
 	if len(packet) != 62 || string(packet[:6]) != "CHVPN1" {
 		return
 	}
-	token := hex.EncodeToString(packet[6:22])
+	udpID := hex.EncodeToString(packet[6:22])
 	count := binary.BigEndian.Uint64(packet[22:30])
 	if count == 0 {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := s.tokens[token]
+	p := s.bindings[udpID]
 	if p == nil || p.room == nil || count <= p.udpCounter {
 		return
 	}

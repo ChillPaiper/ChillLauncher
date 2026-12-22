@@ -70,18 +70,23 @@ const NAME: &str = "chillserver_1.0.0_amd64.deb";
 const EMBEDDED_DEB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chillserver.deb"));
 
 async fn bundle_data() -> Result<Vec<u8>, String> {
-    if !EMBEDDED_DEB.is_empty() {
-        return Ok(EMBEDDED_DEB.to_vec());
+    use sha2::{Digest,Sha256};
+    let expected=option_env!("CHILL_DEB_SHA256").ok_or("Пакет Debian не включён в эту сборку")?;
+    let data = if EMBEDDED_DEB.is_empty() {
+        use tokio::io::AsyncReadExt;
+        let path=std::env::current_exe().map_err(|e|e.to_string())?.with_file_name(NAME);
+        crate::path_safety::reject_links(&path).map_err(|e|e.to_string())?;
+        let mut bytes=Vec::new();
+        let file=tokio::fs::File::open(&path).await.map_err(|_|format!("Рядом с лаунчером нужен файл {NAME}"))?;
+        if !file.metadata().await.map_err(|e|e.to_string())?.is_file(){return Err("Проверь пакет ChillServer".into())}
+        file.take((64<<20)+1).read_to_end(&mut bytes).await.map_err(|e|e.to_string())?;
+        bytes
+    } else { EMBEDDED_DEB.to_vec() };
+    if data.len()>64<<20 || !data.starts_with(b"!<arch>\n") ||
+        !hex::encode(Sha256::digest(&data)).eq_ignore_ascii_case(expected) {
+        return Err("Контрольная сумма пакета ChillServer не совпадает".into());
     }
-    let source = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .with_file_name(NAME);
-    let meta = std::fs::symlink_metadata(&source)
-        .map_err(|_| format!("Распакуй весь архив. Рядом с лаунчером нужен файл {NAME}"))?;
-    if !meta.file_type().is_file() || meta.len() > 64 << 20 {
-        return Err("Проверь пакет ChillServer".into());
-    }
-    tokio::fs::read(source).await.map_err(|e| e.to_string())
+    Ok(data)
 }
 
 #[tauri::command]
@@ -117,15 +122,12 @@ pub(crate) async fn chill_package() -> Result<Option<String>, String> {
     if path.extension().and_then(|e| e.to_str()) != Some("deb") {
         return Err("Укажи расширение .deb".into());
     }
-    {
-        let data = bundle_data().await?;
-        if !data.starts_with(b"!<arch>\n") {
-            return Err("Неверный формат пакета".into());
-        }
-        tokio::fs::write(&path, data)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
+    let data = bundle_data().await?;
+    use std::io::Write;
+    let mut tmp=tempfile::NamedTempFile::new_in(path.parent().ok_or("Выбери папку")?).map_err(|e|e.to_string())?;
+    tmp.write_all(&data).map_err(|e|e.to_string())?;
+    tmp.as_file().sync_all().map_err(|e|e.to_string())?;
+    tmp.persist(&path).map_err(|e|e.to_string())?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
@@ -139,6 +141,7 @@ fn make_request(action: &str, name: &str, options: Option<Value>) -> Result<Valu
             .ok_or("Сначала выбери сервер")?;
         uuid::Uuid::parse_str(id.as_str().unwrap_or_default())
             .map_err(|_| "Проверь идентификатор сервера")?;
+        chill_core::files::Request::parse(&params).map_err(str::to_owned)?;
         return Ok(json!({"action":action,"name":name,"server_id":id,"params":params}));
     }
     let allowed: &[&str] = match action {
@@ -217,6 +220,16 @@ pub(crate) async fn chill_manage(
     password: Option<String>,
     trust_fingerprint: Option<String>,
 ) -> Result<Value, String> {
+    if action=="files" && matches!(options.as_ref().and_then(|v|v["op"].as_str()),Some("upload"|"download")) {
+        return Err("Для передачи файлов используй системный диалог".into());
+    }
+    dispatch(host,action,name,operation_id,options,password,trust_fingerprint).await
+}
+
+pub(crate) async fn dispatch(
+    host: String, action:String, name:String, operation_id:String, options:Option<Value>,
+    password:Option<String>,trust_fingerprint:Option<String>,
+) -> Result<Value,String>{
     if !chill_core::ssh::alias_ok(&host) {
         return Err("Укажи профиль OpenSSH или логин@адрес:порт".into());
     }

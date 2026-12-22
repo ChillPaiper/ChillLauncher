@@ -15,7 +15,7 @@ export function initLauncherUpdates({ supported = true, version } = {}) {
   const status = document.getElementById('launcher-update-status');
   const dismiss = document.getElementById('launcher-update-dismiss');
   if (!supported) {
-    setText(document.getElementById('launcher-current-version'), version || '1.10.0', false);
+    setText(document.getElementById('launcher-current-version'), version || '1.10.1', false);
     setText(check, 'Обновления через пакет Linux');
     check.disabled = true;
     document.getElementById('toggle-launcher-updates').disabled = true;
@@ -53,6 +53,11 @@ export function initLauncherUpdates({ supported = true, version } = {}) {
         setText(status, latest.available ? `Доступна версия ${latest.release.version}` : 'Установлена последняя версия.');
         if (latest.available && (manual || localStorage.getItem('chill_update_notices') !== 'false')) show();
       } catch (error) {
+        if (String(error).includes('автообновления отключены')) {
+          setText(status, String(error));
+          if (manual) toast(String(error), 'info');
+          return;
+        }
         setText(status, 'Не удалось проверить обновления. Попробуйте позже.');
         if (manual) toast('Не удалось проверить обновления. Попробуйте позже.', 'error');
         console.warn('Launcher update check unavailable:', error);

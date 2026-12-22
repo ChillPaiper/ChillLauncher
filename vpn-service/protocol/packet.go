@@ -9,6 +9,7 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -129,11 +130,34 @@ func (c *Cipher) Open(frame []byte) (byte, []byte, error) {
 	return kind, plain, nil
 }
 
-// Allow only IPv4 traffic within 10.10.0.0/24. ICMP is available for ping;
-// TCP goes only between guests and the host. Legacy rooms retain their port policy. The helper has no
-// default route and never forwards unrelated LAN or internet packets.
+// ParsePublic accepts only the unique padded encoding produced by NewKey.
+// The same identity is used for membership, reconnects and packet state.
+func ParsePublic(s string) ([32]byte, error) {
+	var key [32]byte
+	if len(s) == 44 {
+		raw, err := base64.StdEncoding.Strict().DecodeString(s)
+		if err == nil && len(raw) == len(key) && base64.StdEncoding.EncodeToString(raw) == s {
+			copy(key[:], raw)
+			if key != [32]byte{} {
+				return key, nil
+			}
+		}
+	}
+	return [32]byte{}, errors.New("invalid peer public key")
+}
+
+// Zero only indicates that a LAN world has not been announced yet.
+// It must never be passed to a firewall command as an allowed port.
+func ValidGamePort(port uint16) bool {
+	return port >= 1024 && port != 3389 && port != 5985 && port != 5986
+}
+func ValidRoomPort(port uint16, directOnly bool) bool {
+	return (port == 0 && !directOnly) || ValidGamePort(port)
+}
+
+// Both adapters use 10.10.0.0/24 slot encoding inside authenticated packets.
 func ValidateIP(packet []byte, source, destination byte, hostPort uint16) error {
-	if source < 1 || source > Participants || destination < 1 || destination > Participants || len(packet) < 20 || len(packet) > MTU || packet[0]>>4 != 4 {
+	if source == destination || source < 1 || source > Participants || destination < 1 || destination > Participants || len(packet) < 20 || len(packet) > MTU || packet[0]>>4 != 4 {
 		return errors.New("invalid IPv4 packet")
 	}
 	header := int(packet[0]&15) * 4
@@ -162,21 +186,19 @@ func ValidateIP(packet []byte, source, destination byte, hostPort uint16) error 
 	// must originate from that same port; other Windows services stay inaccessible.
 	from := binary.BigEndian.Uint16(packet[header : header+2])
 	to := binary.BigEndian.Uint16(packet[header+2 : header+4])
-	if hostPort == 0 {
-		gamePort := to
-		if source == 1 {
-			gamePort = from
-		}
-		if source != 1 && destination != 1 {
-			return errors.New("TCP must connect to room host")
-		}
-		switch gamePort {
-		case 0, 135, 139, 445, 3389, 5985, 5986:
-			return errors.New("Windows service is outside room policy")
-		}
-		return nil
+	if !ValidGamePort(from) || !ValidGamePort(to) || !ValidRoomPort(hostPort, false) {
+		return errors.New("TCP service is outside room policy")
 	}
-	if (destination == 1 && to == hostPort) || (source == 1 && from == hostPort) {
+	if source == 1 {
+		flags := packet[header+13]
+		if flags&0x02 != 0 && flags&0x10 == 0 {
+			return errors.New("host-initiated TCP not permitted")
+		}
+		if hostPort == 0 || from == hostPort {
+			return nil
+		}
+	}
+	if destination == 1 && (hostPort == 0 || to == hostPort) {
 		return nil
 	}
 	return errors.New("TCP port not in room policy")

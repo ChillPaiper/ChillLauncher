@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { createAuthServer } from './server.mjs';
+import { createAuthServer, sourceForRequest } from './server.mjs';
+
+test('only the local proxy can supply one verified address for a quota', () => {
+  const source = (remoteAddress, forwarded) => sourceForRequest({
+    socket: { remoteAddress }, headers: { 'x-forwarded-for': forwarded },
+  });
+  assert.equal(source('::ffff:127.0.0.1', '::ffff:192.0.2.1'), '192.0.2.1');
+  assert.equal(source('192.0.2.2', '192.0.2.3'), '192.0.2.2');
+  assert.equal(source('127.0.0.1', 'invalid'), '127.0.0.1');
+  assert.equal(source('127.0.0.1', '192.0.2.3, 192.0.2.4'), '127.0.0.1');
+  assert.equal(source('::1', '2001:db8:1::1'), source('::1', '2001:db8:1::ffff'));
+  assert.notEqual(source('::1', '2001:db8:1::1'), source('::1', '2001:db8:2::1'));
+});
 
 test('browser sign-in keeps the Ely.by client secret on the server', async () => {
   const requests = [];
@@ -36,6 +48,11 @@ test('browser sign-in keeps the Ely.by client secret on the server', async () =>
     assert.equal(health.revision, '2026-09-24-brand-refresh');
     const landing = await fetch(`${localBase}/`);
     assert.equal(landing.status, 200);
+    assert.match(landing.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    const form = await fetch(`${localBase}/v1/elyby/start`, {
+      method: 'POST', headers: { origin: 'https://example.net' },
+    });
+    assert.equal(form.status, 403);
     assert.match(await landing.text(), /brand-mark|data:image\/png;base64/);
     const started = await fetch(`${localBase}/v1/elyby/start`, { method: 'POST' });
     assert.equal(started.status, 200);

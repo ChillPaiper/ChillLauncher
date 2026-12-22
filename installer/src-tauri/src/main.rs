@@ -15,8 +15,11 @@ use winreg::RegKey;
 mod filesystem;
 #[path = "../../../setup-common/webview2.rs"]
 mod webview2;
+use webview2::{authenticode, windows_support};
+use authenticode::path_lock;
+use sha2::{Digest, Sha256};
 
-static DOWNLOADED_JAVA_MSI: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+static DOWNLOADED_JAVA_MSI: std::sync::Mutex<Option<JavaInstaller>> = std::sync::Mutex::new(None);
 static INSTALLED_LAUNCHER_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 static INSTALL_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 struct InstallGuard;
@@ -26,17 +29,14 @@ impl Drop for InstallGuard {
 const MAX_JAVA_MSI_SIZE: u64 = 512 * 1024 * 1024;
 const MAX_LAUNCHER_PAYLOAD_SIZE: u64 = 512 * 1024 * 1024;
 
-struct TemporaryFile {
-    path: PathBuf,
-    armed: bool,
+// Keep the verified file and its parent locks until msiexec has exited.
+// Fields drop in declaration order. The directory removes the file last.
+struct JavaInstaller {
+    _file: File,
+    dir: windows_support::PrivateDir,
 }
-
-impl Drop for TemporaryFile {
-    fn drop(&mut self) {
-        if self.armed {
-            let _ = fs::remove_file(&self.path);
-        }
-    }
+impl JavaInstaller {
+    fn path(&self) -> PathBuf { self.dir.path().join("Temurin21.msi") }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -114,33 +114,21 @@ fn parse_major_from_str(s: &str) -> Option<u32> {
     }
 }
 
+// Modern JDKs ship version metadata. Never execute a binary from an
+// environment variable, the installer's working directory or a PATH entry
+// merely to populate the Java detection screen.
 fn probe_java_binary(path_str: &str) -> Option<(String, u32)> {
-    let p = Path::new(path_str);
-    if !p.is_file() {
-        return None;
-    }
-
-    let mut cmd = Command::new(path_str);
-    cmd.arg("-version");
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
-    if let Ok(output) = cmd.output() {
-        if !output.status.success() {
-            return None;
-        }
-        let text = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let major = parse_major_from_str(&text)?;
-        return Some((path_str.to_string(), major));
-    }
-
-    None
+    let path=Path::new(path_str);
+    let _locked=authenticode::lock_parent_dirs(path).ok()?;
+    let _java=authenticode::path_lock::locked_read(path).ok()?;
+    let release=path.parent()?.parent()?.join("release");
+    let file=authenticode::path_lock::locked_read(&release).ok()?;
+    if file.metadata().ok()?.len() > 128*1024 {return None;}
+    let mut metadata=String::new();
+    file.take(128*1024).read_to_string(&mut metadata).ok()?;
+    let version=metadata.lines().find_map(|s| s.strip_prefix("JAVA_VERSION="))?;
+    let major=parse_major_from_str(version.trim_matches('"'))?;
+    Some((path_str.to_owned(),major))
 }
 
 #[tauri::command]
@@ -148,14 +136,12 @@ fn check_system_java() -> JavaCheckResult {
     let mut list = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    let candidate_dirs = vec![
-        r"C:\Program Files\Java",
-        r"C:\Program Files\Eclipse Adoptium",
-        r"C:\Program Files\Microsoft",
-        r"C:\Program Files\BellSoft",
-        r"C:\Program Files\Zulu",
-        r"C:\Program Files (x86)\Java",
-    ];
+    let mut candidate_dirs=Vec::new();
+    for root in filesystem::program_files() {
+        for vendor in ["Java","Eclipse Adoptium","Microsoft","BellSoft","Zulu"] {
+            candidate_dirs.push(root.join(vendor));
+        }
+    }
 
     for base in candidate_dirs {
         if let Ok(entries) = fs::read_dir(base) {
@@ -173,6 +159,7 @@ fn check_system_java() -> JavaCheckResult {
 
     for env_key in &["JAVA_HOME", "JDK_HOME"] {
         if let Ok(home) = std::env::var(env_key) {
+            if !authenticode::path_lock::local_path(Path::new(&home)) {continue;}
             let bin = Path::new(&home).join("bin").join("java.exe");
             let bin_str = bin.to_string_lossy().to_string();
             if bin.is_file() && seen.insert(bin_str.to_lowercase()) {
@@ -184,8 +171,9 @@ fn check_system_java() -> JavaCheckResult {
     }
 
     if let Ok(path_var) = std::env::var("PATH") {
-        for part in path_var.split(';') {
-            let bin = Path::new(part).join("bin").join("java.exe");
+        for part in std::env::split_paths(&path_var) {
+            if !authenticode::path_lock::local_path(&part) {continue;}
+            let bin = Path::new(&part).join("bin").join("java.exe");
             let bin_str = bin.to_string_lossy().to_string();
             if bin.is_file() && seen.insert(bin_str.to_lowercase()) {
                 if let Some(inst) = probe_java_binary(&bin_str) {
@@ -193,40 +181,12 @@ fn check_system_java() -> JavaCheckResult {
                 }
             }
 
-            let direct = Path::new(part).join("java.exe");
+            let direct = Path::new(&part).join("java.exe");
             let direct_str = direct.to_string_lossy().to_string();
             if direct.is_file() && seen.insert(direct_str.to_lowercase()) {
                 if let Some(inst) = probe_java_binary(&direct_str) {
                     list.push(inst);
                 }
-            }
-        }
-    }
-
-    if list.is_empty() {
-        let mut cmd = Command::new("java");
-        cmd.arg("-version");
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
-        if let Ok(output) = cmd.output() {
-            if !output.status.success() {
-                return JavaCheckResult {
-                    found: false,
-                    compatible: false,
-                    major: None,
-                    path: None,
-                };
-            }
-            let text = format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            if let Some(major) = parse_major_from_str(&text) {
-                list.push(("java".to_string(), major));
             }
         }
     }
@@ -299,45 +259,6 @@ fn select_install_folder() -> Option<String> {
         .set_title("Выберите папку для установки ChillLauncher")
         .pick_folder()
         .map(|p| p.to_string_lossy().to_string())
-}
-
-fn verify_msi_signature(path: &Path) -> Result<(), String> {
-    if !path.is_file()
-        || !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("msi"))
-    {
-        return Err("Java installer is not a valid MSI file".to_string());
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        let windows_dir = std::env::var_os("WINDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-        let powershell = windows_dir
-            .join("System32")
-            .join("WindowsPowerShell")
-            .join("v1.0")
-            .join("powershell.exe");
-        let script = "$sig=Get-AuthenticodeSignature -LiteralPath $args[0]; if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Eclipse|Adoptium'){exit 1}";
-        let output = Command::new(powershell)
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .arg(path)
-            .output()
-            .map_err(|e| format!("Failed to verify Java installer signature: {e}"))?;
-        if !output.status.success() {
-            return Err(
-                "Java installer signature is missing, invalid, or not issued to Adoptium"
-                    .to_string(),
-            );
-        }
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    return Err("MSI signature verification is only supported on Windows".to_string());
-
-    Ok(())
 }
 
 fn validate_install_dir(target_dir: &str) -> Result<PathBuf, String> {
@@ -450,7 +371,7 @@ fn rollback_committed_file(
 async fn download_java(window: Window) -> Result<String, String> {
     use futures_util::StreamExt;
 
-    let target_url = "https://api.adoptium.net/v3/installer/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk";
+    let metadata_url = "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse&project=jdk";
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
         .connect_timeout(std::time::Duration::from_secs(15))
@@ -465,11 +386,33 @@ async fn download_java(window: Window) -> Result<String, String> {
                     | "objects.githubusercontent.com"
                     | "release-assets.githubusercontent.com"
             );
-            if trusted { attempt.follow() } else { attempt.stop() }
+            if trusted && attempt.previous().len() < 5 && url.port_or_known_default() == Some(443) { attempt.follow() } else { attempt.stop() }
         }))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
 
+    let mut metadata=client.get(metadata_url).send().await.map_err(|e|e.to_string())?;
+    if !metadata.status().is_success() || metadata.url().host_str()!=Some("api.adoptium.net") {
+        return Err("Не удалось получить сведения об установщике Java".into());
+    }
+    let mut body=Vec::new();
+    while let Some(chunk)=metadata.chunk().await.map_err(|e|e.to_string())? {
+        if body.len()+chunk.len()>512*1024 {return Err("Слишком большой ответ Adoptium".into());}
+        body.extend_from_slice(&chunk);
+    }
+    #[derive(serde::Deserialize)]
+    struct Artifact {link:String, checksum:String, size:u64}
+    let json:serde_json::Value=serde_json::from_slice(&body).map_err(|e|e.to_string())?;
+    let artifact:Artifact=serde_json::from_value(json[0]["binary"]["installer"].clone()).map_err(|e|e.to_string())?;
+    let target_url=reqwest::Url::parse(&artifact.link).map_err(|e|e.to_string())?;
+    if !artifact.link.starts_with("https://github.com/adoptium/temurin21-binaries/releases/download/")
+        || target_url.host_str()!=Some("github.com")
+        || !target_url.path().starts_with("/adoptium/temurin21-binaries/releases/download/")
+        || !target_url.path().ends_with(".msi")
+        || !(1..=MAX_JAVA_MSI_SIZE).contains(&artifact.size)
+        || artifact.checksum.len()!=64 || !artifact.checksum.bytes().all(|b|b.is_ascii_hexdigit()) {
+        return Err("Некорректные данные об установщике Java".into());
+    }
     let response = client
         .get(target_url)
         .send()
@@ -489,25 +432,10 @@ async fn download_java(window: Window) -> Result<String, String> {
     {
         return Err("Java installer is larger than the allowed limit".to_string());
     }
-    let total_size = response.content_length().unwrap_or(180_000_000);
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    let msi_path = std::env::temp_dir().join(format!(
-        "adoptium_jdk21_installer_{}_{}.msi",
-        std::process::id(),
-        unique
-    ));
-    let mut cleanup = TemporaryFile {
-        path: msi_path.clone(),
-        armed: true,
-    };
-    let file = File::options()
-        .write(true)
-        .create_new(true)
-        .open(&msi_path)
-        .map_err(|e| format!("Failed to create temp MSI file: {e}"))?;
+    let total_size=artifact.size;
+    let dir=windows_support::PrivateDir::new(&std::env::temp_dir(),false)?;
+    let msi_path=dir.path().join("Temurin21.msi");
+    let file=windows_support::create_new(&msi_path)?;
     let mut writer = BufWriter::new(file);
 
     let mut stream = response.bytes_stream();
@@ -517,16 +445,15 @@ async fn download_java(window: Window) -> Result<String, String> {
 
     while let Some(chunk_result) = stream.next().await {
         let chunk = chunk_result.map_err(|e| format!("Download stream error: {e}"))?;
-        std::io::Write::write_all(&mut writer, &chunk).map_err(|e| format!("Write error: {e}"))?;
+
         downloaded = downloaded
             .checked_add(chunk.len() as u64)
             .ok_or_else(|| "Java installer size overflow".to_string())?;
-        if downloaded > MAX_JAVA_MSI_SIZE {
-            drop(writer);
-            let _ = fs::remove_file(&msi_path);
+        if downloaded > total_size {
             return Err("Java installer is larger than the allowed limit".to_string());
         }
 
+        std::io::Write::write_all(&mut writer, &chunk).map_err(|e| format!("Write error: {e}"))?;
         if last_emit.elapsed().as_millis() > 100 || downloaded == total_size {
             last_emit = Instant::now();
             let elapsed_sec = start_time.elapsed().as_secs_f64().max(0.001);
@@ -555,54 +482,28 @@ async fn download_java(window: Window) -> Result<String, String> {
         .sync_all()
         .map_err(|e| format!("Sync error: {e}"))?;
     drop(writer);
-    verify_msi_signature(&msi_path)?;
-
-    let mut downloaded_path = DOWNLOADED_JAVA_MSI
-        .lock()
-        .map_err(|_| "Java installer state is unavailable".to_string())?;
-    if let Some(old_path) = downloaded_path.as_ref() {
-        match fs::remove_file(old_path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(format!("Failed to remove previous Java installer: {error}"));
-            }
-        }
+    // Check both the signed publisher and the checksum of this specific JDK.
+    // Hash the locked file, not just the preceding HTTP response.
+    let mut locked=authenticode::verified_publisher(&msi_path,"Eclipse Foundation")?;
+    let mut hash=Sha256::new();
+    let actual=std::io::copy(&mut locked,&mut hash).map_err(|e|e.to_string())?;
+    if actual!=total_size || !format!("{:x}",hash.finalize()).eq_ignore_ascii_case(&artifact.checksum) {
+        return Err("Контрольная сумма установщика Java не совпадает".into());
     }
-    *downloaded_path = Some(msi_path.clone());
-    cleanup.armed = false;
-
+    *DOWNLOADED_JAVA_MSI.lock().map_err(|_| "Java installer state is unavailable")? =
+        Some(JavaInstaller { _file:locked,dir });
     Ok(msi_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 async fn install_java() -> Result<JavaCheckResult, String> {
-    let msi_path = DOWNLOADED_JAVA_MSI
-        .lock()
-        .map_err(|_| "Java installer state is unavailable".to_string())?
-        .take()
-        .ok_or_else(|| "No verified Java installer is ready".to_string())?;
-    if let Err(error) = verify_msi_signature(&msi_path) {
-        let _ = fs::remove_file(&msi_path);
-        return Err(error);
-    }
+    let installer = DOWNLOADED_JAVA_MSI
+        .lock().map_err(|_| "Java installer state is unavailable")?
+        .take().ok_or("No verified Java installer is ready")?;
     tokio::task::spawn_blocking(move || {
-        let _cleanup = TemporaryFile {
-            path: msi_path.clone(),
-            armed: true,
-        };
-        #[cfg(target_os = "windows")]
-        let msiexec = std::env::var_os("WINDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-            .join("System32")
-            .join("msiexec.exe");
-        #[cfg(not(target_os = "windows"))]
-        let msiexec = PathBuf::from("msiexec");
-        let mut cmd = Command::new(msiexec);
-        cmd.args([
-            "/i",
-            &msi_path.to_string_lossy(),
+        let system=windows_support::system_dir()?;
+        let mut cmd=Command::new(system.join("msiexec.exe"));
+        cmd.current_dir(&system).arg("/i").arg(installer.path()).args([
             "/passive",
             "ADDLOCAL=FeatureMain,FeatureJavaHome,FeatureJarFileRunWith",
         ]);
@@ -616,6 +517,7 @@ async fn install_java() -> Result<JavaCheckResult, String> {
             .status()
             .map_err(|e| format!("Failed to run msiexec: {e}"))?;
 
+        drop(installer);
         if !status.success() {
             let code = status.code().unwrap_or(-1);
             if code != 3010 {
@@ -636,121 +538,6 @@ async fn install_java() -> Result<JavaCheckResult, String> {
     })
     .await
     .map_err(|e| format!("Worker task failed: {e}"))?
-}
-
-#[cfg(any())]
-#[tauri::command]
-async fn download_launcher(window: Window) -> Result<String, String> {
-    use futures_util::StreamExt;
-
-    let default_url =
-        "https://github.com/ChillPaiper/ChillLauncher/releases/latest/download/ChillLauncher.exe";
-    let target_url =
-        std::env::var("CHILL_LAUNCHER_URL").unwrap_or_else(|_| default_url.to_string());
-
-    let client = reqwest::Client::builder()
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
-
-    let resp_res = client.get(&target_url).send().await;
-
-    let should_fallback = match &resp_res {
-        Ok(resp) => !resp.status().is_success(),
-        Err(_) => true,
-    };
-
-    if should_fallback {
-        // Try finding ChillLauncher.exe next to installer or in current dir
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()));
-        let local_candidate = exe_dir
-            .as_ref()
-            .map(|d| d.join("ChillLauncher.exe"))
-            .filter(|p| p.exists())
-            .or_else(|| {
-                let cur = std::env::current_dir().ok()?;
-                let p = cur.join("ChillLauncher.exe");
-                if p.exists() {
-                    Some(p)
-                } else {
-                    None
-                }
-            });
-
-        if let Some(local_path) = local_candidate {
-            let temp_path = std::env::temp_dir().join("ChillLauncher_latest.tmp");
-            fs::copy(&local_path, &temp_path)
-                .map_err(|e| format!("Failed to copy local ChillLauncher.exe: {e}"))?;
-
-            let total_size = fs::metadata(&temp_path)
-                .map(|m| m.len())
-                .unwrap_or(15_800_000);
-            let _ = window.emit(
-                "launcher-dl-progress",
-                DownloadProgress {
-                    downloaded: total_size,
-                    total: total_size,
-                    percent: 100,
-                    speed_mb_s: 100.0,
-                },
-            );
-
-            return Ok(temp_path.to_string_lossy().to_string());
-        }
-
-        let status_desc = match resp_res {
-            Ok(r) => format!("Download failed with status: {}", r.status()),
-            Err(e) => format!("Network error: {e}"),
-        };
-        return Err(format!(
-            "{status_desc}. Релиз ChillLauncher.exe ещё не опубликован на GitHub. Поместите ChillLauncher.exe рядом с установщиком или опубликуйте релиз."
-        ));
-    }
-
-    let response = resp_res.unwrap();
-    let total_size = response.content_length().unwrap_or(16_000_000);
-    let temp_path = std::env::temp_dir().join("ChillLauncher_latest.tmp");
-    let file =
-        File::create(&temp_path).map_err(|e| format!("Failed to create temporary file: {e}"))?;
-    let mut writer = BufWriter::new(file);
-
-    let mut stream = response.bytes_stream();
-    let mut downloaded: u64 = 0;
-    let start_time = Instant::now();
-    let mut last_emit = Instant::now();
-
-    while let Some(chunk_result) = stream.next().await {
-        let chunk = chunk_result.map_err(|e| format!("Download stream error: {e}"))?;
-        std::io::Write::write_all(&mut writer, &chunk).map_err(|e| format!("Write error: {e}"))?;
-        downloaded += chunk.len() as u64;
-
-        if last_emit.elapsed().as_millis() > 100 || downloaded == total_size {
-            last_emit = Instant::now();
-            let elapsed_sec = start_time.elapsed().as_secs_f64().max(0.001);
-            let speed_mb_s = (downloaded as f64 / (1024.0 * 1024.0)) / elapsed_sec;
-            let percent = if total_size > 0 {
-                ((downloaded as f64 / total_size as f64) * 100.0).min(100.0) as u32
-            } else {
-                0
-            };
-
-            let _ = window.emit(
-                "launcher-dl-progress",
-                DownloadProgress {
-                    downloaded,
-                    total: total_size,
-                    percent,
-                    speed_mb_s,
-                },
-            );
-        }
-    }
-
-    std::io::Write::flush(&mut writer).map_err(|e| format!("Flush error: {e}"))?;
-
-    Ok(temp_path.to_string_lossy().to_string())
 }
 
 static PAYLOAD_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.gz"));
@@ -812,9 +599,10 @@ async fn install_launcher(target_dir: String, clean_install: bool) -> Result<Str
     tokio::task::spawn_blocking(move || {
         let _guard = InstallGuard;
         let inst_path = validate_install_dir(&target_dir)?;
+        let _existing = authenticode::path_lock::pin_chain(&inst_path,true)?;
         if clean_install {
             let setup_exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            if setup_exe.starts_with(&inst_path) {
+            if filesystem::within(&setup_exe,&inst_path) {
                 return Err("Перемести установщик за пределы очищаемой папки перед чистой установкой.".into());
             }
             #[cfg(windows)]
@@ -832,6 +620,7 @@ async fn install_launcher(target_dir: String, clean_install: bool) -> Result<Str
         }
         fs::create_dir_all(&inst_path)
             .map_err(|e| format!("Failed to create directory {target_dir}: {e}"))?;
+        let _install_locks=authenticode::path_lock::pin_chain(&inst_path,false)?;
         let install_metadata = fs::symlink_metadata(&inst_path)
             .map_err(|e| format!("Failed to inspect installation directory: {e}"))?;
         if install_metadata.file_type().is_symlink() || !install_metadata.file_type().is_dir() {
@@ -840,10 +629,7 @@ async fn install_launcher(target_dir: String, clean_install: bool) -> Result<Str
 
         let exe_path = inst_path.join("ChillLauncher.exe");
         let uninstaller_path = inst_path.join("Uninstall.exe");
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
+        let unique=windows_support::unique_id()?;
         let exe_temp = inst_path.join(format!(".ChillLauncher.exe.{unique}.installing"));
         let uninstaller_temp = inst_path.join(format!(".Uninstall.exe.{unique}.installing"));
         let exe_backup = inst_path.join(format!(".ChillLauncher.exe.{unique}.backup"));
@@ -852,10 +638,7 @@ async fn install_launcher(target_dir: String, clean_install: bool) -> Result<Str
         let stage_result = (|| -> Result<(), String> {
             use flate2::read::GzDecoder;
             let decoder = GzDecoder::new(PAYLOAD_GZ);
-            let out_file = File::options()
-                .write(true)
-                .create_new(true)
-                .open(&exe_temp)
+            let out_file = windows_support::create_new(&exe_temp)
                 .map_err(|e| format!("Failed to create {}: {e}", exe_temp.display()))?;
             let mut writer = BufWriter::new(out_file);
             let decompressed = std::io::copy(
@@ -874,10 +657,7 @@ async fn install_launcher(target_dir: String, clean_install: bool) -> Result<Str
             drop(writer);
             verify_windows_executable(&exe_temp)?;
 
-            let mut uninstaller = File::options()
-                .write(true)
-                .create_new(true)
-                .open(&uninstaller_temp)
+            let mut uninstaller = windows_support::create_new(&uninstaller_temp)
                 .map_err(|e| format!("Failed to stage Uninstall.exe: {e}"))?;
             std::io::Write::write_all(&mut uninstaller, UNINSTALLER_BIN)
                 .map_err(|e| format!("Failed to stage Uninstall.exe: {e}"))?;
@@ -954,6 +734,8 @@ fn launch_app_and_exit(launch_app: bool, create_desktop_shortcut: bool) -> Resul
     }
     if launch_app {
         if let Some(exe) = exe.filter(|path| path.is_file()) {
+            let _parents=authenticode::lock_parent_dirs(&exe)?;
+            let _program=authenticode::path_lock::locked_read(&exe)?;
             let mut cmd = Command::new(&exe);
             if let Some(parent) = exe.parent() {
                 cmd.current_dir(parent);

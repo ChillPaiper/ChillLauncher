@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -9,6 +10,34 @@ const SESSION_LIFETIME_MS = 5 * 60 * 1000;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const MAX_ACTIVE_SESSIONS = 1000;
 const BRAND_MARK = `data:image/png;base64,${readFileSync(new URL('./brand-mark.png', import.meta.url)).toString('base64')}`;
+const TEKTUR_FONT = readFileSync(new URL('./tektur.woff2', import.meta.url));
+const ELY_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="4" fill="#00896c"/><path d="M7 5h10v3h-6v2.5h5v3h-5V16h6v3H7z" fill="#fff"/></svg>`;
+
+// Only the local reverse proxy may supply a single, overwritten client IP.
+// IPv4-mapped addresses share the IPv4 bucket. Group native IPv6 by /64.
+function canonicalAddress(value) {
+  if (typeof value !== 'string' || value.includes('%')) return null;
+  if (isIP(value) === 4) return value;
+  if (isIP(value) !== 6) return null;
+  const ip = new URL('http://[' + value + ']/').hostname.slice(1, -1);
+  const mapped = /^::ffff:([a-f0-9]+):([a-f0-9]+)$/.exec(ip);
+  if (!mapped) return ip;
+  const hi = parseInt(mapped[1], 16), lo = parseInt(mapped[2], 16);
+  return [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
+}
+
+export function sourceForRequest(req) {
+  const remote = canonicalAddress(req.socket.remoteAddress);
+  const forwarded = remote === '127.0.0.1' || remote === '::1'
+    ? canonicalAddress(req.headers['x-forwarded-for']) : null;
+  const ip = forwarded || remote || 'unknown';
+  if (!ip.includes(':')) return ip;
+  const [a, b] = ip.split('::');
+  const left = a ? a.split(':') : [];
+  const right = b ? b.split(':') : [];
+  return [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
+    .slice(0, 4).join(':') + '::/64';
+}
 
 function randomToken() {
   return randomBytes(32).toString('base64url');
@@ -36,69 +65,69 @@ function sendPage(res, ok, failureMessage) {
   const isHome = ok === null;
   const title = isHome ? 'Вход в ChillLauncher' : ok ? 'Вход подтверждён' : 'Вход не завершён';
   const message = isHome
-    ? 'Чтобы войти через Ely.by, откройте ChillLauncher и выберите вход через браузер.'
+    ? 'Откройте ChillLauncher и выберите вход через Ely.by в браузере.'
     : ok
-      ? 'Готово. Вернитесь в лаунчер — аккаунт появится там автоматически.'
+      ? 'Готово. Вернитесь в лаунчер — аккаунт появится автоматически.'
       : failureMessage || 'Вернитесь в лаунчер и попробуйте войти ещё раз.';
-  const status = isHome ? 'Сервис авторизации' : ok ? 'Аккаунт подключён' : 'Нужна повторная попытка';
-  const symbol = isHome ? '↗' : ok ? '✓' : '!';
+  const foot = isHome ? 'Ely.by OAuth' : ok ? 'Вкладку можно закрыть' : 'Повторите вход в приложении';
+  const iconSvg = isHome
+    ? `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 13L13 7"/><path d="M8.5 7H13v4.5"/></svg>`
+    : ok
+      ? `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>`
+      : `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6v5"/><circle cx="10" cy="14" r=".75" fill="currentColor" stroke="none"/></svg>`;
   const body = `<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#19211e">
+  <meta name="theme-color" content="#08090a">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="${BRAND_MARK}">
   <title>${title} · ChillLauncher</title>
   <style>
-    :root{color-scheme:dark;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
-    *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;color:#f1f3ed;background:radial-gradient(circle at 52% 28%,#2c3735 0,transparent 42%),linear-gradient(145deg,#101715,#161e1a 55%,#111716)}
-    body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.38;background-image:linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,transparent,#000 28%,transparent 90%)}
-    .shell{position:relative;width:min(100%,530px)}
-    .brand{display:flex;align-items:center;gap:12px;margin:0 0 18px 6px;font-size:15px;font-weight:750;letter-spacing:.01em}
-    .brand img{width:35px;height:35px;object-fit:contain}
-    .card{overflow:hidden;border:1px solid #4a574d;border-radius:24px;background:#202a25;box-shadow:0 24px 80px #080e0b88,0 1px 0 #ffffff10 inset}
-    .accent{height:4px;background:linear-gradient(90deg,#8fa894,#c3b4fa 65%,#778dcb)}
-    .content{padding:35px clamp(25px,6vw,42px) 33px}
-    .provider{display:inline-flex;align-items:center;gap:9px;margin-bottom:28px;padding:7px 11px;border:1px solid #495d51;border-radius:999px;background:#263a2f;color:#c9e0cb;font-size:12px;font-weight:700}
-    .provider b{display:grid;place-items:center;width:17px;height:17px;border-radius:3px;background:#108367;color:#fff;font-size:12px}
-    .status-icon{display:grid;place-items:center;width:56px;height:56px;margin-bottom:20px;border:1px solid #879d8b;border-radius:17px;background:#354b3d;color:#d2f0d7;font-size:27px;font-weight:800}
-    .error .status-icon{border-color:#ad807b;background:#4a3532;color:#ffd2cd}
-    .home .status-icon{border-color:#8d82ba;background:#38344d;color:#d5cafb}
-    .eyebrow{margin:0 0 9px;color:#b5a8eb;font-size:11px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
-    h1{margin:0 0 15px;font-size:clamp(27px,5vw,36px);line-height:1.16;letter-spacing:-.035em}
-    .message{margin:0;color:#c5cec6;font-size:16px;line-height:1.6}
-    .next{display:flex;gap:12px;align-items:flex-start;margin-top:28px;padding:17px 18px;border:1px solid #536153;border-radius:14px;background:#29362e;color:#dde8dc;font-size:13px;line-height:1.5}
-    .next strong{flex:none;color:#c9baff}
-    .error .next{border-color:#655350;background:#352b2a}
-    .footer{display:flex;justify-content:space-between;gap:12px;padding:17px clamp(25px,6vw,42px);border-top:1px solid #3c483f;color:#9daa9e;font-size:11px}
-    @media(max-width:420px){.footer{flex-direction:column;gap:4px}.content{padding-top:27px}}
+    @font-face{font-family:"Tektur";src:url("/assets/tektur.woff2") format("woff2");font-weight:400 900;font-stretch:75% 100%;font-display:swap}
+    :root{color-scheme:dark;--frame:#08090a;--bg:#0f1011;--panel:#161719;--line:#222326;--text:#f7f8f8;--muted:#8a8f98;--accent:#4593ff;--accent-light:#8fc1ff;--ok:#4cb782;--danger:#eb5757;--font:"Tektur","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%}
+    body{display:grid;place-items:center;padding:20px;background:var(--frame);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+    .card{width:min(100%,440px);background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 3px rgba(0,0,0,.4);overflow:hidden}
+    .head{display:flex;align-items:center;justify-content:space-between;gap:12px;height:48px;padding:0 18px;border-bottom:1px solid var(--line)}
+    .brand{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:var(--muted)}
+    .brand img{width:18px;height:18px;border-radius:4px;object-fit:contain;display:block}
+    .provider{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#7fd1a1}
+    .body{padding:28px 24px 26px}
+    .badge{display:grid;place-items:center;width:36px;height:36px;margin-bottom:16px;border-radius:10px;background:rgba(76,183,130,.14);border:1px solid rgba(76,183,130,.32);color:var(--ok)}
+    .error .badge{background:rgba(235,87,87,.14);border-color:rgba(235,87,87,.35);color:var(--danger)}
+    .home .badge{background:rgba(69,147,255,.16);border-color:rgba(69,147,255,.35);color:var(--accent-light)}
+    h1{font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-.015em;color:var(--text);margin-bottom:8px}
+    .msg{font-size:14px;line-height:1.5;color:var(--muted)}
+    .foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-top:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--muted)}
+    .host{font-family:"Cascadia Mono","JetBrains Mono",Consolas,monospace;font-size:11px}
+    @media(max-width:420px){.foot{flex-direction:column;align-items:flex-start;gap:4px}.body{padding:24px 18px 22px}}
   </style>
 </head>
 <body class="${isHome ? 'home' : ok ? 'success' : 'error'}">
-  <main class="shell">
-    <div class="brand"><img src="${BRAND_MARK}" alt=""><span>ChillLauncher</span></div>
-    <section class="card" aria-labelledby="page-title">
-      <div class="accent"></div>
-      <div class="content">
-        <div class="provider"><b>E</b><span>Ely.by</span></div>
-        <div class="status-icon" aria-hidden="true">${symbol}</div>
-        <p class="eyebrow">${status}</p>
-        <h1 id="page-title">${title}</h1>
-        <p class="message">${escapeHtml(message)}</p>
-        <div class="next"><strong>01</strong><span>${ok === false ? 'Закройте эту вкладку и запустите вход заново в ChillLauncher.' : 'Откройте окно ChillLauncher. Продолжение входа происходит в приложении.'}</span></div>
-      </div>
-      <div class="footer"><span>ChillLauncher · защищённый вход</span><span>auth.chillpaiper.ru</span></div>
-    </section>
+  <main class="card" aria-labelledby="page-title">
+    <header class="head">
+      <div class="brand"><img src="${BRAND_MARK}" alt=""><span>ChillLauncher</span></div>
+      <div class="provider">${ELY_ICON}<span>Ely.by</span></div>
+    </header>
+    <div class="body">
+      <div class="badge" aria-hidden="true">${iconSvg}</div>
+      <h1 id="page-title">${title}</h1>
+      <p class="msg">${escapeHtml(message)}</p>
+    </div>
+    <footer class="foot">
+      <span>${foot}</span>
+      <span class="host">auth.chillpaiper.ru</span>
+    </footer>
   </main>
 </body>
 </html>`;
   res.writeHead(ok === false ? 400 : 200, {
     'content-type': 'text/html; charset=utf-8',
     'content-length': Buffer.byteLength(body),
-    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     'cache-control': 'no-store',
     'referrer-policy': 'no-referrer',
     'x-content-type-options': 'nosniff',
@@ -236,6 +265,17 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
   const callback = new URL('/v1/elyby/callback', base);
   const sessions = new Map();
   const rate = new Map();
+  const byState = new Map();
+  const activeBySource = new Map();
+  function forgetSession(id) {
+    const session = sessions.get(id);
+    if (!session) return;
+    sessions.delete(id);
+    byState.delete(session.state);
+    const count = activeBySource.get(session.source) - 1;
+    if (count) activeBySource.set(session.source, count);
+    else activeBySource.delete(session.source);
+  }
 
   async function providerRequest(url, options, stage) {
     return readProviderJson(await fetchImpl(url, {
@@ -261,33 +301,55 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
     return accountFrom(profile, token, now);
   }
 
-  function limited(req) {
-    const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
-    const current = rate.get(ip);
-    const next = current && current.until > now() ? current : { count: 0, until: now() + 60_000 };
-    next.count += 1;
-    rate.set(ip, next);
-    return next.count > 30;
+  function limited(source, action, limit) {
+    const key = action + ':' + source;
+    const time = now();
+    const item = rate.get(key);
+    if (item && time < item.until) return ++item.count > limit;
+    if (!item && rate.size >= 8192) return true;
+    rate.set(key, { count: 1, until: time + 60_000 });
+    return false;
   }
 
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, base);
+      const source = sourceForRequest(req);
+      // POST endpoints are called by the native launcher. Cross-site forms
+      // must not be able to start sessions on behalf of a browser visitor.
+      if (req.method === 'POST' && (req.headers.origin !== undefined
+        || ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']))) {
+        return sendJson(res, 403, { error: 'Доступ запрещён.' });
+      }
       if (req.method === 'GET' && url.pathname === '/health') {
         return sendJson(res, 200, { ok: true, revision: SERVICE_REVISION });
+      }
+      if (req.method === 'GET' && url.pathname === '/assets/tektur.woff2') {
+        res.writeHead(200, {
+          'content-type': 'font/woff2',
+          'content-length': TEKTUR_FONT.length,
+          'cache-control': 'public, max-age=31536000, immutable',
+          'x-content-type-options': 'nosniff',
+        });
+        return res.end(TEKTUR_FONT);
       }
       if (req.method === 'GET' && url.pathname === '/') {
         return sendPage(res, null);
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/elyby/start') {
-        if (limited(req) || sessions.size >= MAX_ACTIVE_SESSIONS) {
+        if (limited(source, 'start', 30)) return sendJson(res, 429, { error: 'Слишком много запросов.' });
+        if (sessions.size >= MAX_ACTIVE_SESSIONS || (activeBySource.get(source) ?? 0) >= 24) clearExpired();
+        if (sessions.size >= MAX_ACTIVE_SESSIONS
+          || (activeBySource.get(source) ?? 0) >= 24) {
           return sendJson(res, 429, { error: 'Слишком много запросов. Попробуйте позже.' });
         }
         const sessionId = randomToken();
         const pollToken = randomToken();
         const state = randomToken();
-        sessions.set(sessionId, { pollToken, state, expires: now() + SESSION_LIFETIME_MS, status: 'pending' });
+        byState.set(state, sessionId);
+        activeBySource.set(source, (activeBySource.get(source) ?? 0) + 1);
+        sessions.set(sessionId, { pollToken, state, source, expires: now() + SESSION_LIFETIME_MS, status: 'pending' });
         const authorize = new URL('https://account.ely.by/oauth2/v1');
         authorize.searchParams.set('client_id', clientId);
         authorize.searchParams.set('redirect_uri', callback.href);
@@ -304,9 +366,10 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
 
       const statusMatch = url.pathname.match(/^\/v1\/elyby\/status\/([A-Za-z0-9_-]{20,100})$/);
       if (req.method === 'GET' && statusMatch) {
+        if (limited(source, 'status', 720)) return sendJson(res, 429, { error: 'Слишком много запросов.' });
         const session = sessions.get(statusMatch[1]);
         if (!session || session.expires <= now()) {
-          sessions.delete(statusMatch[1]);
+          forgetSession(statusMatch[1]);
           return sendJson(res, 404, { error: 'Сессия входа истекла.' });
         }
         const bearer = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{20,100})$/)?.[1];
@@ -317,18 +380,20 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
         if (session.status === 'pending' || session.status === 'exchanging') {
           return sendJson(res, 202, { status: 'pending' });
         }
-        sessions.delete(statusMatch[1]);
+        forgetSession(statusMatch[1]);
         return session.status === 'complete'
           ? sendJson(res, 200, { status: 'complete', account: session.account })
           : sendJson(res, 400, { status: 'error', error: session.error });
       }
 
       if (req.method === 'GET' && url.pathname === callback.pathname) {
+        if (limited(source, 'callback', 60)) return sendJson(res, 429, { error: 'Слишком много запросов.' });
         const state = url.searchParams.getAll('state');
-        const entry = [...sessions.values()].find(item => item.state === state[0] && item.expires > now());
-        if (state.length !== 1 || !entry || entry.status !== 'pending') {
+        const entry = sessions.get(byState.get(state[0]));
+        if (state.length !== 1 || !entry || entry.expires <= now() || entry.status !== 'pending') {
           return sendPage(res, false, 'Сессия входа истекла или уже использована. Начните вход заново в ChillLauncher.');
         }
+        byState.delete(state[0]);
         const errors = url.searchParams.getAll('error');
         if (errors.length) {
           entry.status = 'error';
@@ -371,7 +436,7 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/elyby/refresh') {
-        if (limited(req)) return sendJson(res, 429, { error: 'Слишком много запросов. Попробуйте позже.' });
+        if (limited(source, 'refresh', 30)) return sendJson(res, 429, { error: 'Слишком много запросов. Попробуйте позже.' });
         let body;
         try { body = JSON.parse(await readBody(req)); } catch { return sendJson(res, 400, { error: 'Некорректный запрос.' }); }
         if (typeof body.refresh_token !== 'string' || !body.refresh_token || body.refresh_token.length > 16 * 1024) {
@@ -400,10 +465,11 @@ export function createAuthServer({ clientId, clientSecret, publicBaseUrl, fetchI
     }
   });
 
-  const cleanup = setInterval(() => {
-    for (const [id, session] of sessions) if (session.expires <= now()) sessions.delete(id);
+  function clearExpired() {
+    for (const [id, session] of sessions) if (session.expires <= now()) forgetSession(id);
     for (const [ip, item] of rate) if (item.until <= now()) rate.delete(ip);
-  }, 60_000);
+  }
+  const cleanup = setInterval(clearExpired, 60_000);
   cleanup.unref();
   server.on('close', () => clearInterval(cleanup));
   return server;

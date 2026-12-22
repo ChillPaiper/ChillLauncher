@@ -21,6 +21,7 @@ func TestServerRoomUpperAddress(t *testing.T) {
 		pkt[0] = 0x45
 		pkt[9] = 6
 		binary.BigEndian.PutUint16(pkt[2:4], 40)
+		binary.BigEndian.PutUint16(pkt[20:22], 40000)
 		binary.BigEndian.PutUint16(pkt[22:24], 25565)
 		copy(pkt[12:20], []byte{10, 10, 0, slot, 10, 10, 0, 1})
 		frame, err := tx.Seal(Data, pkt)

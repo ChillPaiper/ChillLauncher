@@ -23,7 +23,7 @@ const MAX_API: u64 = 8 << 20;
 const API: &str = "https://api.modrinth.com/v2/";
 const CDN: &str = "https://cdn.modrinth.com/data/";
 const CF: &str = "https://download.chillpaiper.ru/mirror/v1/curseforge/";
-const CF_GATEWAY: &str = "download.chillpaiper.ru:443:48.103.246.183";
+
 const PAGE: usize = 20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
@@ -98,12 +98,7 @@ fn fetch(url: &str, limit: u64) -> Result<Vec<u8>> {
     // Keep the domain for certificate validation. This route shares CL's gateway,
     // whereas other downloads on this domain can use a different backend.
     let source = if url.starts_with(CF) {
-        command.args([
-            "--resolve",
-            CF_GATEWAY,
-            "--noproxy",
-            "download.chillpaiper.ru",
-        ]);
+        // Let curl honor normal DNS, HTTPS_PROXY and NO_PROXY settings.
         "CurseForge"
     } else {
         "Modrinth"

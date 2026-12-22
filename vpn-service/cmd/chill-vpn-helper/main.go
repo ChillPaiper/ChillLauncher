@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+"io"
+"encoding/hex"
 	"fmt"
 	"net"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"chilllauncher/vpn/adapter"
 	"chilllauncher/vpn/broker"
 	"chilllauncher/vpn/client"
+	"chilllauncher/vpn/protocol"
 )
 
 type bootstrap struct {
@@ -35,31 +38,31 @@ type command struct {
 }
 
 func main() {
-	adapter.HandleSetup()
-	config := flag.String("control-file", "", "private launcher bootstrap file")
-	flag.Parse()
-	if e := serve(*config); e != nil {
-		os.Exit(1)
-	}
+    if err:=secureStartup(); err!=nil{os.Exit(1)}
+    adapter.HandleSetup()
+    pipe:=flag.String("control-pipe","","launcher bootstrap pipe")
+    pid:=flag.Uint("launcher-pid",0,"launcher process ID")
+    flag.Parse()
+    if *pid==0 || uint64(*pid)>0xffffffff || serve(*pipe,uint32(*pid))!=nil {os.Exit(1)}
 }
-func serve(path string) error {
-	info, e := os.Lstat(path)
-	if e != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
-		return errors.New("invalid control file")
-	}
-	data, e := os.ReadFile(path)
-	if e != nil {
-		return e
-	}
-	var cfg bootstrap
-	if json.Unmarshal(data, &cfg) != nil || cfg.Port == 0 || len(cfg.Token) != 64 {
-		return errors.New("invalid control bootstrap")
-	}
+
+func readBootstrap(r io.Reader)(bootstrap,error){
+    var cfg bootstrap
+    err:=json.NewDecoder(io.LimitReader(r,4096)).Decode(&cfg)
+    if err!=nil||cfg.Port==0||len(cfg.Token)!=64 {return bootstrap{},errors.New("invalid control bootstrap")}
+    if _,err:=hex.DecodeString(cfg.Token);err!=nil{return bootstrap{},errors.New("invalid control credential")}
+    return cfg,nil
+}
+
+func serve(pipe string,pid uint32) error {
+    cfg,e:=bootstrapFromLauncher(pipe,pid)
+    if e!=nil{return e}
 	conn, e := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", cfg.Port), 15*time.Second)
 	if e != nil {
 		return e
 	}
 	defer conn.Close()
+    if !launcherOwnsListener(pid,cfg.Port){return errors.New("unverified launcher listener")}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var write sync.Mutex
@@ -77,7 +80,6 @@ func serve(path string) error {
 	}
 	send(map[string]string{"type": "authenticate", "token": cfg.Token})
 	cfg.Token = ""
-	data = nil
 	var active context.CancelFunc
 	var done chan struct{}
 	stop := func() error {
@@ -116,6 +118,9 @@ func serve(path string) error {
 		case "shutdown":
 			return nil
 		case "start":
+			if !protocol.ValidRoomPort(message.Port, message.DirectOnly && message.Mode == "host") {
+				return errors.New("invalid game port")
+			}
 			if e := stop(); e != nil {
 				return e
 			}

@@ -37,10 +37,6 @@ type Invitation struct {
 	Error string `json:"error,omitempty"`
 }
 
-func validGamePort(port uint16) bool {
-	return port >= 1024 && port != 3389 && port != 5985 && port != 5986
-}
-
 // Вызывается под s.mu. Число комнат ограничено, отдельная таблица живущих после выхода токенов не нужна.
 func (s *Server) invitedRoom(code string) *room {
 	if code == "" {

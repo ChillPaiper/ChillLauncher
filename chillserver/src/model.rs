@@ -366,12 +366,19 @@ fn scan(dir: &Path) -> Result<Vec<Server>> {
         if !path.join("server.json").try_exists()? {
             continue;
         }
-        let s: Server = json_file(&path.join("server.json"))?;
-        ensure!(
-            path == dir.join(s.server_id.to_string()),
-            "Несовпадение ID в каталоге сервера"
-        );
-        s.check_origin_at(&path)?;
+        let loaded = (|| -> Result<Server> {
+            let s: Server = json_file(&path.join("server.json"))?;
+            ensure!(path == dir.join(s.server_id.to_string()), "Несовпадение ID в каталоге сервера");
+            s.check_origin_at(&path)?;
+            Ok(s)
+        })();
+        let s = match loaded {
+            Ok(s)=>s,
+            Err(e)=>{
+                eprintln!("Пропущена повреждённая запись {}: {e}",path.display());
+                continue;
+            }
+        };
         list.push(s);
     }
     list.sort_by(|a, b| (&a.name, a.server_id).cmp(&(&b.name, b.server_id)));

@@ -26,7 +26,7 @@ fn main() {
         .find_map(|s| s.strip_prefix("server-port="))
         .unwrap();
     let _socket = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
-    println!("Done (0.1s)!");
+    println!("[00:00:00 INFO]: Done (0.1s)!");
     for l in std::io::stdin().lock().lines() {
         if l.unwrap() == "stop" {
             println!("SAVED");

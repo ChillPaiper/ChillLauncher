@@ -3,6 +3,7 @@
 package adapter
 
 import (
+	"chilllauncher/vpn/internal/winsystem"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,11 +15,10 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
+
 	"time"
 
 	"chilllauncher/vpn/client"
@@ -65,16 +65,17 @@ var driver []byte
 var driverLicense []byte
 
 type Device struct {
-	mu       sync.RWMutex
-	adapter  *wintun.Adapter
-	session  wintun.Session
-	lock     *os.File
-	lease    windows.Handle
-	rules    string
-	closed   bool
-	started  bool
-	closing  chan struct{}
-	javaDone chan struct{}
+	mu        sync.RWMutex
+	adapter   *wintun.Adapter
+	session   wintun.Session
+	lock      *os.File
+	lease     windows.Handle
+	rules     string
+	closed    bool
+	started   bool
+	rulesMu   sync.Mutex
+	dynamic   bool
+	worldPort uint16
 }
 
 // Two helpers may start together. Publish a complete DLL without replacing a
@@ -132,9 +133,14 @@ func ensureDriver() (*os.File, error) {
 	if e != nil {
 		return nil, e
 	}
-	handle, e := windows.CreateFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	handle, e := windows.CreateFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if e != nil {
 		return nil, e
+	}
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(handle, &info); err != nil || info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 || info.NumberOfLinks != 1 || info.FileSizeHigh != 0 || int(info.FileSizeLow) != len(driver) {
+		windows.CloseHandle(handle)
+		return nil, errors.New("invalid Wintun driver file")
 	}
 	file := os.NewFile(uintptr(handle), destination)
 	hash := sha256.New()
@@ -152,8 +158,10 @@ func ensureDriver() (*os.File, error) {
 func command(name string, args ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", name), args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	cmd, e := winsystem.Command(ctx, name, args...)
+	if e != nil {
+		return e
+	}
 	output, e := cmd.CombinedOutput()
 	if e != nil {
 		if len(output) > 4096 {
@@ -185,8 +193,10 @@ func checkConflict(ownAllowed bool, name string, pool netip.Prefix) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", "@(Get-NetRoute -AddressFamily IPv4 | Select-Object DestinationPrefix,InterfaceAlias) | ConvertTo-Json -Compress")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	cmd, e := winsystem.Command(ctx, "WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "@(Get-NetRoute -AddressFamily IPv4 | Select-Object DestinationPrefix,InterfaceAlias) | ConvertTo-Json -Compress")
+	if e != nil {
+		return e
+	}
 	data, e := cmd.Output()
 	if e != nil || len(data) > 256<<10 {
 		return errors.New("could not inspect IPv4 routes")
@@ -206,9 +216,39 @@ func checkConflict(ownAllowed bool, name string, pool netip.Prefix) error {
 	}
 	return nil
 }
-func roomJavaRules(group string) error {
+
+// A crash can leave persistent firewall rules. The per-adapter lease is
+// exclusive; remove only known generated names for the ordinary room adapter.
+func clearRoomRules() error {
 	return command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"$ErrorActionPreference='Stop'; $paths=@(Get-Process java,javaw -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique); foreach($path in $paths){ if(!$path){continue}; $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($path))).Replace('-','').Substring(0,16); $name='"+group+"-Java-'+$hash; if(!(Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue)){ New-NetFirewallRule -Name $name -DisplayName 'ChillLauncher Minecraft room' -Group '"+group+"' -Direction Inbound -Action Allow -Protocol TCP -Program $path -LocalAddress 10.10.0.1 -RemoteAddress 10.10.0.0/28 -Profile Any | Out-Null } }")
+		"$ErrorActionPreference='Stop'; Get-NetFirewallRule -DisplayName 'ChillLauncherRoom-*','ChillLauncher Minecraft room' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -cmatch '^ChillLauncherRoom-[A-Za-z2-7]{26}-(Minecraft|Ping)$' -or ($_.Name -cmatch '^ChillLauncherRoom-[A-Za-z2-7]{26}-Java-([0-9A-F]{16}|World)$' -and $_.DisplayName -eq 'ChillLauncher Minecraft room') } | Remove-NetFirewallRule")
+}
+
+// SetWorldPort permits only the Java process listening on the announced
+// Minecraft port. Revoke the previous rule when a world is closed or changed.
+func (d *Device) SetWorldPort(port uint16) error {
+	d.rulesMu.Lock()
+	defer d.rulesMu.Unlock()
+	if !d.dynamic || !protocol.ValidRoomPort(port, false) {
+		return errors.New("invalid room port")
+	}
+	if d.worldPort == port {
+		return nil
+	}
+	script := "$ErrorActionPreference='Stop'; $name='" + d.rules + "-Java-World'; Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule; "
+	d.worldPort = 0
+	if port != 0 {
+		script += fmt.Sprintf("$port=%d; ", port) +
+			"$ids=@(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -in @('0.0.0.0','::','10.10.0.1') } | Select-Object -ExpandProperty OwningProcess -Unique); " +
+			"$apps=@(Get-Process java,javaw -ErrorAction SilentlyContinue | Where-Object { $_.Id -in $ids -and $_.Path } | Select-Object -ExpandProperty Path -Unique); " +
+			"if($apps.Count -ne 1){throw 'Minecraft listener not ready'}; " +
+			"New-NetFirewallRule -Name $name -DisplayName 'ChillLauncher Minecraft room' -Group '" + d.rules + "' -Direction Inbound -Action Allow -Protocol TCP -Program $apps[0] -LocalPort $port -InterfaceAlias 'ChillAdapter' -LocalAddress 10.10.0.1 -RemoteAddress 10.10.0.0/28 -Profile Any | Out-Null"
+	}
+	if err := command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script); err != nil {
+		return err
+	}
+	d.worldPort = port
+	return nil
 }
 
 func Create(slot byte, port uint16) (client.Device, error) {
@@ -218,7 +258,7 @@ func CreateServerGuestContext(_ context.Context, slot byte, port uint16) (client
 	return createAdapter(slot, port, true)
 }
 func createAdapter(slot byte, port uint16, serverGuest bool) (client.Device, error) {
-	if !validSlot(int(slot), serverGuest) {
+	if !validSlot(int(slot), serverGuest) || !protocol.ValidRoomPort(port, serverGuest) {
 		return nil, errors.New("invalid room address")
 	}
 	name, id := identity(serverGuest)
@@ -232,7 +272,7 @@ func createAdapter(slot byte, port uint16, serverGuest bool) (client.Device, err
 	if e != nil {
 		return nil, e
 	}
-	device := &Device{lease: lease, closing: make(chan struct{})}
+	device := &Device{lease: lease}
 	success := false
 	defer func() {
 		if !success {
@@ -289,34 +329,19 @@ func createAdapter(slot byte, port uint16, serverGuest bool) (client.Device, err
 
 func (device *Device) configureRoomRules(slot byte, port uint16) error {
 	// Never remove another process's rules, even across a fast reconnect.
+	if !protocol.ValidRoomPort(port, false) {
+		return errors.New("invalid game port")
+	}
+	if err := clearRoomRules(); err != nil {
+		return err
+	}
 	device.rules = "ChillLauncherRoom-" + rand.Text()
 	if slot == 1 && port != 0 {
 		if e := command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name="+device.rules+"-Minecraft", "dir=in", "action=allow", "protocol=TCP", fmt.Sprintf("localport=%d", port), "localip=10.10.0.1", "remoteip=10.10.0.0/28", "profile=any", "enable=yes"); e != nil {
 			return e
 		}
 	}
-	if slot == 1 && port == 0 {
-		// Only Java programs receive inbound TCP on our isolated room address.
-		// Refresh while the room is active so a game started later also works.
-		device.javaDone = make(chan struct{})
-		if e := roomJavaRules(device.rules); e != nil {
-			close(device.javaDone)
-			return e
-		}
-		go func() {
-			defer close(device.javaDone)
-			ticker := time.NewTicker(8 * time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-device.closing:
-					return
-				case <-ticker.C:
-					_ = roomJavaRules(device.rules)
-				}
-			}
-		}()
-	}
+	device.dynamic = slot == 1 && port == 0
 	return command("netsh.exe", "advfirewall", "firewall", "add", "rule", "name="+device.rules+"-Ping", "dir=in", "action=allow", "protocol=icmpv4:8,any", fmt.Sprintf("localip=10.10.0.%d", slot), "remoteip=10.10.0.0/28", "profile=any", "enable=yes")
 }
 func (d *Device) Read(buffer []byte) (int, error) {
@@ -373,7 +398,7 @@ func (d *Device) Close() error {
 		return nil
 	}
 	d.closed = true
-	close(d.closing)
+
 	if d.started {
 		d.session.End()
 	}
@@ -384,8 +409,10 @@ func (d *Device) Close() error {
 		d.lock.Close()
 	}
 	d.mu.Unlock()
-	if d.javaDone != nil {
-		<-d.javaDone
+	d.rulesMu.Lock()
+	defer d.rulesMu.Unlock()
+	if d.dynamic {
+		d.dynamic = false
 		_ = command("WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-NetFirewallRule -Group '"+d.rules+"' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue")
 	}
 	if d.rules != "" {

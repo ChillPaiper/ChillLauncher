@@ -1,6 +1,6 @@
 [package]
 name = "craft-launcher"
-version = "1.10.0"
+version = "1.10.1"
 description = "ChillLauncher — Твой Майнкрафт. Твои правила."
 authors = ["CraftLauncher"]
 edition = "2021"
@@ -13,6 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ed25519-dalek = "2.2"
 tempfile = "3"
 chill-core = {path = "../chillserver/crates/chill-core"}
 tauri              = { version = "2", features = [] }
@@ -42,6 +43,14 @@ zeroize            = "1"
 png                = "0.18"
 
 [target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization",
+  "Win32_Security_Cryptography", "Win32_Security_WinTrust",
+  "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip",
+  "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_LibraryLoader",
+  "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading",
+  "Win32_System_Pipes", "Win32_System_Registry"
+] }
 # The tray exists only on Windows; on Linux it would need libappindicator.
 tauri              = { version = "2", features = ["tray-icon"] }
 winreg             = "0.52"

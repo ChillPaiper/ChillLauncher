@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "installer"
-version = "1.10.0"
+version = "1.10.1"
 dependencies = [
  "directories",
  "flate2",
@@ -1928,6 +1928,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tokio",
+ "windows-sys 0.61.2",
  "winreg 0.52.0",
 ]
 

@@ -10,7 +10,7 @@ fn terminate_launcher_processes(install_dir: &Path) {
     ];
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot == -1 {
+        if snapshot == INVALID_HANDLE_VALUE {
             return;
         }
 
@@ -28,7 +28,7 @@ fn terminate_launcher_processes(install_dir: &Path) {
                         0,
                         entry.th32ProcessID,
                     );
-                    if h_proc != 0 {
+                    if !h_proc.is_null() {
                         let mut image = vec![0u16; 32768];
                         let mut image_len = image.len() as u32;
                         let belongs_to_install = QueryFullProcessImageNameW(
@@ -133,40 +133,33 @@ fn schedule_self_delete() -> Result<(), String> {
         .ok_or_else(|| "Не удалось определить папку деинсталлятора".to_string())?
         .to_path_buf();
 
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    let temp_cleanup_exe = env::temp_dir().join(format!(
-        "chill_uninstall_cleanup_{}_{}.exe",
-        unsafe { GetCurrentProcessId() },
-        unique
-    ));
-
-    // Copy our binary to a new temp file so it can run while current_exe is deleted.
-    let copy_result = (|| -> Result<(), io::Error> {
-        let mut source = fs::File::open(&current_exe)?;
-        let mut destination = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp_cleanup_exe)?;
-        io::copy(&mut source, &mut destination)?;
-        destination.flush()?;
-        destination.sync_all()?;
-        Ok(())
-    })();
-    if let Err(error) = copy_result {
-        let _ = fs::remove_file(&temp_cleanup_exe);
-        return Err(format!(
-            "Не удалось подготовить завершение удаления: {error}"
-        ));
+    let _locked_parents=path_lock::pin_chain(&install_dir,false)?;
+    let temp=windows_support::PrivateDir::new(&env::temp_dir(),false)?;
+    let temp_cleanup_exe = temp.path().join("chill_cleanup.exe");
+    let mut source=path_lock::locked_read(&current_exe)?;
+    let mut dest=windows_support::create_new(&temp_cleanup_exe)?;
+    io::copy(&mut source,&mut dest).map_err(|e|e.to_string())?;
+    dest.flush().and_then(|_|dest.sync_all()).map_err(|e|e.to_string())?;
+    drop(dest);
+    let mut locked=path_lock::locked_read(&temp_cleanup_exe)?;
+    // Verify that the sealed file is exactly our running image.
+    use std::io::{Read,Seek};
+    source.rewind().map_err(|e|e.to_string())?;
+    let mut original=[0u8;65536];
+    let mut copy=[0u8;65536];
+    loop {
+        let n=source.read(&mut original).map_err(|e|e.to_string())?;
+        if n==0 {break;}
+        locked.read_exact(&mut copy[..n]).map_err(|e|e.to_string())?;
+        if original[..n]!=copy[..n] {return Err("Изменился файл завершения удаления".into());}
     }
+    if locked.read(&mut copy[..1]).map_err(|e|e.to_string())?!=0 {return Err("Неверный размер файла очистки".into());}
 
     let pid = unsafe { GetCurrentProcessId() }.to_string();
     let current_exe_arg = current_exe.to_string_lossy().into_owned();
     let install_dir_arg = install_dir.to_string_lossy().into_owned();
     let mut cmd = Command::new(&temp_cleanup_exe);
-    cmd.args([
+    cmd.current_dir(windows_support::system_dir()?).args([
         "--cleanup",
         pid.as_str(),
         current_exe_arg.as_str(),
@@ -178,10 +171,10 @@ fn schedule_self_delete() -> Result<(), String> {
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
     if let Err(error) = cmd.spawn() {
-        let _ = fs::remove_file(&temp_cleanup_exe);
         return Err(format!("Не удалось запустить завершающую очистку: {error}"));
     }
 
+    temp.keep();
     Ok(())
 }
 
@@ -197,7 +190,8 @@ fn run_cleanup_helper(args: &[String]) {
     };
     let uninstall_exe = PathBuf::from(&args[3]);
     let install_dir = PathBuf::from(&args[4]);
-    if !uninstall_exe.is_absolute()
+    let Ok(_parents)=path_lock::pin_chain(&install_dir,false) else {return;};
+    if filesystem::checked_directory(&install_dir).is_err() || !uninstall_exe.is_absolute()
         || !install_dir.is_absolute()
         || uninstall_exe
             .components()
@@ -220,7 +214,7 @@ fn run_cleanup_helper(args: &[String]) {
 
     unsafe {
         let h_parent = OpenProcess(SYNCHRONIZE, 0, pid);
-        if h_parent != 0 {
+        if !h_parent.is_null() {
             let _ = WaitForSingleObject(h_parent, 8000);
             let _ = CloseHandle(h_parent);
         }
@@ -234,6 +228,7 @@ fn run_cleanup_helper(args: &[String]) {
         thread::sleep(Duration::from_millis(200));
     }
 
+    drop(_parents);
     // ONLY remove install_dir if its folder name is explicitly "ChillLauncher" (case-insensitive)
     // NEVER remove arbitrary folders like "D:\TTT", "D:\Games", or user root directories!
     if let Some(folder_name) = install_dir.file_name() {
@@ -245,12 +240,15 @@ fn run_cleanup_helper(args: &[String]) {
         }
     }
 
-    let webview_cache = env::temp_dir().join(format!("chilllauncher-uninstall-webview-{pid}"));
-    let _ = filesystem::remove_directory(&webview_cache);
-    // Self-delete cleanup helper via Win32 FileDispositionInfo / DeleteFile on reboot
-    let current_exe = env::current_exe().unwrap_or_default();
+    // Only schedule our own cleanup copy, never the main executable.
+    let Ok(current_exe)=env::current_exe() else {return;};
+    let Some(parent)=current_exe.parent() else {return;};
+    if current_exe.file_name().is_none_or(|n|n!="chill_cleanup.exe") ||
+        !parent.file_name().is_some_and(|n|n.to_string_lossy().starts_with("chill-")) {return;}
     unsafe {
-        let wide = to_wide(&current_exe.to_string_lossy());
-        let _ = MoveFileExW(wide.as_ptr(), null(), MOVEFILE_DELAY_UNTIL_REBOOT);
+        for p in [current_exe.as_path(),parent] {
+            let wide = to_wide(&p.to_string_lossy());
+            let _ = MoveFileExW(wide.as_ptr(), null(), MOVEFILE_DELAY_UNTIL_REBOOT);
+        }
     }
 }

@@ -21,6 +21,10 @@ use windows_sys::Win32::{
 use winreg::{enums::*, RegKey};
 #[path = "../../setup-common/filesystem.rs"]
 mod filesystem;
+#[path = "../../setup-common/path_lock.rs"]
+mod path_lock;
+#[path = "../../setup-common/windows_support.rs"]
+mod windows_support;
 fn to_wide(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(once(0)).collect()
 }
@@ -51,6 +55,16 @@ fn install_root() -> Result<PathBuf, String> {
     }
     filesystem::checked_directory(root)
 }
+// HKCU is editable by other applications. A stored path is only a hint.
+// Include a custom root only if it still has Minecraft's directory layout.
+fn game_root(path:&Path) -> Option<PathBuf> {
+    let dir = filesystem::checked_directory(path).ok()?;
+    let _guard=path_lock::pin_chain(&dir,false).ok()?;
+    let has = |name:&str| path_lock::pin_dir(&dir.join(name)).is_ok();
+    ((has("versions") && (has("libraries") || has("assets"))) ||
+        (has("saves") && path_lock::locked_read(&dir.join("options.txt")).is_ok()))
+        .then_some(dir)
+}
 fn data_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
     if let Some(base) = directories::BaseDirs::new() {
@@ -70,10 +84,10 @@ fn data_paths() -> Vec<PathBuf> {
     }
     if let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\ChillLauncher\Data") {
         if let Ok(dirs) = key.get_value::<Vec<String>, _>("GameDirectories") {
-            paths.extend(dirs.into_iter().map(PathBuf::from));
+            paths.extend(dirs.into_iter().filter_map(|s| game_root(Path::new(&s))));
         }
     }
-    paths.retain(|p| p.exists());
+    paths=paths.into_iter().filter_map(|p|filesystem::checked_directory(&p).ok()).filter(|p|p.is_dir()).collect();
     paths.sort();
     paths.dedup_by(|a, b| filesystem::same_path(a, b));
     paths
@@ -86,10 +100,7 @@ fn removal_plan(
     let root = install_root()?;
     let mut paths = data_paths();
     if let Some(extra) = extra_game_dir.filter(|s| !s.trim().is_empty()) {
-        let extra = filesystem::checked_directory(Path::new(&extra))?;
-        if !extra.is_dir() {
-            return Err("Игровая папка не найдена.".into());
-        }
+        let extra = game_root(Path::new(&extra)).ok_or("Выбери папку Minecraft с версиями и библиотеками или сохранениями и options.txt.")?;
         if let Some(previous) = state
             .plan
             .lock()
@@ -128,7 +139,7 @@ fn remove_data(paths: &[PathBuf], install: &Path) -> Result<(), String> {
         if filesystem::same_path(path, install) {
             continue;
         }
-        if install.starts_with(path) {
+        if filesystem::within(install,path) {
             return Err(format!(
                 "Игровая папка содержит установку лаунчера: {}",
                 path.display()
@@ -150,10 +161,11 @@ fn remove_data(paths: &[PathBuf], install: &Path) -> Result<(), String> {
 }
 fn remove_application(full: bool, paths: &[PathBuf]) -> Result<(), String> {
     let install = install_root()?;
+    let _install_locks=path_lock::pin_chain(&install,false)?;
     if full {
         for p in paths {
             filesystem::checked_directory(p)?;
-            if !filesystem::same_path(p, &install) && install.starts_with(p) {
+            if !filesystem::same_path(p, &install) && filesystem::within(&install,p) {
                 return Err(format!(
                     "Нельзя удалить родительскую папку установки: {}",
                     p.display()
@@ -231,6 +243,7 @@ fn win_close(app: tauri::AppHandle, state: State<RemovalState>) -> Result<(), St
     Ok(())
 }
 fn main() {
+    if !windows_support::use_system_dlls() {std::process::exit(1);}
     let args: Vec<String> = env::args().collect();
     if args.get(1).is_some_and(|a| a == "--cleanup") {
         run_cleanup_helper(&args);
@@ -241,16 +254,15 @@ fn main() {
         let result = remove_application(false, &[]).and_then(|_| schedule_self_delete());
         std::process::exit(if result.is_ok() { 0 } else { 1 });
     }
+    let Ok(webview_cache)=windows_support::PrivateDir::new(&env::temp_dir(),false) else {return};
     tauri::Builder::default()
         .manage(RemovalState::default())
-        .setup(|app| {
+        .setup(move |app| {
             let config = app.config().app.windows[0].clone();
             tauri::WebviewWindowBuilder::from_config(app, &config)?
-                .data_directory(env::temp_dir().join(format!(
-                    "chilllauncher-uninstall-webview-{}",
-                    std::process::id()
-                )))
+                .data_directory(webview_cache.path().to_owned())
                 .build()?;
+            app.manage(webview_cache);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

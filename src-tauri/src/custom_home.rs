@@ -50,13 +50,23 @@ fn home_directory(app: &AppHandle) -> Result<PathBuf, String> {
 /// template.html there as an untouched copy of the current template.
 fn prepare(app: &AppHandle) -> Result<PathBuf, String> {
     let directory = home_directory(app)?;
-    let index = directory.join("index.html");
-    if !index.exists() {
-        std::fs::write(&index, TEMPLATE).map_err(|error| error.to_string())?;
-    }
-    let copy = directory.join("template.html");
-    if std::fs::read_to_string(&copy).ok().as_deref() != Some(TEMPLATE) {
-        std::fs::write(&copy, TEMPLATE).map_err(|error| error.to_string())?;
+    use std::io::Write;
+    for name in ["index.html", "template.html"] {
+        let path = directory.join(name);
+        crate::path_safety::reject_links(&path).map_err(|e| e.to_string())?;
+        let exists = path.try_exists().map_err(|e|e.to_string())?;
+        if exists && (name == "index.html" ||
+            (std::fs::metadata(&path).is_ok_and(|m| m.len()==TEMPLATE.len() as u64)
+                && std::fs::read_to_string(&path).ok().as_deref()==Some(TEMPLATE))) {
+            continue;
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&directory).map_err(|e|e.to_string())?;
+        file.write_all(TEMPLATE.as_bytes()).map_err(|e|e.to_string())?;
+        if name == "index.html" {
+            file.persist_noclobber(path).map_err(|e|e.to_string())?;
+        } else {
+            file.persist(path).map_err(|e|e.to_string())?;
+        }
     }
     Ok(directory)
 }
