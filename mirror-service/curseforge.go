@@ -138,16 +138,24 @@ func (c *curseForge) unreserve(size int64) {
 }
 
 func newCurseForge(keyFile string) *curseForge {
-	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 20 * time.Second,
-		TLSHandshakeTimeout: 10 * time.Second, MaxIdleConnsPerHost: 8, IdleConnTimeout: time.Minute,
+	newTransport := func() *http.Transport {
+		// Build a fresh transport per client instead of calling Clone(), which
+		// can negotiate h2 over ALPN without HTTP/2 wiring against CloudFront.
+		return &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			ForceAttemptHTTP2:     true,
+			ResponseHeaderTimeout: 20 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			MaxIdleConnsPerHost:   8,
+			IdleConnTimeout:       time.Minute,
+		}
 	}
 	// Publisher credentials are scoped to api.curseforge.com. Metadata
 	// endpoints must never follow a redirect, including to a trusted CDN.
-	api := &http.Client{Timeout: 35 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
+	api := &http.Client{Timeout: 35 * time.Second, Transport: newTransport(), CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	cdn := &http.Client{Timeout: 5 * time.Minute, Transport: transport.Clone(), CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	cdn := &http.Client{Timeout: 5 * time.Minute, Transport: newTransport(), CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 4 || !cfCDN(req.URL) {
 			return fmt.Errorf("unapproved CurseForge redirect")
 		}
