@@ -6,11 +6,13 @@ const { listen } = window.__TAURI__.event;
 const platformSelect = document.getElementById('server-platform');
 const versionSelect = document.getElementById('server-version');
 const cpuSelect = document.getElementById('server-cpu');
+const onlineSelect = document.getElementById('server-online-mode');
 const stateLabel = document.getElementById('server-state');
 const installButton = document.getElementById('server-install');
 const startButton = document.getElementById('server-start');
 let selectionGeneration = 0;
 let currentStatus = null;
+let syncingOnlineMode = false;
 
 function gameDir() {
   return localStorage.getItem('game_dir') || '';
@@ -42,9 +44,26 @@ function refreshCpuChoices(status) {
   cpuSelect.disabled = !id;
 }
 
+function syncOnlineMode(status) {
+  if (!onlineSelect) return;
+  const id = getSelectedServerId();
+  const saved = id ? localStorage.getItem('server_online_mode_' + id) : null;
+  const value = status?.hasProperties
+    ? String(status.onlineMode !== false)
+    : (saved === 'false' || saved === 'true' ? saved : String(status?.onlineMode ?? true));
+  syncingOnlineMode = true;
+  if (onlineSelect.value !== value) {
+    onlineSelect.value = value;
+    onlineSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  syncingOnlineMode = false;
+  onlineSelect.disabled = !id || !!status?.running;
+}
+
 function setStatus(status) {
   currentStatus = status;
   refreshCpuChoices(status);
+  syncOnlineMode(status);
   if (!status) {
     setText(stateLabel, 'Выберите версию');
   } else {
@@ -138,6 +157,22 @@ export function initServerPanel() {
     const id = getSelectedServerId();
     if (id) localStorage.setItem('server_cpu_' + id, cpuSelect.value);
   });
+  onlineSelect?.addEventListener('change', async () => {
+    if (syncingOnlineMode) return;
+    const id = getSelectedServerId();
+    if (!id) return;
+    const onlineMode = onlineSelect.value === 'true';
+    localStorage.setItem('server_online_mode_' + id, String(onlineMode));
+    if (currentStatus?.installed && !currentStatus?.running && gameDir()) {
+      try {
+        await invoke('server_set_online_mode', { gameDir: gameDir(), serverId: id, onlineMode });
+        toast(onlineMode ? 'Включён режим лицензии (online-mode=true)' : 'Включён пиратский режим (online-mode=false)', 'success');
+      } catch (error) {
+        toast(`Не удалось сохранить режим входа: ${error}`, 'error');
+        await refreshServerStatus();
+      }
+    }
+  });
   document.getElementById('server-ram')?.addEventListener('change', event => {
     localStorage.setItem('server_ram_' + getServerPlatform(), event.target.value);
   });
@@ -188,7 +223,8 @@ export function initServerPanel() {
         if (!document.getElementById('server-eula').checked) throw new Error('Сначала прочитай и прими Minecraft EULA');
         await invoke('server_accept_eula', { gameDir: gameDir(), serverId });
       }
-      await invoke('server_start', { gameDir: gameDir(), serverId, ramMb, cpu });
+      const onlineMode = onlineSelect ? onlineSelect.value === 'true' : true;
+      await invoke('server_start', { gameDir: gameDir(), serverId, ramMb, cpu, onlineMode });
       toast('Сервер запущен в отдельном терминале', 'success');
     } catch (error) { toast(`Запуск сервера: ${error}`, 'error'); }
     finally { await refreshServerStatus(); }

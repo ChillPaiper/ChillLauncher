@@ -305,7 +305,7 @@ html[lang="en"] .mod-stat-downloads::after { content: ' downloads'; }
 .server-state { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; }
 .server-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .server-field { flex: 1 1 138px; min-width: 0; }
-.server-field:has(#server-ram, #server-cpu) { flex: .7 1 86px; }
+.server-field:has(#server-ram, #server-cpu, #server-online-mode) { flex: .85 1 110px; }
 #server-cpu-menu { min-width: 0; }
 .server-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .content-actions, #content-batch { display: flex; align-items: center; gap: 6px; }

@@ -677,6 +677,14 @@ Vanilla не поддерживает плагины. Для плагинов в
 Память|Memory
 Ядра CPU|CPU cores
 Авто|Auto
+Доступ|Access
+Лицензия|Licensed
+Пиратский|Cracked
+Лицензия проверяет аккаунты Microsoft. Пиратский режим отключает проверку (online-mode=false) и применяется при запуске сервера.|Licensed mode verifies Microsoft accounts. Cracked mode disables verification (online-mode=false) and applies when starting the server.
+Включён режим лицензии (online-mode=true)|Licensed mode enabled (online-mode=true)
+Включён пиратский режим (online-mode=false)|Cracked mode enabled (online-mode=false)
+Не удалось сохранить режим входа: {0}|Failed to save access mode: {0}
+Останови сервер перед сменой режима входа|Stop the server before changing access mode
 Число логических процессоров для Java при следующем запуске сервера.|Logical processors available to Java on the next server start.
 Папка|Folder
 Сервер откроется в отдельном терминале. Для остановки напиши|The server opens in a separate terminal. To stop it, type

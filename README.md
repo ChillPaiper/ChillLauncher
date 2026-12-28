@@ -1,6 +1,6 @@
 # ChillLauncher
 
-Лаунчер Minecraft Java для Windows 10/11 x64 и Linux x86_64. Версия **1.10.2** включает [ChillServer 1.0.0](chillserver/README.md).
+Лаунчер Minecraft Java для Windows 10/11 x64 и Linux x86_64. Версия **1.10.3** включает [ChillServer 1.0.0](chillserver/README.md).
 
 **Сайт загрузки:** [download.chillpaiper.ru](https://download.chillpaiper.ru/) · **Скачать:** [последний релиз](https://github.com/ChillPaiper/ChillLauncher/releases/latest). Для Windows есть установщик `ChillLauncher-Setup-*.exe` и переносная версия `ChillLauncher.exe`. Для Linux есть `.deb` (Debian, Ubuntu, Astra), `.pkg.tar.zst` (Arch, Manjaro, EndeavourOS) и AppImage; подробности в [инструкции для Linux](design/linux/INSTALL-LINUX.md).
 

@@ -363,7 +363,7 @@
           </section>
 
           <section class="settings-section" aria-labelledby="settings-update-heading">
-            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.10.2</span></h3>
+            <h3 class="section-label" id="settings-update-heading">Обновления <span class="section-label-meta" id="launcher-current-version">1.10.3</span></h3>
             <div class="setting">
               <div class="setting-text">
                 <label class="setting-title" for="toggle-launcher-updates">Сообщать о новых версиях</label>
@@ -460,6 +460,15 @@
             <label id="server-cpu-label" class="field-label" for="server-cpu">Ядра CPU</label>
             <div class="select-wrap">
               <select id="server-cpu" class="select-styled"><option value="0">Авто</option></select>
+            </div>
+          </div>
+          <div class="server-field" title="Лицензия проверяет аккаунты Microsoft. Пиратский режим отключает проверку (online-mode=false) и применяется при запуске сервера.">
+            <label class="field-label" for="server-online-mode">Доступ</label>
+            <div class="select-wrap">
+              <select id="server-online-mode" class="select-styled">
+                <option value="true">Лицензия</option>
+                <option value="false">Пиратский</option>
+              </select>
             </div>
           </div>
           <div class="server-actions">

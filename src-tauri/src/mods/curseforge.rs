@@ -5,13 +5,12 @@ use std::time::Duration;
 
 const ORIGIN: &str = "https://download.chillpaiper.ru/mirror/v1/curseforge";
 
-// Pin only CurseForge requests to the new gateway. Keep the public host for
-// SNI, certificate verification and the existing download URL allowlist.
+// Keep the public host for DNS resolution, SNI, certificate verification and
+// the existing download URL allowlist so VPS IP migrations need no rebuild.
 pub(super) fn gateway() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(12))
         .no_proxy()
-        .resolve("download.chillpaiper.ru", ([48, 103, 246, 183], 443).into())
 }
 
 fn client() -> Result<reqwest::Client, String> {

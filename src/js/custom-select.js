@@ -403,7 +403,7 @@ export function initCustomSelects() {
   const loaderSelect = document.getElementById('loader-select');
   if (versionSelect) setupCustomSelect(versionSelect);
   if (loaderSelect) setupCustomSelect(loaderSelect);
-  ['server-platform', 'server-version', 'server-ram', 'server-cpu', 'language-select', 'launcher-behavior', 'content-provider', 'build-version', 'build-loader', 'look-motion', 'look-picture-fit'].forEach(id => {
+  ['server-platform', 'server-version', 'server-ram', 'server-cpu', 'server-online-mode', 'language-select', 'launcher-behavior', 'content-provider', 'build-version', 'build-loader', 'look-motion', 'look-picture-fit'].forEach(id => {
     setupCustomSelect(document.getElementById(id));
   });
 }

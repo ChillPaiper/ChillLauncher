@@ -186,6 +186,97 @@ pub async fn server_import(game_dir: String, server_id: String) -> Result<bool, 
     Ok(true)
 }
 
+fn parse_online_mode(content: &str) -> bool {
+    let mut mode = true;
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('!') {
+            continue;
+        }
+        if let Some((key, value)) = trimmed.split_once('=') {
+            if key.trim() == "online-mode" {
+                mode = !value.trim().eq_ignore_ascii_case("false");
+            }
+        }
+    }
+    mode
+}
+
+fn read_online_mode(directory: &Path) -> Result<(bool, bool), String> {
+    let path = directory.join("server.properties");
+    if !regular_file(&path)? {
+        return Ok((true, false));
+    }
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok((parse_online_mode(&content), true))
+}
+
+fn update_properties_online_mode(content: &str, online_mode: bool) -> String {
+    let value = if online_mode { "true" } else { "false" };
+    let mut updated = false;
+    let mut lines: Vec<String> = Vec::new();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with('#') && !trimmed.starts_with('!') {
+            if let Some((key, _)) = trimmed.split_once('=') {
+                if key.trim() == "online-mode" {
+                    if !updated {
+                        lines.push(format!("online-mode={value}"));
+                        updated = true;
+                    }
+                    continue;
+                }
+            }
+        }
+        lines.push(line.to_string());
+    }
+    if !updated {
+        lines.push(format!("online-mode={value}"));
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+fn write_online_mode(directory: &Path, online_mode: bool) -> Result<(), String> {
+    let path = directory.join("server.properties");
+    let next = if regular_file(&path)? {
+        let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        update_properties_online_mode(&content, online_mode)
+    } else {
+        format!(
+            "# Updated by ChillLauncher\nonline-mode={}\n",
+            if online_mode { "true" } else { "false" }
+        )
+    };
+    let temporary = directory.join(format!(".server-properties-{}.tmp", uuid::Uuid::new_v4()));
+    let result = (|| -> Result<(), String> {
+        std::fs::write(&temporary, next).map_err(|e| e.to_string())?;
+        std::fs::rename(&temporary, &path).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
+}
+
+#[tauri::command]
+pub fn server_set_online_mode(
+    game_dir: String,
+    server_id: String,
+    online_mode: bool,
+) -> Result<(), String> {
+    let directory = server_dir(&game_dir, &server_id, true)?;
+    if running()
+        .lock()
+        .map_err(|e| e.to_string())?
+        .contains(&server_id)
+    {
+        return Err("Останови сервер перед сменой режима входа".into());
+    }
+    write_online_mode(&directory, online_mode)
+}
+
 #[tauri::command]
 pub fn server_status(game_dir: String, server_id: String) -> Result<Value, String> {
     let directory = server_dir(&game_dir, &server_id, true)?;
@@ -196,13 +287,15 @@ pub fn server_status(game_dir: String, server_id: String) -> Result<Value, Strin
             .map_err(|e| e.to_string())?
             .lines()
             .any(|line| line.trim() == "eula=true");
+    let (online_mode, has_properties) = read_online_mode(&directory)?;
     let active = running()
         .lock()
         .map_err(|e| e.to_string())?
         .contains(&server_id);
     Ok(json!({
         "installed": installed, "eulaAccepted": accepted,
-        "running": active, "cpuAvailable": available_processors()
+        "running": active, "cpuAvailable": available_processors(),
+        "onlineMode": online_mode, "hasProperties": has_properties
     }))
 }
 
@@ -249,6 +342,7 @@ pub async fn server_start(
     server_id: String,
     ram_mb: u32,
     cpu: Option<usize>,
+    online_mode: Option<bool>,
 ) -> Result<(), String> {
     if STARTING.swap(true, Ordering::SeqCst) {
         return Err("A server is already starting".into());
@@ -264,6 +358,9 @@ pub async fn server_start(
         .unwrap_or(false)
     {
         return Err("Accept the Minecraft EULA before starting the server".into());
+    }
+    if let Some(mode) = online_mode {
+        write_online_mode(&directory, mode)?;
     }
     let available = crate::java::runtime::get_system_ram_mb()
         .saturating_sub(512)
@@ -336,6 +433,33 @@ mod tests {
         }
         assert!(super::processor_option(9, 8).is_err());
         assert!(super::processor_option(usize::MAX, 8).is_err());
+    }
+
+    #[test]
+    fn online_mode_preserves_properties_and_deduplicates() {
+        assert!(super::parse_online_mode("motd=Hello\n"));
+        assert!(!super::parse_online_mode("# online-mode=true\nonline-mode=false\n"));
+        let original = "#Minecraft server properties\nmotd=Test\nonline-mode=true\nserver-port=25565\nonline-mode=true\n";
+        let updated = super::update_properties_online_mode(original, false);
+        assert_eq!(
+            updated,
+            "#Minecraft server properties\nmotd=Test\nonline-mode=false\nserver-port=25565\n"
+        );
+        assert!(!super::parse_online_mode(&updated));
+        let appended = super::update_properties_online_mode("motd=Hi\n", false);
+        assert_eq!(appended, "motd=Hi\nonline-mode=false\n");
+        let dir = std::env::temp_dir().join(format!(
+            "chill-server-props-test-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(super::read_online_mode(&dir).unwrap(), (true, false));
+        super::write_online_mode(&dir, false).unwrap();
+        assert_eq!(super::read_online_mode(&dir).unwrap(), (false, true));
+        super::write_online_mode(&dir, true).unwrap();
+        assert_eq!(super::read_online_mode(&dir).unwrap(), (true, true));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

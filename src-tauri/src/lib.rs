@@ -525,6 +525,7 @@ pub fn run() {
             server::server_install,
             server::server_import,
             server::server_status,
+            server::server_set_online_mode,
             server::server_accept_eula,
             server::server_start,
             server::server_open_folder,
