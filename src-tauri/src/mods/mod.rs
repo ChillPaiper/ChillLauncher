@@ -76,6 +76,37 @@ struct StreamProgress<'a> {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentMetaEntry {
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub website: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentMetaSaveItem {
+    pub filename: String,
+    pub meta: ContentMetaEntry,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModFile {
     pub filename: String,
     pub name: String,
@@ -84,6 +115,171 @@ pub struct ModFile {
     pub modified: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loader: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<ContentMetaEntry>,
+}
+
+const CONTENT_META_FILE: &str = ".chilllauncher_content_meta.json";
+
+fn meta_key_for_filename(filename: &str) -> String {
+    let lower = filename.trim().to_lowercase();
+    lower
+        .strip_suffix(".disabled")
+        .unwrap_or(&lower)
+        .to_string()
+}
+
+fn sanitize_meta_url(raw: Option<String>, allowed_hosts: &[&str]) -> Option<String> {
+    let raw = raw?.trim().to_string();
+    if raw.is_empty() || raw.len() > 1024 {
+        return None;
+    }
+    let parsed = reqwest::Url::parse(&raw).ok()?;
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    let host = parsed.host_str()?;
+    if allowed_hosts
+        .iter()
+        .any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")))
+    {
+        Some(parsed.to_string())
+    } else {
+        None
+    }
+}
+
+fn sanitize_meta_entry(mut entry: ContentMetaEntry) -> Option<ContentMetaEntry> {
+    let source = match entry.source.trim().to_lowercase().as_str() {
+        "modrinth" => "modrinth",
+        "curseforge" => "curseforge",
+        _ => return None,
+    };
+    entry.source = source.to_string();
+    let trim_opt = |v: Option<String>, limit: usize| {
+        v.map(|s| s.trim().chars().take(limit).collect::<String>())
+            .filter(|s| !s.is_empty())
+    };
+    entry.project_id = trim_opt(entry.project_id, 128);
+    entry.slug = trim_opt(entry.slug, 128);
+    entry.title = trim_opt(entry.title, 200);
+    entry.author = trim_opt(entry.author, 200);
+    entry.description = trim_opt(entry.description, 1000);
+    entry.category = trim_opt(entry.category, 64);
+    entry.icon_url = sanitize_meta_url(entry.icon_url, &["cdn.modrinth.com", "forgecdn.net"]);
+    entry.website = sanitize_meta_url(entry.website, &["curseforge.com", "modrinth.com"]);
+    Some(entry)
+}
+
+fn load_content_meta(target_dir: &Path) -> HashMap<String, ContentMetaEntry> {
+    let path = target_dir.join(CONTENT_META_FILE);
+    let Ok(metadata) = fs::symlink_metadata(&path) else {
+        return HashMap::new();
+    };
+    if metadata.file_type().is_symlink() || !metadata.file_type().is_file() || metadata.len() > 4 * 1024 * 1024 {
+        return HashMap::new();
+    }
+    let Ok(bytes) = fs::read(&path) else {
+        return HashMap::new();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
+fn save_content_meta_map(
+    target_dir: &Path,
+    map: &HashMap<String, ContentMetaEntry>,
+) -> Result<(), String> {
+    let path = target_dir.join(CONTENT_META_FILE);
+    if let Ok(metadata) = fs::symlink_metadata(&path) {
+        if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+            return Err("Refusing to overwrite non-regular metadata file".to_string());
+        }
+    }
+    let bytes = serde_json::to_vec(map).map_err(|e| e.to_string())?;
+    let tmp = target_dir.join(format!(".chilllauncher_content_meta.{}.tmp", uuid::Uuid::new_v4().simple()));
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    if let Err(err) = fs::rename(&tmp, &path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.to_string());
+    }
+    Ok(())
+}
+
+fn file_sha1(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path)
+        .map_err(|e| format!("Failed to open {} for hashing: {}", path.display(), e))?;
+    let mut digest = Sha1::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+        if read == 0 {
+            break;
+        }
+        digest.update(&buffer[..read]);
+    }
+    Ok(hex::encode(digest.finalize()))
+}
+
+#[tauri::command]
+pub async fn save_content_metadata(
+    game_dir: String,
+    content_type: Option<String>,
+    subfolder: Option<String>,
+    entries: Vec<ContentMetaSaveItem>,
+) -> Result<(), String> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let target_dir = resolve_content_dir(&game_dir, content_type.as_deref(), subfolder.as_deref())?;
+    let mut map = load_content_meta(&target_dir);
+    let mut changed = false;
+    for item in entries.into_iter().take(200) {
+        let trimmed = item.filename.trim();
+        if trimmed.is_empty() || trimmed.contains("..") || trimmed.contains('/') || trimmed.contains('\\') {
+            continue;
+        }
+        if let Some(clean) = sanitize_meta_entry(item.meta) {
+            map.insert(meta_key_for_filename(trimmed), clean);
+            changed = true;
+        }
+    }
+    if changed {
+        save_content_meta_map(&target_dir, &map)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn compute_content_hashes(
+    game_dir: String,
+    content_type: Option<String>,
+    subfolder: Option<String>,
+    filenames: Vec<String>,
+) -> Result<HashMap<String, String>, String> {
+    let category = normalize_content_type(content_type.as_deref());
+    if category == "maps" || category == "modpacks" {
+        return Ok(HashMap::new());
+    }
+    let target_dir = resolve_content_dir(&game_dir, content_type.as_deref(), subfolder.as_deref())?;
+    let mut out = HashMap::new();
+    for raw in filenames.into_iter().take(100) {
+        let Ok(valid) = validate_filename(&raw, content_type.as_deref()) else {
+            continue;
+        };
+        let path = target_dir.join(valid);
+        let Ok(metadata) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if metadata.file_type().is_symlink() || !metadata.file_type().is_file() || metadata.len() > 200 * 1024 * 1024 {
+            continue;
+        }
+        if let Ok(hash) = file_sha1(&path) {
+            out.insert(valid.to_string(), hash);
+        }
+    }
+    Ok(out)
 }
 
 /// Detects mod loader (neoforge, fabric, forge) by filename conventions or jar zip contents.
@@ -1033,6 +1229,8 @@ pub async fn list_mods(
     let target_dir = resolve_content_dir(&game_dir, content_type.as_deref(), subfolder.as_deref())?;
     let category = normalize_content_type(content_type.as_deref());
 
+    let content_meta = load_content_meta(&target_dir);
+
     if category == "modpacks" {
         let records = load_installed_modpacks(&game_path)?;
         let mut list = Vec::new();
@@ -1059,13 +1257,37 @@ pub async fn list_mods(
                 None
             });
 
+            let filename = format!("{}.modpack", r.id);
+            let meta = content_meta
+                .get(&meta_key_for_filename(&filename))
+                .cloned()
+                .or_else(|| {
+                    if r.id.starts_with("curseforge-") {
+                        Some(ContentMetaEntry {
+                            source: "curseforge".to_string(),
+                            project_id: Some(format!("cf:{}", r.id.trim_start_matches("curseforge-"))),
+                            slug: None,
+                            title: Some(r.name.clone()),
+                            author: None,
+                            description: r.summary.clone(),
+                            icon_url: None,
+                            downloads: None,
+                            category: None,
+                            website: None,
+                        })
+                    } else {
+                        None
+                    }
+                });
+
             list.push(ModFile {
-                filename: format!("{}.modpack", r.id),
+                filename,
                 name: display_name,
                 enabled: r.enabled,
                 size: r.total_size,
                 modified: r.installed_at,
                 loader,
+                meta,
             });
         }
 
@@ -1099,6 +1321,7 @@ pub async fn list_mods(
                                         .unwrap_or(0);
 
                                     let loader = detect_mrpack_loader(&entry.path());
+                                    let saved_meta = content_meta.get(&meta_key_for_filename(&fn_str)).cloned();
 
                                     list.push(ModFile {
                                         filename: fn_str,
@@ -1107,6 +1330,7 @@ pub async fn list_mods(
                                         size,
                                         modified,
                                         loader,
+                                        meta: saved_meta,
                                     });
                                 }
                             }
@@ -1211,6 +1435,7 @@ pub async fn list_mods(
                 (fsize, mod_time)
             };
 
+            let saved_meta = content_meta.get(&meta_key_for_filename(&filename)).cloned();
             let item = ModFile {
                 filename,
                 name: clean_name.clone(),
@@ -1218,6 +1443,7 @@ pub async fn list_mods(
                 size,
                 modified,
                 loader: None,
+                meta: saved_meta,
             };
 
             let key = clean_name.to_lowercase();
@@ -1311,6 +1537,7 @@ pub async fn list_mods(
             None
         };
 
+        let saved_meta = content_meta.get(&meta_key_for_filename(&filename)).cloned();
         let mod_item = ModFile {
             filename,
             name: clean_name.clone(),
@@ -1318,6 +1545,7 @@ pub async fn list_mods(
             size,
             modified,
             loader,
+            meta: saved_meta,
         };
 
         let key = clean_name.to_lowercase();
@@ -1734,6 +1962,10 @@ pub async fn delete_mod(
                 }));
             }
             finish_modpack_commit(&staged_deletions)?;
+            let mut meta_map = load_content_meta(&modpacks_dir);
+            if meta_map.remove(&meta_key_for_filename(valid_name)).is_some() {
+                let _ = save_content_meta_map(&modpacks_dir, &meta_map);
+            }
             return Ok(());
         }
 
@@ -1753,6 +1985,10 @@ pub async fn delete_mod(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(format!("Failed to inspect item: {}", error)),
         }
+        let mut meta_map = load_content_meta(&modpacks_dir);
+        if meta_map.remove(&meta_key_for_filename(valid_name)).is_some() {
+            let _ = save_content_meta_map(&modpacks_dir, &meta_map);
+        }
         return Ok(());
     }
 
@@ -1771,6 +2007,11 @@ pub async fn delete_mod(
         fs::remove_file(&path).map_err(|e| format!("Failed to delete file: {}", e))?;
     } else {
         return Err("Refusing to delete a non-regular item".to_string());
+    }
+
+    let mut meta_map = load_content_meta(&target_dir);
+    if meta_map.remove(&meta_key_for_filename(valid_name)).is_some() {
+        let _ = save_content_meta_map(&target_dir, &meta_map);
     }
 
     Ok(())

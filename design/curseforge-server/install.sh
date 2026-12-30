@@ -16,8 +16,8 @@ site=/etc/caddy/cl-curseforge.caddy
 unit=$units/$service.service
 server_ip=194.87.126.203
 previous_ip=194.48.143.155
-commit=22ffbbd27d3016308a32cb6871e35ab1ef3ea00a
-digest=678a5e55401b8d8b71bef1b53e16dd991d48180dadea88bc3fb447b756dba573
+commit=4a624aad26e4b2b5895527b87bf41e0306b70bdb
+digest=ca08d3e6e70ad82fd8fbb0ab5dbc916714541bd3864a1d60c859e58e7af54cd8
 
 message() { printf '\n== %s\n' "$*"; }
 die() { printf '\nОшибка. %s\n' "$*" >&2; exit 1; }

@@ -157,6 +157,7 @@ fn make_request(action: &str, name: &str, options: Option<Value>) -> Result<Valu
         "plugin-search" => &["query", "source", "offset"],
         "plugin-install" => &["project", "trust"],
         "plugin-remove" => &["project"],
+        "plugin-delete" => &["project"],
         "verify" => &["backup_id"],
         "restore" => &["backup_id", "confirm"],
         "delete" => &["server_id", "confirm"],

@@ -853,6 +853,353 @@ mc.hypixel.net или 127.0.0.1:25565|mc.hypixel.net or 127.0.0.1:25565
 Папка страницы|Page folder
 Там лежит index.html, а рядом можно класть свои картинки, шрифты и скрипты. Сохрани файл и вернись в лаунчер, и страница обновится сама.|It holds index.html, and your own pictures, fonts and scripts can go next to it. Save the file and come back to the launcher, and the page reloads by itself.
 Не удалось открыть папку|Could not open the folder
+Сервер|Server
+Локально|Local
+✕ Удалить|✕ Remove
+Нажми, чтобы удалить|Click to remove
+Файл не найден в установленных|File not found in installed items
+Установить несколько модпаков?|Install multiple modpacks?
+Модпаки используют общую папку игры. Их моды и настройки могут конфликтовать.|Modpacks share the same game folder. Their mods and settings may conflict.
+Vanilla не поддерживает серверные плагины. Выбери Paper или Purpur.|Vanilla does not support server plugins. Choose Paper or Purpur.
+Установлено · {0} из {1}|Installed · {0} of {1}
+Официальный сервер Mojang без плагинов. Для Vanilla ориентируйся на 2–2,5 ГБ кучи плюс память JVM. Создаётся отдельная папка мира.|Official Mojang server without plugins. For Vanilla, plan for 2–2.5 GB heap plus JVM memory. A separate world folder is created.
+Стабильная сборка из официального каталога. Для слабого ПК начни с 1,5 ГБ на 1–2 игроков плюс память JVM.|Stable build from the official catalog. For weaker PCs, start with 1.5 GB for 1–2 players plus JVM memory.
+автообновления отключены|auto-updates disabled
+Использовать {0}|Use {0}
+1,5 ГБ|1.5 GB
+2,5 ГБ|2.5 GB
+МиБ|MiB
+КиБ|KiB
+ГиБ|GiB
+ТиБ|TiB
+С друзьями|With friends
+Подключения|Connections
+Можно одновременно быть в комнате с друзьями и на сервере. Соединения работают независимо.|You can be in a room with friends and on a server at the same time. Both connections work independently.
+Вставь код друга или код сервера из раздела «Сервер» → «Код комнаты».|Paste a friend's code or a server code from “Server” → “Room code”.
+Для обычной комнаты хозяину нужно оставить лаунчер открытым или свернуть его в трей. ChillServer на Debian работает и после закрытия лаунчера.|For a regular room, the host needs to keep the launcher open or minimize it to the tray. ChillServer on Debian keeps running even after you close the launcher.
+Адрес сервера|Server address
+В Minecraft открой «Сетевая игра» → «По адресу» и вставь адрес.|In Minecraft, open Multiplayer → Direct Connection and paste the address.
+Minecraft уже открыт? Найди сервер в разделе «Сетевая игра» или укажи этот адрес вручную.|Minecraft already open? Find the server in Multiplayer or enter this address manually.
+Войти на сервер|Join server
+Восстанавливаем связь с комнатой…|Reconnecting to the room…
+Вставь код CS-… от владельца сервера. Свою комнату с друзьями можно оставить открытой.|Paste the CS-… code from the server owner. You can keep your friends room open at the same time.
+Добавляем сервер в локальную сеть…|Adding server to local network…
+Ждём друзей|Waiting for friends
+Комната сервера|Server room
+Комнаты, сервер подключён|Rooms, server connected
+Нажми «Играть с другом». Лаунчер сам выберет версию Minecraft.|Click “Play with a friend”. The launcher will choose the right Minecraft version automatically.
+Отключиться от сервера|Disconnect from server
+Подготавливаем комнату…|Preparing the room…
+Подключаем остальных игроков…|Connecting other players…
+Подключаемся…|Connecting…
+Подключение установлено|Connected
+Подключено по домашней сети|Connected over local network
+Подключены комната и сервер|Room and server connected
+Проверяем подключение к серверу…|Checking server connection…
+Прямое соединение с сервером|Direct connection to server
+Связь с сервером сохранена. Можно продолжать игру.|Server connection kept alive. You can continue playing.
+Сервер отключён.|Server disconnected.
+Сначала выйди из текущей комнаты.|Leave the current room first.
+Сначала отключись от текущего сервера.|Disconnect from the current server first.
+Соединение с комнатой завершено.|Room connection closed.
+Соединение с сервером завершено.|Server connection closed.
+Лаунчер проверяет версию при запуске.|Checks for updates on startup.
+Проверить|Check
+Моды хранятся в .minecraft/version_mods/<версия>, чтобы сборки не мешали друг другу.|Mods are stored in .minecraft/version_mods/<version> so builds do not conflict.
+Стандартный скин (Steve)|Default skin (Steve)
+Поиск модов на Modrinth|Search mods on Modrinth
+Поиск сервера|Search server
+Поиск версии|Search version
+Сменить хост|Switch host
+Скачать .deb|Download .deb
+Сохранить установочный пакет для Debian 13 x64|Save installer package for Debian 13 x64
+Подключи домашний компьютер или VPS. Сервер продолжит работать, даже когда ты закроешь лаунчер.|Connect a home PC or VPS. The server keeps running even after you close the launcher.
+Подключение по SSH|SSH connection
+Адрес или профиль SSH|SSH address or profile
+Способ входа|Sign-in method
+Пароль|Password
+Ключ SSH|SSH key
+Пароль SSH|SSH password
+Пароль остаётся в памяти. Через 3 минуты вне раздела «Сервер» потребуется новый вход.|Password stays in memory only. After 3 minutes outside the Server tab, you will need to sign in again.
+Будет использован ключ OpenSSH с этого компьютера. Для ключа с паролем нужен ssh-agent.|Uses an OpenSSH key from this computer. Password-protected keys require ssh-agent.
+Подключиться|Connect
+Установка на Debian|Install on Debian
+Введи адрес и данные SSH слева. Лаунчер сам перенесёт пакет на сервер, настроит комнаты и запустит службу.|Enter the SSH address and credentials on the left. The launcher will upload the package, configure rooms and start the service.
+Установить на хост|Install on host
+Для установки или обновления нужны права root или sudo. Поддерживается Debian 13 x64. Миры и копии сохранятся.|Root or sudo access is required to install or update. Debian 13 x64 is supported. Worlds and backups are preserved.
+Серверы хранятся в|Servers are stored in
+. Точный путь к миру есть во вкладке «Каталог».|. You can find the exact world path under the “Files” tab.
+Если ChillServer уже установлен, нажми «Подключиться».|If ChillServer is already installed, click “Connect”.
+Установить ChillServer?|Install ChillServer?
+Лаунчер установит ChillServer 1.0.0 и настроит сеть для комнат. У пользователя SSH появится доступ к управлению мирами на этом компьютере.|The launcher will install ChillServer 1.0.0 and configure room networking. The SSH user will get access to manage worlds on this machine.
+Пароль sudo|sudo password
+Если требуется|If required
+Имя|Name
+Содержимое файла|File contents
+Закрыть без сохранения?|Close without saving?
+Вернуться|Go back
+Сбросить правки|Discard changes
+Для доступа к файлам и обновлённым комнатам установи ChillServer 1.0.0 на хост.|Install ChillServer 1.0.0 on the host to access files and updated rooms.
+Обновить ChillServer|Update ChillServer
++ Создать сервер|+ Create server
+Управление сервером|Server controls
+Обзор|Overview
+Терминал|Terminal
+Каталог|Files
+Копии|Backups
+Установить ядро и Java|Install server & Java
+Принять EULA|Accept EULA
+Читать EULA|Read EULA
+Открыть в локальной сети|Open to LAN
+Код комнаты|Room code
+Скрыть код|Hide code
+Перезапустить|Restart
+Остановить|Stop
+Постоянный код для друзей|Permanent code for friends
+Сменить код|Rotate code
+Подключение|Connection
+Настроить доступ|Configure access
+Белый список|Whitelist
+Новый сервер|New server
+Настройки мира|World settings
+Имя сервера|Server name
+Строчные латинские буквы, цифры, дефис или подчёркивание. Начни с буквы.|Lowercase Latin letters, digits, hyphens or underscores. Start with a letter.
+Память, МиБ|Memory, MiB
+Ядра CPU · 0 = авто|CPU cores · 0 = auto
+Максимум игроков|Max players
+Обзор, чанков|View distance, chunks
+Симуляция, чанков|Simulation, chunks
+Порт Minecraft|Minecraft port
+Доступ к миру|World access
+Способ подключения|Connection mode
+Через комнаты|Through rooms
+Публичный адрес|Public address
+Тип сервера|Server type
+IPv4 хоста в сети|Host LAN IPv4
+Автоматически|Automatic
+Вход по белому списку|Whitelist enabled
+Ники через запятую|Nicknames separated by commas
+Создать и установить|Create & install
+Только создать|Create only
+Удалить сервер|Delete server
+Мир и копии можно будет восстановить из корзины ChillServer.|The world and backups can be restored from the ChillServer trash.
+Журнал сервера|Server log
+Пауза|Pause
+Продолжить|Resume
+Команда Minecraft, например list|Minecraft command, e.g. list
+Отправить|Send
+Команды выполняются от имени консоли Minecraft. При закрытии вкладки мир продолжит работу.|Commands run as the Minecraft console. Closing this tab leaves the world running.
+Путь на хосте|Path on host
+Копировать путь|Copy path
+Путь в каталоге|Directory path
++ Папка|+ Folder
++ Файл|+ File
+Загрузить файл|Upload file
+Логи|Logs
+Скачать latest.log|Download latest.log
+Поиск в папке|Search folder
+Поиск по имени в текущей папке|Filter by name in current folder
+Показать ещё|Show more
+Список плагинов|Plugins list
+Каталог плагинов|Plugins catalog
+Поиск плагинов|Search plugins
+Найти|Search
+Снять выбор|Clear selection
+Резервные копии|Backups
+Сделать копию|Create backup
+Перед созданием и восстановлением копии останови мир. При восстановлении предыдущий мир останется на диске.|Stop the world before creating or restoring a backup. Restoring keeps the previous world on disk.
+Работает|Running
+Запускается|Starting
+Остановлен|Stopped
+Сохраняется|Saving
+Только на хосте|Host only
+Локальная сеть|Local network
+Этот мир виден только на сервере. Выбери способ подключения в настройках, чтобы пригласить друзей.|This world is visible only on the server itself. Choose a connection mode in settings to invite friends.
+Открой «Сетевая игра» в той же домашней сети или введи адрес вручную.|Open Multiplayer in the same home network or enter the address manually.
+Отправь друзьям код. В ChillLauncher они откроют «Комнаты» → «Войти по коду». Сервер появится в сетевой игре.|Send the code to your friends. In ChillLauncher, they open Rooms → Join with a code. The server will appear in Multiplayer.
+Игроки подключаются по внешнему IP или домену. Сервер слушает все сетевые интерфейсы. Проверь доступ к порту Minecraft.|Players connect via a public IP or domain. The server listens on all interfaces. Check that the Minecraft port is reachable.
+Ввести пароль|Enter password
+Забыть|Forget
+Вкладка уже закрыта|Tab is already closed
+Устанавливаем ChillServer на|Installing ChillServer on
+Первое подключение|First connection
+Сверь отпечаток ключа хоста|Verify the host key fingerprint
+перед входом.|before signing in.
+Доверять и войти|Trust and sign in
+Служба ещё не обновилась. Проверь, что все миры остановлены.|The service has not updated yet. Check that all worlds are stopped.
+Укажи профиль OpenSSH или адрес вида alex@192.168.1.20.|Enter an OpenSSH profile or an address like alex@192.168.1.20.
+Устанавливаем…|Installing…
+Координатор получил внутренний адрес. Вход из другой сети может не работать. Проверь VPN на сервере.|The coordinator received a private address. Connections from another network may fail. Check the server VPN.
+Адрес не зарегистрирован. Проверь доступ к координатору по UDP на порту 3480.|Address not registered. Check UDP access to the coordinator on port 3480.
+Внешний адрес зарегистрирован.|Public address registered.
+Внешний адрес зарегистрирован через домашнюю сеть.|Public address registered via home network.
+Прямых соединений|Direct connections
+Обновить и запустить|Update & start
+Обзор и симуляция|View & sim
+Ядро ещё не установлено|Server JAR not installed yet
+Мест|Slots
+Свободно|Free
+Ожидается принятие EULA|Waiting for EULA acceptance
+порт|port
+Адрес после открытия в локальной сети|Address after opening to LAN
+Последнее завершение|Last exit
+Войти может любой, у кого есть код комнаты.|Anyone with the room code can join.
+Белый список выключен. Войти может любой, кто видит сервер.|Whitelist is off. Anyone who sees the server can join.
+Список пуст. Добавь игроков в настройках, чтобы разрешить вход.|List is empty. Add players in settings to allow access.
+После запуска нажми «Код комнаты». Друзья смогут войти по нему через ChillLauncher.|After starting, click “Room code”. Friends can join using it through ChillLauncher.
+В мир могут войти только игроки из списка.|Only whitelisted players can join.
+Войти сможет любой, у кого есть код комнаты.|Anyone with the room code can join.
+Сервер доступен всем, кто знает адрес.|The server is open to anyone who knows the address.
+Официальное ядро Mojang без плагинов. Начни с 2048 МиБ и оставь запас для Java.|Official Mojang server without plugins. Start with 2048 MiB and leave room for Java.
+Для 1–2 игроков начни с 1536 МиБ. На слабом ПК уменьши обзор и симуляцию чанков.|For 1–2 players, start with 1536 MiB. On a weaker PC, reduce view and simulation distance.
+Чтобы изменить настройки, сначала останови сервер на вкладке «Обзор».|Stop the server on the “Overview” tab first to change settings.
+Имя от 1 до 32 символов. Начни с маленькой латинской буквы. Допускаются цифры, дефис и подчёркивание.|Name must be 1 to 32 characters. Start with a lowercase Latin letter. Digits, hyphens and underscores are allowed.
+Для другого ядра или версии создай отдельный мир. Настройки применятся при следующем запуске.|Create a separate world for another platform or version. Changes apply on the next start.
+Создаём сервер…|Creating server…
+Сохраняем настройки…|Saving settings…
+Оставить список пустым?|Leave list empty?
+Никто не сможет войти, пока ты не добавишь ник в белый список.|No one can join until you add a player to the whitelist.
+Оставить пустым|Leave empty
+Настройки сохранены.|Settings saved.
+Настройки сохранены. Перед сменой типа создана копия мира.|Settings saved. A world backup was created before changing the type.
+Мир создан. Загружаем ядро и Java на хост…|World created. Downloading server JAR and Java to the host…
+Сервер установлен. Прочитай EULA перед первым запуском.|Server installed. Read the EULA before the first start.
+Сервер создан. Для запуска установи ядро и Java.|Server created. Install server JAR and Java to start.
+Загружаем ядро и Java…|Downloading server JAR and Java…
+Запускаем мир…|Starting world…
+Сохраняем мир…|Saving world…
+Перезапускаем мир…|Restarting world…
+Получаем код…|Getting code…
+Меняем код…|Rotating code…
+Сохраняем согласие…|Saving acceptance…
+Перемещаем в корзину…|Moving to trash…
+Проверяем файлы и создаём копию…|Checking files and creating backup…
+Настраиваем подключение по локальной сети…|Configuring LAN access…
+Проверь выбранный сервер и останови его.|Check the selected server and stop it.
+Удалить сервер «{0}»?|Delete server “{0}”?
+Мир, настройки и резервные копии перейдут в корзину. Имя можно будет использовать снова. Для восстановления выполни chillctl trash и chillctl undelete с ID сервера.|The world, settings and backups will be moved to trash. The name can be reused. To restore, run chillctl trash and chillctl undelete with the server ID.
+В корзину|Move to trash
+Сервер в корзине. Восстановление — chillctl undelete|Server in trash. Restore with chillctl undelete
+Сменить код комнаты?|Rotate room code?
+Друзья отключатся. Чтобы вернуться, им понадобится новый код.|Friends will disconnect. They will need the new code to rejoin.
+Не удалось получить код. Проверь состояние сервера.|Could not get the code. Check server status.
+Для постоянного кода обнови ChillServer на Debian до 1.0.0.|Update ChillServer on Debian to 1.0.0 to use permanent codes.
+Отпечаток ключа|Key fingerprint
+Передавай код только друзьям. При подключении виден твой IP.|Share the code only with friends. Your IP is visible when connected.
+Принять Minecraft EULA?|Accept Minecraft EULA?
+Подтверждай только после прочтения условий Minecraft EULA через кнопку «Читать EULA». Ты принимаешь их для выбранного сервера.|Confirm only after reading the Minecraft EULA via “Read EULA”. You accept it for the selected server.
+Принимаю|Accept
+Открыть доступ по локальной сети?|Open LAN access?
+Работающий мир сохранится и перезапустится. Игроки из локальной сети смогут подключаться по адресу хоста. Белый список сохранится.|The running world will save and restart. Players on the local network can connect via the host address. Whitelist is kept.
+Остановить сервер?|Stop server?
+Перезапустить сервер?|Restart server?
+Игроки отключатся. Мир сохранится перед остановкой.|Players will disconnect. The world will save before stopping.
+Копия создана и проверена.|Backup created and verified.
+Копий пока нет.|No backups yet.
+файлов|files
+Проверяем копию…|Checking backup…
+Контрольные суммы совпадают.|Checksums match.
+Восстанавливаем мир…|Restoring world…
+Восстановить мир?|Restore world?
+Текущие файлы останутся в отдельной папке. Вместо них будет загружена эта копия.|Current files will be kept in a separate folder. This backup will be loaded instead.
+Восстановить|Restore
+Мир восстановлен.|World restored.
+Поиск плагинов на Modrinth (WorldEdit, LuckPerms, Chunky)…|Search plugins on Modrinth (WorldEdit, LuckPerms, Chunky)…
+Поиск плагинов на CurseForge (WorldEdit, LuckPerms, Chunky)…|Search plugins on CurseForge (WorldEdit, LuckPerms, Chunky)…
+Vanilla не поддерживает плагины. Для плагинов создай сервер на Paper или Purpur.|Vanilla does not support plugins. Create a Paper or Purpur server for plugins.
+Обнови ChillServer, чтобы открыть оба каталога.|Update ChillServer to unlock both catalogs.
+Останови сервер на вкладке «Обзор», чтобы изменить плагины.|Stop the server on the “Overview” tab to manage plugins.
+автор ·|by ·
+не указан|not specified
+Выбрать|Select
+Недоступен|Unavailable
+Автор запретил загрузку вне CurseForge.|Author disallowed downloads outside CurseForge.
+На этом сервере нет плагинов.|No plugins on this server.
+Добавлен вручную|Added manually
+Включён|Enabled
+Отключён|Disabled
+Включить|Enable
+Отключить|Disable
+Файл изменён|File changed
+Зависимости —|Dependencies —
+Совместимых плагинов не найдено.|No compatible plugins found.
+Загружаем плагины…|Loading plugins…
+Установить плагины?|Install plugins?
+Отключить плагин?|Disable plugin?
+Плагины выполняются на сервере. Устанавливай их только от авторов, которым доверяешь.|Plugins run on the server. Only install them from authors you trust.
+Файл сохранится на сервере. Плагин можно будет включить снова.|The file will remain on the server. You can enable it again later.
+Устанавливаем|Installing
+Отключаем|Disabling
+Установлено плагинов|Plugins installed
+Плагин отключён.|Plugin disabled.
+Открываем каталог…|Opening folder…
+Загружаем копии…|Loading backups…
+Получаем список плагинов…|Loading plugins…
+Запрашиваем состояние…|Checking status…
+Выдели и скопируй текст вручную.|Select and copy text manually.
+Скопировано.|Copied.
+Выбери папку для установщика…|Choose a folder for the installer…
+Пакет сохранён в|Package saved to
+Перенеси его на хост с Debian.|Copy it to your Debian host.
+ChillServer обновлён.|ChillServer updated.
+Открываем мир…|Opening world…
+Обновляем список миров…|Refreshing worlds list…
+Отправляем команду…|Sending command…
+Новая папка|New folder
+Новый файл|New file
+Редактор|Editor
+Удалить папку?|Delete folder?
+Удалить файл?|Delete file?
+Для просмотра файлов обнови ChillServer кнопкой выше.|Update ChillServer using the button above to browse files.
+Не удалось прочитать папку. Нажми «Обновить», чтобы попробовать снова.|Could not read folder. Click “Refresh” to try again.
+Открываем папку…|Opening folder…
+Скачать|Download
+Можно скачать файл до 64 МиБ|Files up to 64 MiB can be downloaded
+Совпадений нет.|No matches.
+Загружена часть папки. Поиск работает по загруженным файлам.|Part of the folder is loaded. Search filters loaded items.
+Скрыты ссылки и служебные записи|Hidden symlinks and service entries
+Загрузка до 64 МиБ без перезаписи. Нажми на имя текстового файла, чтобы открыть редактор.|Upload up to 64 MiB without overwriting. Click a text file to open the editor.
+Только чтение. Чтобы изменить файлы, останови сервер на вкладке «Обзор».|Read-only. Stop the server on the “Overview” tab to edit files.
+Выбери файл для загрузки…|Choose a file to upload…
+Выбери место для сохранения…|Choose a save location…
+Загружено|Uploaded
+Скачано|Downloaded
+Читаем файл…|Reading file…
+Удалить можно только пустую папку.|Only empty folders can be deleted.
+Файл будет удалён с сервера без возможности отмены.|The file will be deleted permanently from the server.
+Показан конец файла. Полную версию можно скачать в каталоге.|Showing the end of the file. Download the full file from the catalog.
+Только чтение.|Read-only.
+При запуске настройки мира из ChillServer имеют приоритет.|World settings from ChillServer take priority on launch.
+Текст UTF-8 до 128 КиБ. Сохранить можно сочетанием Ctrl+S.|UTF-8 text up to 128 KiB. Save with Ctrl+S.
+Введи допустимое имя без пути, до 255 байт.|Enter a valid name without a path, up to 255 bytes.
+Для редактора файл слишком большой. Ограничение 128 КиБ.|File is too large for the editor. Limit is 128 KiB.
+Сохраняем изменения…|Saving changes…
+Удалено.|Deleted.
+Изменения сохранены.|Changes saved.
+Загружаем файлы…|Loading files…
+Всего файлов — {0} · Моды {1} · Шейдеры {2} · Текстуры {3} · Карты {4} · Модпаки {5} · Плагины {6}|Total files — {0} · Mods {1} · Shaders {2} · Resource packs {3} · Maps {4} · Modpacks {5} · Plugins {6}
+Каталог CurseForge|CurseForge catalog
+Войти на {0}?|Join {0}?
+Minecraft {0} · чистый профиль.|Minecraft {0} · clean profile.
+Сверь отпечаток ключа с владельцем|Verify the key fingerprint with the owner
+Недостающие файлы загрузятся из каталога Minecraft. Текущая сборка останется без изменений.|Missing files will download from the Minecraft catalog. Your current build will remain unchanged.
+Проверка аккаунтов на этом сервере отключена.|Account verification is disabled on this server.
+Подготовить и войти|Prepare and join
+Изменился адрес комнаты|The room address changed
+Удалить плагин?|Delete plugin?
+Удалить плагин|Delete plugin
+Включить плагин?|Enable plugin?
+Включить плагин|Enable plugin
+Отключить плагин|Disable plugin
+Включаем|Enabling
+Включаем плагин…|Enabling plugin…
+Отключаем плагин…|Disabling plugin…
+Удаляем плагин…|Deleting plugin…
+Плагин включён.|Plugin enabled.
+Плагин удалён.|Plugin deleted.
+Не удалось определить ID сервера.|Could not determine server ID.
+Файл плагина не найден в каталоге plugins. Обнови список.|Plugin file was not found in the plugins folder. Refresh the list.
+Для удаления плагина из каталога обнови ChillServer на хосте (нажми «Сменить хост» → «Установить на хост») или отключи его переключателем.|To delete a catalog plugin, update ChillServer on the host (click “Switch host” → “Install on host”) or disable it with the toggle.
 `.trim().split('\n').map(line => {
   const split = line.indexOf('|');
   if (split < 1) throw new Error('Invalid locale entry');

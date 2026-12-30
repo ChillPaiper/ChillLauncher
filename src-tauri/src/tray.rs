@@ -3,10 +3,10 @@
 //! reliable tray (it needs an appindicator library), so the window is
 //! minimized there instead.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::{AppHandle, Manager};
 
-static ENGLISH: AtomicBool = AtomicBool::new(false);
+static LANGUAGE: AtomicU8 = AtomicU8::new(0); // 0 = ru, 1 = en, 2 = sr, 3 = sr-cyrl
 
 #[cfg(windows)]
 const TRAY_ID: &str = "main";
@@ -14,21 +14,14 @@ const TRAY_ID: &str = "main";
 #[cfg(windows)]
 fn build_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};
-    let english = ENGLISH.load(Ordering::Relaxed);
-    let show = MenuItem::with_id(
-        app,
-        "show",
-        if english { "Open ChillLauncher" } else { "Открыть ChillLauncher" },
-        true,
-        None::<&str>,
-    )?;
-    let quit = MenuItem::with_id(
-        app,
-        "quit",
-        if english { "Quit" } else { "Выйти" },
-        true,
-        None::<&str>,
-    )?;
+    let (show_label, quit_label) = match LANGUAGE.load(Ordering::Relaxed) {
+        1 => ("Open ChillLauncher", "Quit"),
+        2 => ("Otvori ChillLauncher", "Izađi"),
+        3 => ("Отвори ChillLauncher", "Изађи"),
+        _ => ("Открыть ChillLauncher", "Выйти"),
+    };
+    let show = MenuItem::with_id(app, "show", show_label, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
     Menu::with_items(app, &[&show, &quit])
 }
 
@@ -99,7 +92,13 @@ pub fn show_window(app: &AppHandle) {
 /// The tray menu follows the launcher language.
 #[tauri::command]
 pub fn set_tray_language(app: AppHandle, language: String) {
-    ENGLISH.store(language == "en", Ordering::Relaxed);
+    let code = match language.as_str() {
+        "en" => 1,
+        "sr" => 2,
+        "sr-cyrl" => 3,
+        _ => 0,
+    };
+    LANGUAGE.store(code, Ordering::Relaxed);
     #[cfg(windows)]
     if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY_ID), build_menu(&app)) {
         let _ = tray.set_menu(Some(menu));

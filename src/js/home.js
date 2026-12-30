@@ -1,7 +1,7 @@
 // Home, right column: the picture (the account's skin in 3D, see home-skin.js, which is the file
 // to replace for a different picture) and the player's own numbers from the local play history.
 
-import { setText, t, getLanguage } from './i18n.js';
+import { setText, setHTML, t, getLanguage } from './i18n.js';
 import { getActiveAccount } from './accounts.js';
 import { initSkin } from './home-skin.js';
 
@@ -30,8 +30,15 @@ function weekStart(date) {
 
 function dateText(seconds, withYear) {
   const date = new Date(seconds * 1000);
-  if (getLanguage() === 'en') {
+  const lang = getLanguage();
+  if (lang === 'en') {
     return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });
+  }
+  if (lang === 'sr') {
+    return date.toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });
+  }
+  if (lang === 'sr-cyrl') {
+    return date.toLocaleDateString('sr-Cyrl-RS', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });
   }
   return `${date.getDate()} ${MONTHS[date.getMonth()]}${withYear ? ` ${date.getFullYear()}` : ''}`;
 }
@@ -165,7 +172,7 @@ function countUp() {
 }
 
 function markup() {
-  side.innerHTML = `
+  setHTML(side, `
     <div class="player-view" title="Потяни, чтобы повернуть"></div>
     <div class="player-head">
       <div class="player-name" data-i18n-ignore></div>
@@ -186,7 +193,7 @@ function markup() {
         <div class="stats-disk"><dt>На диске</dt><dd>0 МБ</dd></div>
       </dl>
       <p class="stats-last"></p>
-    </div>`;
+    </div>`);
 }
 
 export function initHome() {

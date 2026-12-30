@@ -518,6 +518,8 @@ pub fn run() {
             mods::toggle_all_mods,
             mods::delete_mod,
             mods::download_mod_file,
+            mods::save_content_metadata,
+            mods::compute_content_hashes,
             mods::curseforge::search_curseforge,
             mods::curseforge::install_curseforge,
             // Local dedicated servers

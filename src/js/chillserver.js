@@ -4,6 +4,7 @@ import { riseIn } from './motion.js';
 import { showConfirm } from './confirm.js';
 import { getActiveAccount } from './accounts.js';
 import { createFileBrowser } from './chillserver-files.js';
+import { t, setText, getLanguage } from './i18n.js';
 
 const { invoke } = window.__TAURI__.core;
 const $ = id => document.getElementById('cs-' + id);
@@ -19,6 +20,10 @@ const networks = {
 };
 const netTitles = {local:'Только на хосте', lan:'Локальная сеть', rooms:'Через комнаты', public:'Публичный адрес'};
 const networkOf = settings => settings.network === 'tickets' ? 'rooms' : settings.network;
+const uiLocale = () => {
+  const lang = getLanguage();
+  return lang === 'en' ? 'en-US' : lang === 'sr' ? 'sr-Latn-RS' : lang === 'sr-cyrl' ? 'sr-Cyrl-RS' : 'ru-RU';
+};
 const grace = 180000;
 let awayUntil = 0, awayTimer;
 const needsUpdate = () => !$('upgrade').hidden;
@@ -55,16 +60,17 @@ const visible = () => !page.classList.contains('hidden');
 const stopped = () => status?.process.state === 'stopped';
 
 let noticeTimer, byPassword = true;
-function notice(text = '', kind = 'info') {
+const notice = (text = '', kind = 'info') => {
   clearTimeout(noticeTimer);
+  const localized = text ? t(text) : '';
   const login = !$('welcome').hidden;
-  $('response').textContent = login && kind !== 'busy' ? text : '';
+  $('response').textContent = login && kind !== 'busy' ? localized : '';
   $('response').dataset.kind = kind;
-  $('notice').textContent = login ? '' : text;
+  $('notice').textContent = login ? '' : localized;
   $('notice').dataset.kind = kind;
-  $('notice').hidden = !text || login;
-  if (text && kind === 'info') noticeTimer = setTimeout(() => notice(), 5500);
-}
+  $('notice').hidden = !localized || login;
+  if (localized && kind === 'info') noticeTimer = setTimeout(() => notice(), 5500);
+};
 function authMode(password) {
   const changed = byPassword !== password;
   byPassword = password;
@@ -74,15 +80,15 @@ function authMode(password) {
   $('by-key').setAttribute('aria-pressed',String(!password));
   $('secret').hidden = $('password').disabled = !password;
   $('password').value = '';
-  $('auth-note').textContent = password
+  $('auth-note').textContent = t(password
     ? loginHint
-    : 'Будет использован ключ OpenSSH с этого компьютера. Для ключа с паролем нужен ssh-agent.';
+    : 'Будет использован ключ OpenSSH с этого компьютера. Для ключа с паролем нужен ssh-agent.');
   if (changed) riseIn([$('secret'), $('auth-note'), $('connect')],{step:30,distance:7});
   notice();
 }
 function clearTicket() {
   $('invitation').hidden = true;
-  page.querySelector('[data-act=invite]').textContent = 'Код комнаты';
+  setText(page.querySelector('[data-act=invite]'), 'Код комнаты');
   $('ticket').value = '';
   $('fingerprint').textContent = '';
 }
@@ -91,7 +97,7 @@ function clearTerminal() {
   $('command').value = '';
   cursor = null;
   paused = false;
-  $('pause').textContent = 'Пауза';
+  setText($('pause'), 'Пауза');
 }
 function resetSession() {
   clearTimeout(awayTimer);
@@ -141,14 +147,14 @@ function renderSaved() {
   const saved = targets();
   $('saved').replaceChildren(...saved.map(h => {
     const secret = localStorage.getItem(storeKey + ':' + h) === 'password';
-    return row(h, secret ? 'Пароль' : 'Ключ SSH',
-      button(secret ? 'Ввести пароль' : 'Подключиться', () => {
+    return row(h, t(secret ? 'Пароль' : 'Ключ SSH'),
+      button(t(secret ? 'Ввести пароль' : 'Подключиться'), () => {
         authMode(secret);
         $('host').value = h;
         if (secret) $('password').focus();
         else connect(h);
       }),
-      button('Забыть', () => {
+      button(t('Забыть'), () => {
         localStorage.removeItem(storeKey + ':' + h);
         remember(saved.filter(other => other !== h));
       },false,'btn-ghost'));
@@ -214,7 +220,7 @@ async function provision(h, password = null) {
   if (sudoPassword === null || epoch !== generation) return false;
   const install = trustFingerprint => invoke('chill_install_host', {host:h, confirm:true, password, trustFingerprint, sudoPassword});
   try {
-    notice('Устанавливаем ChillServer на ' + h + '…','busy');
+    notice(t('Устанавливаем ChillServer на') + ' ' + h + '…','busy');
     try { await install(null); }
     catch (e) {
       const trust = await trustHost(e, h, epoch);
@@ -229,8 +235,8 @@ async function provision(h, password = null) {
 async function trustHost(error,h,epoch) {
   const trust = /^SSH_TRUST (SHA256:[a-zA-Z0-9+/]{43})$/.exec(String(error));
   if (!trust || epoch !== generation) throw error;
-  return await ask('Первое подключение', 'Сверь отпечаток ключа хоста <strong data-i18n-ignore>' + h +
-    '</strong> перед входом.<br><br><strong data-i18n-ignore>' + trust[1] + '</strong>', 'Доверять и войти') ? trust[1] : null;
+  return await ask('Первое подключение', t('Сверь отпечаток ключа хоста') + ' <strong data-i18n-ignore>' + h +
+    '</strong> ' + t('перед входом.') + '<br><br><strong data-i18n-ignore>' + trust[1] + '</strong>', 'Доверять и войти') ? trust[1] : null;
 }
 async function upgrade() {
   if (!await provision(host)) return false;
@@ -251,7 +257,7 @@ function connect(address, install = false) {
     let password = byPassword ? $('password').value : null;
     $('password').value = '';
     const trigger = install ? $('deploy') : $('connect');
-    trigger.textContent = install ? 'Устанавливаем…' : 'Подключаемся…';
+    trigger.textContent = t(install ? 'Устанавливаем…' : 'Подключаемся…');
     let list;
     try {
       await invoke('chill_disconnect');
@@ -270,7 +276,7 @@ function connect(address, install = false) {
       }
     } finally {
       password = null;
-      trigger.textContent = install ? 'Установить на хост' : 'Подключиться';
+      setText(trigger, install ? 'Установить на хост' : 'Подключиться');
     }
     localStorage.setItem(storeKey + ':' + h, byPassword ? 'password' : 'key');
     remember([h,...targets().filter(v => v !== h)]);
@@ -341,7 +347,7 @@ function roomRoute(room) {
   }[room?.route];
   if (typeof message !== 'string') return '';
   return Number.isInteger(room.direct_peers) && room.direct_peers >= 0
-    ? message + ' Прямых соединений · ' + room.direct_peers : message;
+    ? t(message) + ' ' + t('Прямых соединений') + ' · ' + room.direct_peers : t(message);
 }
 
 function paintStatus() {
@@ -353,14 +359,14 @@ function paintStatus() {
   const title = (online ? '✓ ' : '') + name;
   const selected = $('world').selectedOptions[0];
   if (selected && selected.text !== title) selected.text = title;
-  $('state').textContent = states[process.state] || process.state;
+  setText($('state'), states[process.state] || process.state);
   $('state').dataset.state = process.state;
   const show = (action, show) => page.querySelector('[data-act="' + action + '"]').hidden = !show;
   show('install',idle && !installation);
   show('eula', idle && installation && !server.eula_accepted);
   $('read-eula').hidden = server.eula_accepted;
   show('start', idle && installation && server.eula_accepted);
-  page.querySelector('[data-act=start]').textContent = needsUpdate() && net === 'rooms' ? 'Обновить и запустить' : 'Запустить';
+  setText(page.querySelector('[data-act=start]'), needsUpdate() && net === 'rooms' ? 'Обновить и запустить' : 'Запустить');
   show('restart', online);
   show('stop', online || process.state === 'starting');
   show('invite', online && net === 'rooms');
@@ -368,48 +374,51 @@ function paintStatus() {
   show('lan', s.network === 'local' && (online || idle));
   page.querySelector('[data-act="backup"]').disabled = !idle;
   $('send').querySelector('button').disabled = $('command').disabled = !online;
+  const unitMiB = t('МиБ');
   $('metrics').replaceChildren(...[
     ['Ядро', (engines[server.engine] || server.engine) + ' ' + server.version],
-    ['Память', s.heap_mib + ' МиБ'],
-    ['CPU', s.cpu || (cpu_available ? 'Авто · ' + cpu_available : 'Авто')],
+    ['Память', s.heap_mib + ' ' + unitMiB],
+    ['CPU', s.cpu || (cpu_available ? t('Авто') + ' · ' + cpu_available : t('Авто'))],
     ['Обзор и симуляция', s.view_distance + ' / ' + s.simulation_distance]
   ].map(([label, value]) => {
     const item = el('div','');
-    item.append(el('span',label), el('strong',value));
+    const lbl = el('span','');
+    setText(lbl, label);
+    item.append(lbl, el('strong',value));
     return item;
   }));
   $('summary').textContent = [
-    installation ? 'Java ' + installation.java_major : 'Ядро ещё не установлено',
-    s.online_mode ? 'Лицензия' : 'Пиратский',
-    'Мест · ' + s.max_players,
-    memory?.available_mib != null ? 'Свободно ' + memory.available_mib + ' МиБ' : '',
-    server.eula_accepted ? '' : 'Ожидается принятие EULA'
+    installation ? 'Java ' + installation.java_major : t('Ядро ещё не установлено'),
+    t(s.online_mode ? 'Лицензия' : 'Пиратский'),
+    t('Мест') + ' · ' + s.max_players,
+    memory?.available_mib != null ? t('Свободно') + ' ' + memory.available_mib + ' ' + unitMiB : '',
+    server.eula_accepted ? '' : t('Ожидается принятие EULA')
   ].filter(Boolean).join(' · ');
   const address = net === 'lan' ? process.address || (lan_ip && lan_ip + ':' + s.port) : '';
-  $('access-title').textContent = netTitles[net] + (net === 'public' ? ' · порт ' + s.port : '');
+  $('access-title').textContent = t(netTitles[net]) + (net === 'public' ? ' · ' + t('порт') + ' ' + s.port : '');
   $('address-row').hidden = !address;
   $('lan-preview').hidden = s.network !== 'local' || !lan_ip;
-  $('lan-preview').textContent = lan_ip ? 'Адрес после открытия в локальной сети · ' + lan_ip + ':' + s.port : '';
+  $('lan-preview').textContent = lan_ip ? t('Адрес после открытия в локальной сети') + ' · ' + lan_ip + ':' + s.port : '';
   $('address').textContent = address || '';
-  $('network-info').textContent = [networks[net], ...(process.warnings || []), process.room?.error, process.last_exit && process.last_exit !== 'exit status: 0' && 'Последнее завершение · ' + process.last_exit].filter(Boolean).join(' ');
+  $('network-info').textContent = [t(networks[net]), ...(process.warnings || []), process.room?.error, process.last_exit && process.last_exit !== 'exit status: 0' && t('Последнее завершение') + ' · ' + process.last_exit].filter(Boolean).join(' ');
   const route = net === 'rooms' && roomRoute(process.room);
   if (route) $('network-info').append(document.createElement('br'), route);
   $('players').replaceChildren(...s.whitelist.map(n => el('span',n)));
-  if (s.whitelist_enabled === false) $('players').textContent = net === 'rooms' ? 'Войти может любой, у кого есть код комнаты.' : 'Белый список выключен. Войти может любой, кто видит сервер.';
-  else if (!s.whitelist.length) $('players').textContent = 'Список пуст. Добавь игроков в настройках, чтобы разрешить вход.';
+  if (s.whitelist_enabled === false) $('players').textContent = t(net === 'rooms' ? 'Войти может любой, у кого есть код комнаты.' : 'Белый список выключен. Войти может любой, кто видит сервер.');
+  else if (!s.whitelist.length) $('players').textContent = t('Список пуст. Добавь игроков в настройках, чтобы разрешить вход.');
 }
 
 function describeSettings() {
   const net = $('network').value;
   $('ip-wrap').hidden = net !== 'lan';
   $('count').max = net === 'rooms' ? 253 : 255;
-  $('net-note').textContent = net === 'rooms' ? 'После запуска нажми «Код комнаты». Друзья смогут войти по нему через ChillLauncher.' : networks[net];
+  setText($('net-note'), net === 'rooms' ? 'После запуска нажми «Код комнаты». Друзья смогут войти по нему через ChillLauncher.' : networks[net]);
   $('allowed').hidden = !$('restrict').checked;
-  $('restrict-note').textContent = $('restrict').checked ? 'В мир могут войти только игроки из списка.'
-    : net === 'rooms' ? 'Войти сможет любой, у кого есть код комнаты.' : 'Сервер доступен всем, кто знает адрес.';
-  $('engine-note').textContent = $('engine').value === 'vanilla'
+  setText($('restrict-note'), $('restrict').checked ? 'В мир могут войти только игроки из списка.'
+    : net === 'rooms' ? 'Войти сможет любой, у кого есть код комнаты.' : 'Сервер доступен всем, кто знает адрес.');
+  setText($('engine-note'), $('engine').value === 'vanilla'
     ? 'Официальное ядро Mojang без плагинов. Начни с 2048 МиБ и оставь запас для Java.'
-    : 'Для 1–2 игроков начни с 1536 МиБ. На слабом ПК уменьши обзор и симуляцию чанков.';
+    : 'Для 1–2 игроков начни с 1536 МиБ. На слабом ПК уменьши обзор и симуляцию чанков.');
 }
 async function versions() {
   const engine = $('engine').value;
@@ -430,10 +439,10 @@ function openSettings(fresh) {
   creating = fresh;
   const s = fresh ? {} : status.server.settings;
   const locked = !fresh && !stopped();
-  $('form-title').textContent = fresh ? 'Новый сервер' : 'Настройки мира';
-  $('edit-hint').textContent = locked ? 'Чтобы изменить настройки, сначала останови сервер на вкладке «Обзор».'
+  setText($('form-title'), fresh ? 'Новый сервер' : 'Настройки мира');
+  setText($('edit-hint'), locked ? 'Чтобы изменить настройки, сначала останови сервер на вкладке «Обзор».'
     : fresh ? 'Имя от 1 до 32 символов. Начни с маленькой латинской буквы. Допускаются цифры, дефис и подчёркивание.'
-    : 'Для другого ядра или версии создай отдельный мир. Настройки применятся при следующем запуске.';
+    : 'Для другого ядра или версии создай отдельный мир. Настройки применятся при следующем запуске.');
   $('editable').disabled = locked;
   $('name').disabled = $('engine').disabled = $('version').disabled = !fresh;
   $('name').value = fresh ? '' : name;
@@ -463,7 +472,7 @@ function openSettings(fresh) {
   $('online').value = String(s.online_mode ?? true);
   $('restrict').checked = s.whitelist_enabled ?? true;
   $('remove').hidden = fresh || locked;
-  $('apply').textContent = fresh ? 'Создать и установить' : 'Сохранить настройки';
+  setText($('apply'), fresh ? 'Создать и установить' : 'Сохранить настройки');
   $('create-only').hidden = !fresh;
   $('cancel').hidden = !status;
   $('top').hidden = fresh;
@@ -511,13 +520,13 @@ function saveSettings(install) {
       await remote('install');
       await refresh();
     }
-    return [install ? 'Сервер установлен. Прочитай EULA перед первым запуском.' : 'Сервер создан. Для запуска установи ядро и Java.', ...(result.warnings || [])].join(' ');
+    return [t(install ? 'Сервер установлен. Прочитай EULA перед первым запуском.' : 'Сервер создан. Для запуска установи ядро и Java.'), ...(result.warnings || [])].join(' ');
   });
 }
 
 function ask(title, message, confirmText, danger = false) {
   const epoch = generation;
-  return showConfirm({title,message,confirmText,danger}).then(ok => ok && visible() && epoch === generation);
+  return showConfirm({title: t(title), message: t(message), confirmText: t(confirmText), danger}).then(ok => ok && visible() && epoch === generation);
 }
 const pending = {
   install:'Загружаем ядро и Java…', start:'Запускаем мир…', stop:'Сохраняем мир…',
@@ -533,13 +542,13 @@ function perform(action) {
       notice(pending.start,'busy');
     }
     if (action === 'delete') {
-      if (!stopped() || !status.server.server_id || !/^[a-z][a-z0-9_-]{0,31}$/.test(name)) throw new Error('Проверь выбранный сервер и останови его.');
+      if (!stopped() || !status.server.server_id || !/^[a-z][a-z0-9_-]{0,31}$/.test(name)) throw new Error(t('Проверь выбранный сервер и останови его.'));
       if (!await ask('Удалить сервер «' + name + '»?', 'Мир, настройки и резервные копии перейдут в корзину. Имя можно будет использовать снова. Для восстановления выполни chillctl trash и chillctl undelete с ID сервера.', 'В корзину', true)) return;
       const result = await remote('delete',{confirm:true,server_id:status.server.server_id});
       status = null;
       name = '';
       await populate(await remote('list',{},''));
-      return 'Сервер в корзине. Восстановление — chillctl undelete ' + result.server_id;
+      return t('Сервер в корзине. Восстановление — chillctl undelete') + ' ' + result.server_id;
     }
     if (action === 'invite' || action === 'rotate') {
       const rotate = action === 'rotate';
@@ -550,9 +559,9 @@ function perform(action) {
       if (!r.code) throw new Error('Не удалось получить код. Проверь состояние сервера.');
       if (!r.persistent) throw new Error('Для постоянного кода обнови ChillServer на Debian до 1.0.0.');
       $('ticket').value = r.code;
-      $('fingerprint').textContent = 'Отпечаток ключа · ' + r.fingerprint + '  ·  Передавай код только друзьям. При подключении виден твой IP.';
+      $('fingerprint').textContent = t('Отпечаток ключа') + ' · ' + r.fingerprint + '  ·  ' + t('Передавай код только друзьям. При подключении виден твой IP.');
       $('invitation').hidden = false;
-      page.querySelector('[data-act=invite]').textContent = 'Скрыть код';
+      setText(page.querySelector('[data-act=invite]'), 'Скрыть код');
       riseIn([$('invitation')]);
       return;
     }
@@ -579,16 +588,21 @@ function perform(action) {
 async function listBackups() {
   $('backups').replaceChildren();
   const backups = await remote('backups');
-  if (!backups.length) $('backups').textContent = 'Копий пока нет.';
+  if (!backups.length) {
+    const empty = el('p','','hint');
+    setText(empty, 'Копий пока нет.');
+    $('backups').append(empty);
+  }
+  const locale = uiLocale();
   for (const b of [...backups].reverse()) {
     const backup_id = b.backup_id;
     $('backups').append(row(
-      new Date(b.created_unix * 1000).toLocaleString('ru-RU'), b.files + ' файлов · ' + backup_id,
-      button('Проверить', () => run('Проверяем копию…', async () => {
+      new Date(b.created_unix * 1000).toLocaleString(locale), b.files + ' ' + t('файлов') + ' · ' + backup_id,
+      button(t('Проверить'), () => run('Проверяем копию…', async () => {
         await remote('verify',{backup_id});
         return 'Контрольные суммы совпадают.';
       })),
-      button('Восстановить', () => run('Восстанавливаем мир…', async () => {
+      button(t('Восстановить'), () => run('Восстанавливаем мир…', async () => {
         if (!await ask('Восстановить мир?', 'Текущие файлы останутся в отдельной папке. Вместо них будет загружена эта копия.', 'Восстановить', true)) return;
         await remote('restore',{backup_id,confirm:true});
         await refresh();
@@ -600,9 +614,182 @@ async function listBackups() {
 let showInstalled = false, pluginSearchTimer, searchEpoch = 0, pluginOffset = 0;
 let installedPlugins = [], results = [];
 const picked = new Map();
+const pluginMetaCache = new Map();
+const pluginMetaInFlight = new Set();
 const catalogName = source => source === 'curseforge' ? 'CurseForge' : 'Modrinth';
 const pluginId = item => item.project_id || item.slug;
 const pluginWorld = () => status && ['paper','purpur'].includes(status.server.engine);
+const safePluginIcon = raw => (typeof raw === 'string' && /^https:\/\/(?:cdn\.modrinth\.com|media\.forgecdn\.net)\//.test(raw)) ? raw : 'assets/logo.png';
+const cleanManualName = file => String(file || '').replace(/\.jar(?:\.disabled)?$/i, '');
+const rememberPluginMeta = item => {
+  const id = pluginId(item);
+  if (!id) return;
+  pluginMetaCache.set(id, {
+    icon_url: safePluginIcon(item.icon_url),
+    description: item.description || '',
+    author: item.author || '',
+    title: item.title || '',
+  });
+};
+function applyServerPluginMeta(card, item) {
+  const meta = pluginMetaCache.get(item.project_id);
+  if (!meta) return;
+  const img = card.querySelector('.mod-icon');
+  if (img && meta.icon_url) img.src = safePluginIcon(meta.icon_url);
+  const author = card.querySelector('.mod-author');
+  if (author && meta.author) {
+    author.replaceChildren();
+    const lbl = document.createElement('span');
+    setText(lbl, 'автор: ');
+    const val = document.createElement('span');
+    val.textContent = meta.author;
+    author.append(lbl, val);
+    author.hidden = false;
+  }
+  const desc = card.querySelector('.mod-desc');
+  if (desc && meta.description) {
+    const extras = [];
+    if (item.integrity === 'changed') extras.push(t('Файл изменён'));
+    if (item.dependencies?.length) extras.push(t('Зависимости —') + ' ' + item.dependencies.join(', '));
+    desc.textContent = extras.length ? `${meta.description} · ${extras.join(' · ')}` : meta.description;
+  }
+}
+async function enrichServerPlugins() {
+  const missing = [...new Set(
+    installedPlugins
+      .filter(item => item.managed && item.source !== 'curseforge' && item.project_id && !pluginMetaCache.has(item.project_id) && !pluginMetaInFlight.has(item.project_id))
+      .map(item => item.project_id)
+  )];
+  if (!missing.length) return;
+  missing.forEach(id => pluginMetaInFlight.add(id));
+  try {
+    for (let i = 0; i < missing.length; i += 50) {
+      const chunk = missing.slice(i, i + 50);
+      const resp = await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(chunk))}`);
+      if (!resp.ok) return;
+      const list = await resp.json();
+      for (const proj of (Array.isArray(list) ? list : [])) {
+        if (!proj?.id) continue;
+        pluginMetaCache.set(proj.id, {
+          icon_url: safePluginIcon(proj.icon_url),
+          description: proj.description || '',
+          author: '',
+          title: proj.title || '',
+        });
+      }
+    }
+    if (!showInstalled || tab !== 'plugins') return;
+    for (const card of $('plugins').children) {
+      const file = card.dataset?.file;
+      const item = file && installedPlugins.find(p => p.file === file);
+      if (item) applyServerPluginMeta(card, item);
+    }
+  } catch {
+    // Keep cards readable offline with fallback icon and filename.
+  } finally {
+    missing.forEach(id => pluginMetaInFlight.delete(id));
+  }
+}
+async function findPluginFileEntry(filename) {
+  const server_id = status?.server?.server_id;
+  if (!server_id) throw new Error(t('Не удалось определить ID сервера.'));
+  let offset = 0;
+  for (let pageIndex = 0; pageIndex < 20; pageIndex++) {
+    const data = await remote('files', { op: 'list', server_id, path: 'plugins', offset });
+    const match = (data.entries || []).find(entry => !entry.dir && entry.name === filename);
+    if (match) return { server_id, entry: match };
+    if (!data.has_more || !(data.entries || []).length) break;
+    offset += data.entries.length;
+  }
+  throw new Error(t('Файл плагина не найден в каталоге plugins. Обнови список.'));
+}
+function manualPluginToggle(item) {
+  if (!pluginWorld() || !stopped() || busy) return Promise.resolve();
+  cancelSearch();
+  const enable = !item.enabled;
+  const targetName = enable ? item.file.replace(/\.disabled$/i, '') : item.file + '.disabled';
+  if (!targetName || targetName === item.file) return Promise.resolve();
+  return run(enable ? 'Включаем плагин…' : 'Отключаем плагин…', async () => {
+    try {
+      const { server_id, entry } = await findPluginFileEntry(item.file);
+      await remote('files', {
+        op: 'rename',
+        server_id,
+        path: 'plugins/' + item.file,
+        destination: 'plugins/' + targetName,
+        revision: entry.revision,
+      });
+      installedPlugins = await remote('plugins');
+      drawPlugins();
+      return enable ? 'Плагин включён.' : 'Плагин отключён.';
+    } catch (e) {
+      if (status && tab === 'plugins') {
+        installedPlugins = await remote('plugins').catch(() => installedPlugins);
+        drawPlugins();
+      }
+      throw e;
+    }
+  });
+}
+function managedPluginDelete(item) {
+  if (!pluginWorld() || !stopped() || busy) return Promise.resolve();
+  cancelSearch();
+  const project = pluginId(item);
+  if (!project) return Promise.resolve();
+  return run('', async () => {
+    const safeName = String(item.title || item.slug || item.file).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+    if (!await ask('Удалить плагин?',
+      '<strong data-i18n-ignore>' + safeName + '</strong><br><br>' + t('Файл будет удалён с сервера без возможности отмены.'),
+      'Удалить', true)) return;
+    notice('Удаляем плагин…', 'busy');
+    try {
+      await remote('plugin-delete', { project });
+      installedPlugins = await remote('plugins');
+      drawPlugins();
+      return 'Плагин удалён.';
+    } catch (e) {
+      const msg = String(e);
+      if (/unknown variant|plugin-delete|недоступна|неизвестн/i.test(msg)) {
+        throw new Error(t('Для удаления плагина из каталога обнови ChillServer на хосте (нажми «Сменить хост» → «Установить на хост») или отключи его переключателем.'));
+      }
+      if (status && tab === 'plugins') {
+        installedPlugins = await remote('plugins').catch(() => installedPlugins);
+        drawPlugins();
+      }
+      throw e;
+    }
+  });
+}
+function manualPluginDelete(item) {
+  if (!pluginWorld() || !stopped() || busy) return Promise.resolve();
+  cancelSearch();
+  return run('', async () => {
+    const safeName = item.file.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+    if (!await ask('Удалить плагин?',
+      '<strong data-i18n-ignore>' + safeName + '</strong><br><br>' + t('Файл будет удалён с сервера без возможности отмены.'),
+      'Удалить', true)) return;
+    notice('Удаляем плагин…', 'busy');
+    try {
+      const { server_id, entry } = await findPluginFileEntry(item.file);
+      await remote('files', {
+        op: 'delete',
+        server_id,
+        path: 'plugins/' + item.file,
+        revision: entry.revision,
+        confirm: true,
+      });
+      installedPlugins = await remote('plugins');
+      drawPlugins();
+      return 'Плагин удалён.';
+    } catch (e) {
+      if (status && tab === 'plugins') {
+        installedPlugins = await remote('plugins').catch(() => installedPlugins);
+        drawPlugins();
+      }
+      throw e;
+    }
+  });
+}
 function cancelSearch() {
   clearTimeout(pluginSearchTimer);
   searchEpoch++;
@@ -617,7 +804,7 @@ function resetPlugins() {
 }
 function syncBatch() {
   $('batch').hidden = !picked.size || showInstalled || !stopped() || !pluginWorld();
-  $('install-plugins').textContent = 'Установить (' + picked.size + ')';
+  setText($('install-plugins'), 'Установить (' + picked.size + ')');
   $('install-plugins').title = [...picked.values()].map(item => item.title).join(', ');
 }
 function pluginHeader() {
@@ -625,62 +812,169 @@ function pluginHeader() {
   const provider = catalogName($('source').value);
   $('plugin-toolbar').hidden = !valid;
   $('search').hidden = showInstalled || !valid;
-  $('catalog').textContent = 'Каталог ' + provider;
+  setText($('catalog'), 'Каталог ' + provider);
   $('catalog').classList.toggle('active', !showInstalled);
   $('installed').classList.toggle('active', showInstalled);
   $('plugin-count').textContent = installedPlugins.filter(i => i.enabled).length;
-  $('query').placeholder = 'Поиск плагинов на ' + provider + ' (WorldEdit, LuckPerms, Chunky)…';
+  $('query').placeholder = t('Поиск плагинов на ' + provider + ' (WorldEdit, LuckPerms, Chunky)…');
   $('plugin-context').textContent = engines[status.server.engine] + ' ' + status.server.version;
   const note = !valid ? 'Vanilla не поддерживает плагины. Для плагинов создай сервер на Paper или Purpur.'
     : needsUpdate() ? 'Обнови ChillServer, чтобы открыть оба каталога.'
     : !stopped() ? 'Останови сервер на вкладке «Обзор», чтобы изменить плагины.' : '';
-  $('plugin-note').textContent = note;
+  setText($('plugin-note'), note);
   $('plugin-note').hidden = !note;
   $('more').hidden = true;
   syncBatch();
 }
 function pluginCard(item) {
+  rememberPluginMeta(item);
   const project = pluginId(item);
-  const installed = installedPlugins.some(i => i.enabled && (i.project_id === project || (i.slug && i.slug === item.slug)));
-  const card = el('div','','mod-card');
+  const installedMatch = installedPlugins.find(i => i.enabled && (i.project_id === project || (i.slug && i.slug === item.slug)));
+  const installed = !!installedMatch;
+  const canDisableManaged = !!(installedMatch && installedMatch.managed && stopped());
+  const card = el('div','','mod-card' + (installed ? ' installed' : ''));
   const icon = document.createElement('img');
   icon.className = 'mod-icon';
   icon.loading = 'lazy';
   icon.alt = '';
   icon.referrerPolicy = 'no-referrer';
   icon.onerror = () => { icon.onerror = null; icon.src = 'assets/logo.png'; };
-  icon.src = /^https:\/\/(?:cdn\.modrinth\.com|media\.forgecdn\.net)\//.test(item.icon_url) ? item.icon_url : 'assets/logo.png';
+  icon.src = safePluginIcon(item.icon_url);
   const heading = el('div','','mod-header-info');
   const title = el('div',item.title || item.slug,'mod-title');
   title.title = title.textContent;
   heading.setAttribute('data-i18n-ignore','');
-  heading.append(title,el('div','автор · ' + (item.author || 'не указан'),'mod-author'));
+  heading.append(title,el('div',t('автор ·') + ' ' + (item.author || t('не указан')),'mod-author'));
   const desc = el('p',item.description,'mod-desc');
   desc.setAttribute('data-i18n-ignore','');
   const stats = el('div','','mod-stats');
-  const count = Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1}).format(item.downloads || 0);
-  stats.append(el('span',count,'mod-stat-downloads'), el('span',catalogName(item.source)));
+  const count = Intl.NumberFormat(uiLocale(),{notation:'compact',maximumFractionDigits:1}).format(item.downloads || 0);
+  const srcBadge = el('span',catalogName(item.source),'mod-source-badge');
+  srcBadge.dataset.source = item.source === 'curseforge' ? 'curseforge' : 'modrinth';
+  stats.append(el('span',count,'mod-stat-downloads'), srcBadge);
   const actions = el('div','','cs-plugin-actions');
   const canInstall = stopped() && !installed && item.available !== false && !!project;
   if (canInstall) {
     const pick = document.createElement('input');
     pick.type = 'checkbox';
     pick.checked = picked.has(project);
-    pick.setAttribute('aria-label','Выбрать ' + title.textContent);
+    pick.setAttribute('aria-label',t('Выбрать') + ' ' + title.textContent);
     pick.onchange = () => {
       if (pick.checked) picked.set(project,item); else picked.delete(project);
       syncBatch();
     };
     actions.append(pick);
   }
-  const install = el('button',installed ? '✓ Установлен' : item.available === false ? 'Недоступен' : 'Установить',
-    'btn-install-mod' + (installed ? ' is-installed' : ''));
+  const install = el('button','','btn-install-mod' + (installed ? ' is-installed' : ''));
   install.type = 'button';
-  install.disabled = !canInstall;
-  if (item.available === false) install.title = 'Автор запретил загрузку вне CurseForge.';
-  install.onclick = () => pluginAction([item],true);
+  if (installed) {
+    const okSpan = el('span','','btn-label-installed');
+    setText(okSpan, '✓ Установлен');
+    if (canDisableManaged) {
+      const rmSpan = el('span','','btn-label-remove');
+      setText(rmSpan, 'Отключить');
+      install.replaceChildren(okSpan, rmSpan);
+      install.title = t('Отключить плагин');
+      install.onclick = () => pluginAction([installedMatch], false);
+    } else {
+      install.replaceChildren(okSpan);
+      install.disabled = true;
+    }
+  } else {
+    setText(install, item.available === false ? 'Недоступен' : 'Установить');
+    install.disabled = !canInstall;
+    if (item.available === false) install.title = t('Автор запретил загрузку вне CurseForge.');
+    install.onclick = () => pluginAction([item],true);
+  }
   actions.append(install);
   card.append(icon,heading,desc,stats,actions);
+  return card;
+}
+function installedPluginCard(item) {
+  const meta = item.project_id ? pluginMetaCache.get(item.project_id) : null;
+  const card = el('div','','mod-card installed-mod-card' + (item.enabled ? '' : ' disabled'));
+  card.dataset.file = item.file;
+  const icon = document.createElement('img');
+  icon.className = 'mod-icon';
+  icon.loading = 'lazy';
+  icon.alt = '';
+  icon.referrerPolicy = 'no-referrer';
+  icon.onerror = () => { icon.onerror = null; icon.src = 'assets/logo.png'; };
+  icon.src = safePluginIcon(meta?.icon_url);
+
+  const heading = el('div','','mod-header-info');
+  heading.setAttribute('data-i18n-ignore','');
+  const displayName = item.managed ? (item.title || item.slug || item.file) : cleanManualName(item.file);
+  const title = el('div', displayName, 'mod-title');
+  title.title = item.file;
+  heading.append(title);
+
+  const author = el('div','','mod-author');
+  if (meta?.author) {
+    const lbl = document.createElement('span');
+    setText(lbl, 'автор: ');
+    const val = document.createElement('span');
+    val.textContent = meta.author;
+    author.append(lbl, val);
+  } else {
+    author.hidden = true;
+  }
+  heading.append(author);
+  if (item.version) heading.append(el('span', item.version, 'mod-loader-tag'));
+
+  const extras = [];
+  if (item.integrity === 'changed') extras.push(t('Файл изменён'));
+  if (item.dependencies?.length) extras.push(t('Зависимости —') + ' ' + item.dependencies.join(', '));
+  const baseDesc = meta?.description || item.file;
+  const desc = el('p', extras.length ? `${baseDesc} · ${extras.join(' · ')}` : baseDesc, 'mod-desc');
+  desc.setAttribute('data-i18n-ignore','');
+
+  const stats = el('div','','mod-stats');
+  const srcKey = item.managed ? (item.source === 'curseforge' ? 'curseforge' : 'modrinth') : 'local';
+  const srcBadge = el('span', item.managed ? catalogName(item.source) : t('Локально'), 'mod-source-badge');
+  srcBadge.dataset.source = srcKey;
+  if (!item.managed) srcBadge.removeAttribute('data-i18n-ignore');
+  const stateSpan = el('span', '');
+  setText(stateSpan, item.enabled ? 'Включён' : 'Отключён');
+  stats.append(srcBadge, stateSpan);
+  if (!item.managed) {
+    const manualSpan = el('span', '');
+    setText(manualSpan, 'Добавлен вручную');
+    stats.append(manualSpan);
+  }
+
+  const actions = el('div','','installed-mod-actions');
+  const switchLabel = document.createElement('label');
+  switchLabel.className = 'switch';
+  switchLabel.title = t(item.enabled ? 'Отключить плагин' : 'Включить плагин');
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  toggle.className = 'mod-toggle-input';
+  toggle.checked = !!item.enabled;
+  toggle.disabled = !stopped();
+  const slider = el('span','','slider-round');
+  switchLabel.append(toggle, slider);
+  toggle.onchange = () => {
+    const work = item.managed ? pluginAction([item], !item.enabled) : manualPluginToggle(item);
+    if (work && work.finally) {
+      work.finally(() => {
+        if (toggle.isConnected) toggle.checked = !!item.enabled;
+      });
+    } else {
+      toggle.checked = !!item.enabled;
+    }
+  };
+  actions.append(switchLabel);
+
+  const delBtn = el('button','','btn-delete-mod');
+  delBtn.type = 'button';
+  delBtn.disabled = !stopped();
+  setText(delBtn, 'Удалить');
+  delBtn.title = t('Удалить плагин');
+  delBtn.onclick = () => item.managed ? managedPluginDelete(item) : manualPluginDelete(item);
+  actions.append(delBtn);
+
+  card.append(icon, heading, desc, stats, actions);
   return card;
 }
 function drawPlugins() {
@@ -689,21 +983,22 @@ function drawPlugins() {
   grid.replaceChildren();
   if (!pluginWorld() || needsUpdate()) return;
   if (showInstalled) {
-    if (!installedPlugins.length) grid.append(el('p','На этом сервере нет плагинов.','hint'));
-    for (const item of installedPlugins) {
-      const details = [item.version,item.managed && catalogName(item.source),item.file,
-        !item.managed ? 'Добавлен вручную' : item.enabled ? 'Включён' : 'Отключён',
-        item.integrity === 'changed' && 'Файл изменён',
-        item.dependencies?.length && 'Зависимости — ' + item.dependencies.join(', ')
-      ].filter(Boolean).join(' · ');
-      const line = row(item.title || item.slug || item.file,details);
-      if (item.managed) line.append(button(item.enabled ? 'Отключить' : 'Включить', () => pluginAction([item],!item.enabled), !stopped()));
-      grid.append(line);
+    if (!installedPlugins.length) {
+      const empty = el('p','','hint');
+      setText(empty, 'На этом сервере нет плагинов.');
+      grid.append(empty);
+      return;
     }
+    grid.append(...installedPlugins.map(installedPluginCard));
+    riseIn([...grid.children].slice(0, 12), { step: 28, distance: 8 });
+    enrichServerPlugins();
     return;
   }
-  if (!results.length) grid.append(el('p','Совместимых плагинов не найдено.','hint'));
-  else grid.append(...results.map(pluginCard));
+  if (!results.length) {
+    const empty = el('p','','hint');
+    setText(empty, 'Совместимых плагинов не найдено.');
+    grid.append(empty);
+  } else grid.append(...results.map(pluginCard));
   $('more').hidden = pluginOffset === 0;
 }
 async function loadCatalog(more = false) {
@@ -715,7 +1010,9 @@ async function loadCatalog(more = false) {
   const offset = more ? pluginOffset : 0;
   if (!more) {
     pluginHeader();
-    $('plugins').replaceChildren(el('p','Загружаем плагины…','hint'));
+    const loading = el('p','','hint');
+    setText(loading, 'Загружаем плагины…');
+    $('plugins').replaceChildren(loading);
   }
   $('more').disabled = true;
   try {
@@ -745,18 +1042,19 @@ async function listPlugins() {
 function pluginAction(items, install) {
   if (!pluginWorld() || !stopped() || !items.length || busy) return;
   cancelSearch();
+  const reenable = install && items.length === 1 && items[0].managed && items[0].enabled === false;
   return run('', async () => {
     const names = items.map(i => i.title || i.slug || pluginId(i)).join(', ').replaceAll('&','&amp;').replaceAll('<','&lt;');
-    if (!await ask(install ? 'Установить плагины?' : 'Отключить плагин?',
-      '<strong data-i18n-ignore>' + names + '</strong><br><br>' + (install
+    if (!await ask(reenable ? 'Включить плагин?' : install ? 'Установить плагины?' : 'Отключить плагин?',
+      '<strong data-i18n-ignore>' + names + '</strong><br><br>' + t(install
         ? 'Плагины выполняются на сервере. Устанавливай их только от авторов, которым доверяешь.'
         : 'Файл сохранится на сервере. Плагин можно будет включить снова.'),
-      install ? 'Установить' : 'Отключить')) return;
+      reenable ? 'Включить' : install ? 'Установить' : 'Отключить')) return;
     const notes = [];
     let done = 0;
     for (const item of items) {
       const project = pluginId(item);
-      notice((install ? 'Устанавливаем ' : 'Отключаем ') + (item.title || item.slug) + ' · ' + (done+1) + ' / ' + items.length,'busy');
+      notice(t(reenable ? 'Включаем' : install ? 'Устанавливаем' : 'Отключаем') + ' ' + (item.title || item.slug) + ' · ' + (done+1) + ' / ' + items.length,'busy');
       try {
         const r = await remote(install ? 'plugin-install' : 'plugin-remove', install ? {project,trust:true} : {project});
         picked.delete(project);
@@ -766,12 +1064,12 @@ function pluginAction(items, install) {
         if (!status || tab !== 'plugins') throw e;
         installedPlugins = await remote('plugins');
         drawPlugins();
-        throw new Error((done ? 'Установлено ' + done + ' из ' + items.length + '. ' : '') + String(e));
+        throw new Error((done ? t('Установлено плагинов') + ' · ' + done + ' / ' + items.length + '. ' : '') + String(e));
       }
     }
     installedPlugins = await remote('plugins');
     drawPlugins();
-    return [install ? 'Установлено плагинов · ' + done : 'Плагин отключён.', ...notes].join(' ');
+    return [reenable ? t('Плагин включён.') : install ? t('Установлено плагинов') + ' · ' + done : t('Плагин отключён.'), ...notes].join(' ');
   });
 }
 
@@ -808,7 +1106,7 @@ async function poll() {
     if (!stale()) {
       paused = true;
       lostConnection = true;
-      $('pause').textContent = 'Продолжить';
+      setText($('pause'), 'Продолжить');
       notice(String(e),'error');
       if (tab === 'overview') return;
     }
@@ -819,7 +1117,7 @@ async function poll() {
 }
 function togglePause(value) {
   paused = value;
-  $('pause').textContent = paused ? 'Продолжить' : 'Пауза';
+  setText($('pause'), paused ? 'Продолжить' : 'Пауза');
   if (!paused) { lostConnection = false; notice(); poll(); }
   else clearTimeout(pollTimer);
 }
@@ -893,7 +1191,7 @@ export function initChillServer() {
   });
   $('deb').onclick = () => run('Выбери папку для установщика…', async () => {
     const path = await invoke('chill_package');
-    if (path) return 'Пакет сохранён в ' + path + '. Перенеси его на хост с Debian.';
+    if (path) return t('Пакет сохранён в') + ' ' + path + '. ' + t('Перенеси его на хост с Debian.');
   });
   $('by-password').onclick = () => authMode(true);
   $('by-key').onclick = () => authMode(false);

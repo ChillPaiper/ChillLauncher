@@ -417,5 +417,8 @@ pub fn show(action: &Action, v: &Value) {
             plugin(&v["plugin"]);
             warnings(v)
         }
+        PluginDelete { .. } => {
+            println!("Плагин удалён → {}", text(&v["file"]));
+        }
     }
 }

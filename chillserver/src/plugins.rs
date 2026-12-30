@@ -796,6 +796,34 @@ pub fn remove(root: &Path, s: &Server, project: &str) -> Result<Value> {
     )
 }
 
+pub fn delete(root: &Path, s: &Server, project: &str) -> Result<Value> {
+    ensure!(
+        valid_id(project),
+        "Укажи ID или slug Modrinth либо cf-ID из CurseForge"
+    );
+    let dir = folder(root, s, false)?;
+    let entry = find(&dir, project)?.context("Плагин отсутствует или установлен вручную")?;
+    let path = dir.join(entry.filename());
+    let disabled = path.with_extension("jar.disabled");
+    let has_enabled = exists(&path)?;
+    let has_disabled = exists(&disabled)?;
+    ensure!(has_enabled || has_disabled, "Файл плагина не найден");
+    if has_enabled {
+        ensure!(path.is_file(), "Вместо файла плагина найден каталог");
+        fs::remove_file(&path)?;
+    }
+    if has_disabled {
+        ensure!(disabled.is_file(), "Вместо файла плагина найден каталог");
+        fs::remove_file(&disabled)?;
+    }
+    let meta = manifest(&dir, &entry.project_id);
+    if exists(&meta)? {
+        ensure!(meta.is_file(), "Некорректное описание плагина");
+        fs::remove_file(&meta)?;
+    }
+    Ok(json!({"deleted": entry.project_id, "file": entry.filename()}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1056,6 +1084,31 @@ mod tests {
         assert_eq!(list(root, &server).unwrap()[0]["integrity"], "changed");
         assert!(remove(root, &server, "pId100").is_err());
         assert_eq!(fs::read(&target).unwrap(), b"manual change");
+    }
+
+    #[test]
+    fn deletes_managed_plugin_and_allows_reinstall() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let server = world(Engine::Paper);
+        server.save(root).unwrap();
+        let dir = folder(root, &server, true).unwrap();
+        let (p, v, data) = fixture();
+        let entry = select(&server, &p, &v).unwrap().entry;
+        store(&dir, &entry, &data).unwrap();
+        let target = dir.join(entry.filename());
+        let meta = manifest(&dir, &entry.project_id);
+        assert!(target.is_file() && meta.is_file());
+        delete(root, &server, "one-plugin").unwrap();
+        assert!(!target.exists() && !meta.exists());
+        assert_eq!(list(root, &server).unwrap(), json!([]));
+        store(&dir, &entry, &data).unwrap();
+        let disabled = target.with_extension("jar.disabled");
+        remove(root, &server, "pId100").unwrap();
+        assert!(disabled.is_file());
+        delete(root, &server, "pId100").unwrap();
+        assert!(!disabled.exists() && !meta.exists());
+        assert!(delete(root, &server, "missing").is_err());
     }
 
     #[cfg(unix)]

@@ -76,6 +76,8 @@ pub enum Action {
     },
     /// Отключить установленный плагин, сохранив JAR
     PluginRemove { name: String, project: String },
+    /// Полностью удалить управляемый плагин и его описание
+    PluginDelete { name: String, project: String },
     /// Консоль Minecraft, /exit для отсоединения. Можно передать одну команду в кавычках
     #[command(visible_alias = "command")]
     Term {
@@ -443,6 +445,7 @@ impl Control {
             | PluginSearch { name, .. }
             | PluginInstall { name, .. }
             | PluginRemove { name, .. }
+            | PluginDelete { name, .. }
             | Check { name }
             | Rename { name, .. }
             | Delete { name, .. }
@@ -649,6 +652,7 @@ impl Control {
                 return crate::plugins::install(&root, &s, project, *trust)
             }
             PluginRemove { project, .. } => return crate::plugins::remove(&root, &s, project),
+            PluginDelete { project, .. } => return crate::plugins::delete(&root, &s, project),
             Install { .. } => {
                 let i = download::install(&root, &s)?;
                 let java = download::java(&root, i.java_major)?;

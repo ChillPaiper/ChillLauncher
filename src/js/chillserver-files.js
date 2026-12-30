@@ -1,11 +1,10 @@
 // Paths in the file IPC are relative to the selected world's data directory.
 // The host's absolute path is shown for copying only.
+import { t, setText, setAttr, getLanguage } from './i18n.js';
 import { riseIn } from './motion.js';
 
 const join = (dir, name) => dir ? dir + '/' + name : name;
 const icons = {
-  folder:'M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18',
-  file:'M6 3h8l5 5v13H5V3h1Zm8 0v6h5M9 13h6m-6 4h4',
   download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   rename:'M4 16 17 3l4 4L8 20H4v-4ZM14 6l4 4m-5 10h8',
   delete:'M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7'
@@ -21,12 +20,19 @@ function icon(kind) {
   return svg;
 }
 function size(bytes) {
-  if (bytes < 1024) return bytes + ' Б';
+  const lang = getLanguage();
+  if (bytes < 1024) return bytes + (lang === 'ru' ? ' Б' : ' B');
   const unit = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024)));
-  return (bytes / (1024 ** unit)).toLocaleString('ru-RU',{maximumFractionDigits:1}) +
-    ' ' + ['Б','КиБ','МиБ','ГиБ','ТиБ'][unit];
+  const units = lang === 'ru' ? ['Б','КиБ','МиБ','ГиБ','ТиБ'] : ['B','KiB','MiB','GiB','TiB'];
+  const locale = lang === 'en' ? 'en-US' : lang === 'sr' ? 'sr-Latn-RS' : lang === 'sr-cyrl' ? 'sr-Cyrl-RS' : 'ru-RU';
+  return (bytes / (1024 ** unit)).toLocaleString(locale,{maximumFractionDigits:1}) +
+    ' ' + units[unit];
 }
-const date = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
+const formatDate = unix => {
+  const lang = getLanguage();
+  const locale = lang === 'en' ? 'en-US' : lang === 'sr' ? 'sr-Latn-RS' : lang === 'sr-cyrl' ? 'sr-Cyrl-RS' : 'ru-RU';
+  return new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'short'}).format(unix * 1000);
+};
 const titles = {mkdir:'Новая папка', create:'Новый файл', rename:'Переименовать', delete:'Удалить', save:'Редактор'};
 
 export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
@@ -54,7 +60,7 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
   function unavailable(root) {
     reset();
     $('path').textContent = root;
-    $('file-mode').textContent = 'Для просмотра файлов обнови ChillServer кнопкой выше.';
+    setText($('file-mode'), 'Для просмотра файлов обнови ChillServer кнопкой выше.');
   }
   async function open(next) {
     if (target?.serverId !== next.serverId || target?.host !== next.host) reset();
@@ -67,7 +73,7 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
         entries = [];
         list.replaceChildren();
         $('file-tools').hidden = $('more-files').hidden = $('log-links').hidden = true;
-        $('file-mode').textContent = 'Не удалось прочитать папку. Нажми «Обновить», чтобы попробовать снова.';
+        setText($('file-mode'), 'Не удалось прочитать папку. Нажми «Обновить», чтобы попробовать снова.');
         $('file-note').textContent = '';
       }
       throw error;
@@ -99,23 +105,27 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
     const line = el('div','','cs-file-row');
     const open = button('', () => entry.dir ? navigate(path) : read(entry,path), false, 'cs-file-open');
     open.title = entry.name;
-    open.append(icon(entry.dir ? 'folder' : 'file'), el('bdi',entry.name));
+    open.append(el('bdi',entry.name));
     if (entry.dir) open.classList.add('is-dir');
     const actions = el('div','','cs-file-buttons');
     if (!entry.dir) {
-      const download = action('download','Скачать ' + entry.name,() => transfer(false,path));
+      const dlLabel = t('Скачать') + ' ' + entry.name;
+      const download = action('download',dlLabel,() => transfer(false,path));
       if (entry.size > 64 * 1024 * 1024) {
         download.disabled = true;
-        download.title = 'Можно скачать файл до 64 МиБ';
+        setAttr(download, 'title', 'Можно скачать файл до 64 МиБ');
       }
       actions.append(download);
     }
     if (writable && entry.writable !== false) {
-      actions.append(action('rename','Переименовать ' + entry.name,() => edit('rename',entry)),
-        action('delete','Удалить ' + entry.name,() => edit('delete',entry)));
+      actions.append(action('rename',t('Переименовать') + ' ' + entry.name,() => edit('rename',entry)),
+        action('delete',t('Удалить') + ' ' + entry.name,() => edit('delete',entry)));
     }
-    line.append(open,el('span',entry.dir ? 'Папка' : size(entry.size),'hint cs-file-size'),
-      el('span',entry.modified ? date.format(entry.modified * 1000) : '','hint cs-file-date'),actions);
+    const sizeSpan = el('span','','hint cs-file-size');
+    if (entry.dir) setText(sizeSpan, 'Папка');
+    else sizeSpan.textContent = size(entry.size);
+    const dateSpan = el('span',entry.modified ? formatDate(entry.modified) : '','hint cs-file-date');
+    line.append(open,sizeSpan,dateSpan,actions);
     return line;
   }
   function filterRows() {
@@ -127,9 +137,9 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
       if (match) matches++;
     });
     const more = !$('more-files').hidden;
-    const note = matches ? '' : term ? 'Совпадений нет.' : 'Папка пуста.';
-    $('file-note').textContent = [note, more ? 'Загружена часть папки. Поиск работает по загруженным файлам.' : '',
-      skipped ? 'Скрыты ссылки и служебные записи · ' + skipped : ''].filter(Boolean).join(' ');
+    const note = matches ? '' : term ? t('Совпадений нет.') : t('Папка пуста.');
+    $('file-note').textContent = [note, more ? t('Загружена часть папки. Поиск работает по загруженным файлам.') : '',
+      skipped ? t('Скрыты ссылки и служебные записи') + ' · ' + skipped : ''].filter(Boolean).join(' ');
   }
   async function load(path, more = false) {
     const data = await request('list',path,{offset:more ? entries.length : 0});
@@ -142,15 +152,17 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
     writable = target.stopped && data.writable !== false;
     $('file-tools').hidden = !writable;
     $('log-links').hidden = false;
-    $('file-mode').textContent = writable ? 'Загрузка до 64 МиБ без перезаписи. Нажми на имя текстового файла, чтобы открыть редактор.'
-      : 'Только чтение. Чтобы изменить файлы, останови сервер на вкладке «Обзор».';
+    setText($('file-mode'), writable ? 'Загрузка до 64 МиБ без перезаписи. Нажми на имя текстового файла, чтобы открыть редактор.'
+      : 'Только чтение. Чтобы изменить файлы, останови сервер на вкладке «Обзор».');
     entries = more ? entries.concat(data.entries) : data.entries;
     skipped = data.skipped || 0;
     $('more-files').hidden = !data.has_more;
     if (more) list.append(...data.entries.map(fileRow));
-    else list.replaceChildren(...entries.map(fileRow));
+    else {
+      list.replaceChildren(...entries.map(fileRow));
+      riseIn([$('file-mode'), crumbs],{step:35,distance:8});
+    }
     filterRows();
-    if (!more) riseIn([list],{distance:6});
   }
 
   function transfer(upload, path) {
@@ -163,7 +175,7 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
         filter.value = '';
         await load(folder);
       }
-      return (upload ? 'Загружено · ' : 'Скачано · ') + result.name + ' · ' + size(result.bytes);
+      return t(upload ? 'Загружено' : 'Скачано') + ' · ' + result.name + ' · ' + size(result.bytes);
     });
   }
   function read(entry,path) {
@@ -180,7 +192,8 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
     const field = $('file-apply');
     const original = entry.name ? join(folder,entry.name) : folder;
     $('file-title').toggleAttribute('data-i18n-ignore',op === 'save');
-    $('file-title').textContent = op === 'save' ? entry.name : titles[op] + (op === 'delete' ? (entry.dir ? ' папку?' : ' файл?') : '');
+    if (op === 'save') $('file-title').textContent = entry.name;
+    else setText($('file-title'), op === 'delete' ? (entry.dir ? 'Удалить папку?' : 'Удалить файл?') : titles[op]);
     $('file-location').textContent = target.name + ' / ' + original;
     $('file-label').hidden = input.disabled = !named;
     input.value = entry.name || '';
@@ -193,15 +206,15 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
     form.inert = false;
     dialog.classList.toggle('is-editor',text);
     field.hidden = !!readonly;
-    field.textContent = op === 'delete' ? 'Удалить' : op === 'rename' ? 'Переименовать' : op === 'mkdir' ? 'Создать' : 'Сохранить';
+    setText(field, op === 'delete' ? 'Удалить' : op === 'rename' ? 'Переименовать' : op === 'mkdir' ? 'Создать' : 'Сохранить');
     field.className = op === 'delete' ? 'btn-modal-danger' : 'btn btn-primary';
-    $('file-close').textContent = readonly ? 'Закрыть' : 'Отмена';
+    setText($('file-close'), readonly ? 'Закрыть' : 'Отмена');
     $('file-message').textContent = '';
-    $('file-hint').textContent = op === 'delete' ? (entry.dir ? 'Удалить можно только пустую папку.' : 'Файл будет удалён с сервера без возможности отмены.')
+    setText($('file-hint'), op === 'delete' ? (entry.dir ? 'Удалить можно только пустую папку.' : 'Файл будет удалён с сервера без возможности отмены.')
       : data.truncated ? 'Показан конец файла. Полную версию можно скачать в каталоге.'
       : readonly ? 'Только чтение.'
       : original === 'server.properties' && op === 'save' ? 'При запуске настройки мира из ChillServer имеют приоритет.'
-      : text ? 'Текст UTF-8 до 128 КиБ. Сохранить можно сочетанием Ctrl+S.' : '';
+      : text ? 'Текст UTF-8 до 128 КиБ. Сохранить можно сочетанием Ctrl+S.' : '');
     discardPrompt(false);
     dialog.showModal();
     if (named) { input.focus(); input.select(); }
@@ -231,7 +244,7 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
     const name = input.value;
     if (!input.disabled && (!name.trim() || ['.','..','.chillserver'].includes(name) || /[\\/:\x00-\x1f]/.test(name)
       || new TextEncoder().encode(name).length > 255)) {
-      input.setCustomValidity('Введи допустимое имя без пути, до 255 байт.');
+      input.setCustomValidity(t('Введи допустимое имя без пути, до 255 байт.'));
       input.reportValidity();
       return;
     }
@@ -243,13 +256,13 @@ export function createFileBrowser({$,el,button,copy,run,remote,invoke}) {
     const message = $('file-message');
     if ((op === 'save' || op === 'create') && new TextEncoder().encode(text).length > 131072) {
       message.dataset.kind = 'error';
-      message.textContent = 'Для редактора файл слишком большой. Ограничение 128 КиБ.';
+      message.textContent = t('Для редактора файл слишком большой. Ограничение 128 КиБ.');
       return;
     }
     run('',async () => {
       form.inert = true;
       message.dataset.kind = 'busy';
-      message.textContent = 'Сохраняем изменения…';
+      message.textContent = t('Сохраняем изменения…');
       try {
         await request(op === 'create' ? 'save' : op,path,extra);
       } catch (error) {

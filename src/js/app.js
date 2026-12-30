@@ -21,7 +21,7 @@ import { showConfirm } from './confirm.js';
 import { toast } from './toast.js';
 import { initChillServer } from './chillserver.js';
 import { initRooms } from './rooms.js';
-import { initI18n, getLanguage } from './i18n.js';
+import { initI18n, getLanguage, t } from './i18n.js';
 import { initLauncherUpdates } from './updates.js';
 import { initPlatform } from './platform.js';
 import { initNavigation } from './nav.js';
@@ -361,8 +361,8 @@ async function boot() {
       const guest = await invoke('chill_guest');
       if (guest.address !== address) throw new Error('Изменился адрес комнаты');
       const ok = await showConfirm({
-        title: 'Войти на ' + guest.name + '?',
-        message: 'Minecraft ' + guest.version + ' · чистый профиль.<br>Сверь отпечаток ключа с владельцем <b>' + guest.fingerprint +
+        title: t('Войти на {0}?').replace('{0}', guest.name),
+        message: 'Minecraft ' + guest.version + ' · чистый профиль.<br>Сверь отпечаток ключа с владельцем <b data-i18n-ignore>' + guest.fingerprint +
           '</b>.<br>Недостающие файлы загрузятся из каталога Minecraft. Текущая сборка останется без изменений.' +
           (guest.online_mode ? '' : '<br>Проверка аккаунтов на этом сервере отключена.'),
         confirmText: 'Подготовить и войти', cancelText: 'Отмена', danger: false,
